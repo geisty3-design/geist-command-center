@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-forest-950: #0d1f17;
+  --color-forest-900: #142d21;
+  --color-forest-800: #1b3b2b;
+  --color-forest-700: #234d38;
+  --color-forest-600: #2e6349;
+  --color-forest-500: #3d7d5e;
+  --color-forest-100: #e5efe9;
+  --color-forest-50: #f2f7f4;
+
+  --color-gold-700: #8f6419;
+  --color-gold-600: #b07d24;
+  --color-gold-500: #c89432;
+  --color-gold-400: #ddb053;
+  --color-gold-200: #f3dfae;
+  --color-gold-100: #fbf4e2;
+  --color-gold-50: #fdfaf2;
+
+  --color-parchment: #f6f5f0;
+  --color-parchment-alt: #eeece3;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --surface-canvas: #f6f5f0;
+    --surface-card: #ffffff;
+    --surface-muted: #efede5;
+    --border-subtle: #dedbd0;
+    --ink-primary: #182320;
+    --ink-secondary: #4e5d58;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --surface-canvas: #0e1619;
+    --surface-card: #152125;
+    --surface-muted: #1b2a2f;
+    --border-subtle: #263940;
+    --ink-primary: #ebf0ee;
+    --ink-secondary: #98aba6;
+  }
+
+  html,
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+}
+
+/* Refined surface cards with subtle depth */
+.surface-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 2px rgba(15, 28, 22, 0.04), 0 4px 12px rgba(15, 28, 22, 0.02);
+}
+
+.dark .surface-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+
+.surface-muted {
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 110, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 110, 0.45);
+}

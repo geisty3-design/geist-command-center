@@ -1,0 +1,534 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  BookOpen,
+  CalendarDays,
+  Car,
+  Compass,
+  Database,
+  Gamepad2,
+  Moon,
+  PanelRightClose,
+  PanelRightOpen,
+  Sun,
+  Users,
+} from 'lucide-react'
+import { api } from './api'
+import type { BootstrapData, TabId } from './types'
+import { WeeklyRhythmModule } from './components/WeeklyRhythmModule'
+import { ClinicCommuteModule } from './components/ClinicCommuteModule'
+import { FamilyHubModule } from './components/FamilyHubModule'
+import { AnchorJournalModule } from './components/AnchorJournalModule'
+import { DowntimeLockerModule } from './components/DowntimeLockerModule'
+import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
+import { fetchLivePhillyTeams } from './utils/phillyLive'
+
+const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
+  { id: 'rhythm', label: 'Weekly Rhythm & Badges', shortLabel: 'Rhythm', icon: CalendarDays },
+  { id: 'commute', label: 'Clinic & Commute', shortLabel: 'Clinic', icon: Car },
+  { id: 'family', label: 'Family & Sports Hub', shortLabel: 'Family', icon: Users },
+  { id: 'journal', label: 'Anchor Journal', shortLabel: 'Journal', icon: BookOpen },
+  { id: 'downtime', label: 'Downtime Locker', shortLabel: 'Locker', icon: Gamepad2 },
+]
+
+export default function App() {
+  const [data, setData] = useState<BootstrapData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<TabId>('rhythm')
+  const [darkMode, setDarkMode] = useState(false)
+  const [showSidebarWidget, setShowSidebarWidget] = useState(true)
+  const [phillySyncing, setPhillySyncing] = useState(false)
+  const [phillySyncStatus, setPhillySyncStatus] = useState('Offline cache ready — auto-syncs live ESPN scores when online')
+
+  const syncPhillyLive = useCallback(async (currentTeams?: BootstrapData['phillyTeams'], silent = false) => {
+    const teamsToSync = currentTeams || data?.phillyTeams
+    if (!teamsToSync || teamsToSync.length === 0) return
+    setPhillySyncing(true)
+    if (!silent) setPhillySyncStatus('Syncing live ESPN Philly scoreboard...')
+    try {
+      const { teams, syncedCount } = await fetchLivePhillyTeams(teamsToSync)
+      if (syncedCount > 0) {
+        await Promise.all(
+          teams.map((t) =>
+            api.updatePhillyTeam(t.id, {
+              record: t.record,
+              last_score: t.last_score,
+              next_game: t.next_game,
+            })
+          )
+        )
+        setData((prev) => (prev ? { ...prev, phillyTeams: teams } : prev))
+        const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+        setPhillySyncStatus(`Live ESPN scores synced at ${stamp}`)
+      } else if (!silent) {
+        setPhillySyncStatus('Offline or scoreboard unreachable — showing cached scores')
+      }
+    } catch {
+      if (!silent) setPhillySyncStatus('Offline — showing cached scores')
+    } finally {
+      setPhillySyncing(false)
+    }
+  }, [data?.phillyTeams])
+
+  useEffect(() => {
+    let active = true
+    api
+      .bootstrap()
+      .then((res) => {
+        if (!active) return
+        setData(res)
+        const savedTheme = res.settings.theme || localStorage.getItem('geist-theme') || 'light'
+        const isDark = savedTheme === 'dark'
+        setDarkMode(isDark)
+        document.documentElement.classList.toggle('dark', isDark)
+        void syncPhillyLive(res.phillyTeams, true)
+      })
+      .catch((err) => {
+        if (!active) return
+        setLoadError(err instanceof Error ? err.message : 'Unable to connect to local store.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleTheme = async () => {
+    const nextDark = !darkMode
+    setDarkMode(nextDark)
+    document.documentElement.classList.toggle('dark', nextDark)
+    localStorage.setItem('geist-theme', nextDark ? 'dark' : 'light')
+    try {
+      const res = await api.saveSettings({ theme: nextDark ? 'dark' : 'light' })
+      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+    } catch {
+      // keep local preference even if request fails
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="surface-card rounded-2xl px-6 py-5 flex items-center gap-3">
+          <Compass className="w-5 h-5 text-forest-700 animate-spin" />
+          <span className="text-sm font-medium">Loading Geist Command Center...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadError || !data) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="surface-card rounded-2xl p-6 max-w-md space-y-2 text-center">
+          <h1 className="text-lg font-semibold">Unable to Load Local Database</h1>
+          <p className="text-xs text-[var(--ink-secondary)]">{loadError}</p>
+        </div>
+      </div>
+    )
+  }
+
+  const showRightSidebar = showSidebarWidget && activeTab !== 'downtime'
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]/95 backdrop-blur-md">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Brand Crest */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-forest-800 text-gold-400 flex items-center justify-center shadow-xs shrink-0">
+              <Compass className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-base sm:text-lg font-semibold text-[var(--ink-primary)] truncate">
+                  Geist Command Center
+                </span>
+                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
+                  Eagle Patrol · Wood Badge
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
+                Birdsboro, PA · Frontier District · Travel CCMA
+              </p>
+            </div>
+          </div>
+
+          {/* Right Utilities */}
+          <div className="flex items-center gap-2">
+            <span
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] text-[11px] font-mono text-[var(--ink-secondary)]"
+              title="Persisted locally via SQLite or standalone PWA storage"
+            >
+              <Database className="w-3.5 h-3.5 text-forest-700 dark:text-forest-400" />
+              {api.isStandalonePwaMode() ? 'Offline PWA DB' : 'Local SQLite'}
+            </span>
+
+            {activeTab !== 'downtime' && (
+              <button
+                id="toggle-downtime-sidebar-btn"
+                type="button"
+                onClick={() => setShowSidebarWidget((v) => !v)}
+                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+              >
+                {showSidebarWidget ? (
+                  <>
+                    <PanelRightClose className="w-3.5 h-3.5" />
+                    Hide Locker
+                  </>
+                ) : (
+                  <>
+                    <PanelRightOpen className="w-3.5 h-3.5" />
+                    Downtime Locker
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              id="theme-toggle-btn"
+              type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="p-2 rounded-xl border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-gold-400" /> : <Moon className="w-4 h-4 text-forest-800" />}
+            </button>
+          </div>
+        </div>
+
+        {/* 5-Tab Navigation Bar */}
+        <nav
+          aria-label="Primary Command Center Modules"
+          className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-card)]"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto py-1.5">
+            {NAV_TABS.map((tab) => {
+              const Icon = tab.icon
+              const isActive = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  id={`tab-${tab.id}`}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
+                    isActive
+                      ? 'bg-forest-800 text-white shadow-xs'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
+                  <span className="hidden sm:inline">{tab.label}</span>
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+      </header>
+
+      {/* Main Content + Collapsible Downtime Sidebar */}
+      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            showRightSidebar ? 'xl:grid-cols-12' : ''
+          }`}
+        >
+          <main className={showRightSidebar ? 'xl:col-span-9 min-w-0' : 'min-w-0'}>
+            {activeTab === 'rhythm' && (
+              <WeeklyRhythmModule
+                guardrails={data.guardrails}
+                meritBadges={data.meritBadges}
+                scoutProgress={data.scoutProgress}
+                mbSessions={data.mbSessions}
+                councilEvents={data.councilEvents}
+                frontierFilterMode={data.settings.frontierFilterMode || 'dim'}
+                onChangeFrontierFilter={async (mode) => {
+                  const res = await api.saveSettings({ frontierFilterMode: mode })
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
+                onCreateSession={async (payload) => {
+                  const created = await api.createMbSession(payload)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          mbSessions: [...prev.mbSessions, created].sort((a, b) =>
+                            `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
+                          ),
+                        }
+                      : prev
+                  )
+                }}
+                onDeleteSession={async (id) => {
+                  await api.deleteMbSession(id)
+                  setData((prev) =>
+                    prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
+                  )
+                }}
+                onCreateProgress={async (payload) => {
+                  const created = await api.createScoutProgress(payload)
+                  setData((prev) =>
+                    prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
+                  )
+                }}
+                onUpdateProgress={async (id, payload) => {
+                  const updated = await api.updateScoutProgress(id, payload)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          scoutProgress: prev.scoutProgress.map((p) => (p.id === id ? updated : p)),
+                        }
+                      : prev
+                  )
+                }}
+                onDeleteProgress={async (id) => {
+                  await api.deleteScoutProgress(id)
+                  setData((prev) =>
+                    prev
+                      ? { ...prev, scoutProgress: prev.scoutProgress.filter((p) => p.id !== id) }
+                      : prev
+                  )
+                }}
+                onCreateCouncilEvent={async (payload) => {
+                  const created = await api.createCouncilEvent(payload)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          councilEvents: [...prev.councilEvents, created].sort((a, b) =>
+                            a.date.localeCompare(b.date)
+                          ),
+                        }
+                      : prev
+                  )
+                }}
+                onDeleteCouncilEvent={async (id) => {
+                  await api.deleteCouncilEvent(id)
+                  setData((prev) =>
+                    prev
+                      ? { ...prev, councilEvents: prev.councilEvents.filter((e) => e.id !== id) }
+                      : prev
+                  )
+                }}
+              />
+            )}
+
+            {activeTab === 'commute' && (
+              <ClinicCommuteModule
+                clinics={data.clinics}
+                shifts={data.shifts}
+                vehicles={data.vehicles}
+                serviceLogs={data.serviceLogs}
+                activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                onSelectVehicle={async (vehicleId) => {
+                  const res = await api.saveSettings({ activeVehicleId: vehicleId })
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
+                onCreateShift={async (payload) => {
+                  const { shift, vehicles } = await api.createShift(payload)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          shifts: [shift, ...prev.shifts].sort((a, b) =>
+                            b.date.localeCompare(a.date)
+                          ),
+                          vehicles,
+                        }
+                      : prev
+                  )
+                }}
+                onApplyShiftMileage={async (shiftId) => {
+                  const { shift, vehicles } = await api.applyShiftMileage(shiftId)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          shifts: prev.shifts.map((s) => (s.id === shiftId ? shift : s)),
+                          vehicles,
+                        }
+                      : prev
+                  )
+                }}
+                onDeleteShift={async (shiftId) => {
+                  await api.deleteShift(shiftId)
+                  setData((prev) =>
+                    prev ? { ...prev, shifts: prev.shifts.filter((s) => s.id !== shiftId) } : prev
+                  )
+                }}
+                onUpdateVehicle={async (id, patch) => {
+                  const updated = await api.updateVehicle(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? { ...prev, vehicles: prev.vehicles.map((v) => (v.id === id ? updated : v)) }
+                      : prev
+                  )
+                }}
+                onAddServiceLog={async (payload) => {
+                  const { log, vehicles } = await api.addServiceLog(payload)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          serviceLogs: [log, ...prev.serviceLogs],
+                          vehicles,
+                        }
+                      : prev
+                  )
+                }}
+              />
+            )}
+
+            {activeTab === 'family' && (
+              <FamilyHubModule
+                items={data.familyItems}
+                settings={data.settings}
+                onCreateItem={async (payload) => {
+                  const created = await api.createFamilyItem(payload)
+                  setData((prev) =>
+                    prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                  )
+                }}
+                onToggleItem={async (item) => {
+                  const updated = await api.updateFamilyItem(item.id, {
+                    completed: !item.completed,
+                  })
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          familyItems: prev.familyItems.map((f) =>
+                            f.id === item.id ? updated : f
+                          ),
+                        }
+                      : prev
+                  )
+                }}
+                onDeleteItem={async (id) => {
+                  await api.deleteFamilyItem(id)
+                  setData((prev) =>
+                    prev ? { ...prev, familyItems: prev.familyItems.filter((f) => f.id !== id) } : prev
+                  )
+                }}
+                onSaveSettings={async (patch) => {
+                  const res = await api.saveSettings(patch)
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
+              />
+            )}
+
+            {activeTab === 'journal' && (
+              <AnchorJournalModule
+                entries={data.journalEntries}
+                onSaveEntry={async (payload) => {
+                  const saved = await api.saveJournalEntry(payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const exists = prev.journalEntries.some((e) => e.id === saved.id)
+                    const nextEntries = exists
+                      ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
+                      : [saved, ...prev.journalEntries]
+                    nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                    return { ...prev, journalEntries: nextEntries }
+                  })
+                }}
+                onDeleteEntry={async (id) => {
+                  await api.deleteJournalEntry(id)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          journalEntries: prev.journalEntries.filter((e) => e.id !== id),
+                        }
+                      : prev
+                  )
+                }}
+              />
+            )}
+
+            {activeTab === 'downtime' && (
+              <DowntimeLockerModule
+                games={data.downtimeGames}
+                teams={data.phillyTeams}
+                phillySyncStatus={phillySyncStatus}
+                phillySyncing={phillySyncing}
+                onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
+                onSaveGame={async (id, patch) => {
+                  const updated = await api.updateDowntimeGame(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                        }
+                      : prev
+                  )
+                }}
+                onSaveTeam={async (id, patch) => {
+                  const updated = await api.updatePhillyTeam(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
+                        }
+                      : prev
+                  )
+                }}
+              />
+            )}
+          </main>
+
+          {/* Persistent Lightweight Downtime Sidebar Widget on Desktop */}
+          {showRightSidebar && (
+            <div className="xl:col-span-3 hidden xl:block">
+              <DowntimeSidebarWidget
+                games={data.downtimeGames}
+                teams={data.phillyTeams}
+                onSaveGame={async (id, patch) => {
+                  const updated = await api.updateDowntimeGame(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                        }
+                      : prev
+                  )
+                }}
+                onSaveTeam={async (id, patch) => {
+                  const updated = await api.updatePhillyTeam(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
+                        }
+                      : prev
+                  )
+                }}
+                onOpenFullTab={() => setActiveTab('downtime')}
+                onCollapse={() => setShowSidebarWidget(false)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Grounded Footer */}
+      <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <span>Geist Command Center · Offline-First PWA &amp; SQLite Dashboard</span>
+          <span>Scouting America · Hawk Mountain Council · Frontier District</span>
+        </div>
+      </footer>
+    </div>
+  )
+}
