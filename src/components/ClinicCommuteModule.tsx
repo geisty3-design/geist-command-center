@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  CalendarPlus,
   Car,
   Clock,
   MapPin,
@@ -39,6 +40,8 @@ interface ClinicCommuteModuleProps {
   vehicles: Vehicle[]
   serviceLogs: ServiceLog[]
   activeVehicleId: string
+  syncedGeistKeys?: Set<string>
+  onSyncShiftToGoogle?: (shift: Shift) => void
   onSelectVehicle: (vehicleId: string) => Promise<void>
   onCreateShift: (payload: {
     date: string
@@ -68,6 +71,8 @@ export function ClinicCommuteModule({
   vehicles,
   serviceLogs,
   activeVehicleId,
+  syncedGeistKeys,
+  onSyncShiftToGoogle,
   onSelectVehicle,
   onCreateShift,
   onApplyShiftMileage,
@@ -678,13 +683,21 @@ export function ClinicCommuteModule({
               {shifts.map((s) => {
                 const clinic = clinicById[s.clinic_id]
                 const veh = vehicles.find((v) => v.id === s.vehicle_id)
+                const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
                 return (
                   <tr key={s.id} className="hover:bg-[var(--surface-muted)]/50 transition-colors">
                     <td className="py-3 pr-3 font-medium whitespace-nowrap">
                       {formatDisplayDate(s.date)}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-semibold text-[var(--ink-primary)]">{clinic?.name || s.clinic_id}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-[var(--ink-primary)]">{clinic?.name || s.clinic_id}</span>
+                        {isOnGCal && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
+                            On GCal
+                          </span>
+                        )}
+                      </div>
                       {s.notes && <div className="text-xs text-[var(--ink-secondary)]">{s.notes}</div>}
                     </td>
                     <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
@@ -701,6 +714,21 @@ export function ClinicCommuteModule({
                     </td>
                     <td className="py-3 pl-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
+                        {onSyncShiftToGoogle && (
+                          <button
+                            type="button"
+                            onClick={() => onSyncShiftToGoogle(s)}
+                            title={isOnGCal ? 'Update on Google Calendar' : 'Add shift to Google Calendar'}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                              isOnGCal
+                                ? 'bg-forest-100 text-forest-800 dark:bg-forest-800/60 dark:text-forest-100'
+                                : 'bg-gold-500 hover:bg-gold-600 text-forest-950'
+                            }`}
+                          >
+                            <CalendarPlus className="w-3 h-3" />
+                            {isOnGCal ? 'GCal' : '+GCal'}
+                          </button>
+                        )}
                         {s.mileage_applied ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-forest-700 dark:text-forest-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />

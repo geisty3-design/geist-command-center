@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geist-command-center-pwa-v1.3.0';
+const CACHE_NAME = 'geist-command-center-pwa-v1.4.0';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -27,8 +27,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Always hit live network for local API routes and live ESPN scoreboard API
-  if (url.pathname.startsWith('/api/') || url.hostname.includes('espn.com')) {
+  // Always hit live network for local API routes, Google Workspace APIs, and live ESPN scoreboard API
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('espn.com') ||
+    url.hostname.includes('googleapis.com') ||
+    url.hostname.includes('google.com')
+  ) {
     return;
   }
 

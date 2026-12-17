@@ -1,14 +1,16 @@
 import type {
   BootstrapData,
   Clinic,
+  CouncilEvent,
   FamilyItem,
   MbSession,
   MeritBadge,
   Shift,
 } from '../types'
-import { formatTime12h } from './date'
+import { formatTime12h, toIsoDate } from './date'
 
 export type AccountRoleLabel = 'Personal' | 'Scouting / Frontier' | 'Work / Clinic' | 'Family'
+export type SyncCategory = 'scouting' | 'clinic' | 'family'
 
 export interface ConnectedGoogleAccount {
   email: string
@@ -26,13 +28,20 @@ export interface ConnectedGoogleAccount {
 
 export interface WebGoogleCalendarEvent {
   id: string
+  rawEventId: string
+  calendarId: string
+  calendarName: string
   accountEmail: string
   roleLabel: string
   title: string
   dateIso: string
   timeLabel: string
+  endTimeLabel: string
+  allDay: boolean
   location: string
   startMs: number
+  endMs: number
+  geistSyncKey: string
   htmlLink?: string
 }
 
@@ -61,11 +70,20 @@ const OAUTH_SCOPES = [
   'openid',
   'email',
   'profile',
+  'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/tasks',
   'https://www.googleapis.com/auth/gmail.readonly',
 ].join(' ')
+
+const GEIST_ID_REGEX = /\[GEIST_ID:([^\]]+)\]/
+
+export function extractGeistSyncKey(description?: string | null): string {
+  if (!description) return ''
+  const match = GEIST_ID_REGEX.exec(description)
+  return match?.[1] || ''
+}
 
 declare global {
   interface Window {
@@ -195,53 +213,439 @@ export function isAccountTokenActive(acc: ConnectedGoogleAccount): boolean {
   return acc.mode === 'oauth' && Boolean(acc.accessToken) && Date.now() < acc.expiresAt - 30_000
 }
 
-// 1. Multi-Account Google Calendar
+export function resolveTargetAccountForCategory(
+  accounts: ConnectedGoogleAccount[],
+  category: SyncCategory,
+  requireActiveOAuth = true
+): ConnectedGoogleAccount | undefined {
+  const pool = accounts.filter((a) => a.syncCalendar && (!requireActiveOAuth || isAccountTokenActive(a)))
+  if (pool.length === 0) return undefined
+  const targetRole: AccountRoleLabel =
+    category === 'scouting'
+      ? 'Scouting / Frontier'
+      : category === 'clinic'
+        ? 'Work / Clinic'
+        : 'Family'
+  return pool.find((a) => a.roleLabel === targetRole) || pool[0]
+}
+
+// Zero-OAuth 1-Click Google Calendar Event Template URL (supports multi-account authuser!)
+export function buildGoogleCalendarTemplateUrl(params: {
+  title: string
+  details: string
+  location?: string
+  dateIso: string
+  startTime24?: string
+  endTime24?: string
+  accountEmail?: string
+}): string {
+  const cleanDate = params.dateIso.replace(/-/g, '')
+  const s = (params.startTime24 || '09:00').replace(':', '')
+  const e = (params.endTime24 || '10:00').replace(':', '')
+  const dates = `${cleanDate}T${s}00/${cleanDate}T${e}00`
+  const q = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: params.title,
+    dates,
+    details: params.details,
+  })
+  if (params.location) q.set('location', params.location)
+  if (params.accountEmail) q.set('authuser', params.accountEmail)
+  return `https://calendar.google.com/calendar/render?${q.toString()}`
+}
+
+// 1. Multi-Account Google Calendar (Reads Primary + All Selected Sub-Calendars from -35d to +90d)
 export async function fetchMultiAccountCalendarEvents(
   accounts: ConnectedGoogleAccount[]
 ): Promise<WebGoogleCalendarEvent[]> {
   const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
   if (active.length === 0) return []
 
-  const timeMin = encodeURIComponent(new Date(Date.now() - 12 * 3600_000).toISOString())
-  const timeMax = encodeURIComponent(new Date(Date.now() + 14 * 24 * 3600_000).toISOString())
+  const timeMin = encodeURIComponent(new Date(Date.now() - 35 * 24 * 3600_000).toISOString())
+  const timeMax = encodeURIComponent(new Date(Date.now() + 90 * 24 * 3600_000).toISOString())
 
   const lists = await Promise.all(
     active.map(async (acc) => {
       try {
-        const res = await fetch(
-          `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=${timeMin}&timeMax=${timeMax}`,
-          { headers: { Authorization: `Bearer ${acc.accessToken}` } }
-        )
-        if (!res.ok) return []
-        const data = await res.json()
-        const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
-        return items.map((ev): WebGoogleCalendarEvent => {
-          const start = (ev.start || {}) as Record<string, string>
-          const dt = start.dateTime || start.date || ''
-          const dObj = new Date(dt)
-          const dateIso = start.date || dObj.toISOString().slice(0, 10)
-          const timeLabel = start.dateTime
-            ? dObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-            : 'All day'
-          return {
-            id: `${acc.email}-${String(ev.id)}`,
-            accountEmail: acc.email,
-            roleLabel: acc.roleLabel,
-            title: String(ev.summary || '(Busy)'),
-            dateIso,
-            timeLabel,
-            location: String(ev.location || ''),
-            startMs: Number.isNaN(dObj.getTime()) ? 0 : dObj.getTime(),
-            htmlLink: ev.htmlLink ? String(ev.htmlLink) : undefined,
+        let calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
+        try {
+          const listRes = await fetch(
+            'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=25',
+            { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+          )
+          if (listRes.ok) {
+            const listData = await listRes.json()
+            const rawCals: Record<string, unknown>[] = Array.isArray(listData.items) ? listData.items : []
+            const selected = rawCals
+              .filter((c) => c.selected !== false)
+              .map((c) => ({
+                id: String(c.id || 'primary'),
+                summary: String(c.summary || acc.roleLabel),
+              }))
+            if (selected.length > 0) calTargets = selected
           }
-        })
+        } catch {
+          // fallback to primary calendar if calendarList scope wasn't granted on older token
+        }
+
+        const perCal = await Promise.all(
+          calTargets.map(async (cal) => {
+            const encCalId = encodeURIComponent(cal.id)
+            const res = await fetch(
+              `https://www.googleapis.com/calendar/v3/calendars/${encCalId}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${timeMin}&timeMax=${timeMax}`,
+              { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+            )
+            if (!res.ok) return []
+            const data = await res.json()
+            const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
+            return items
+              .filter((ev) => ev.status !== 'cancelled')
+              .map((ev): WebGoogleCalendarEvent => {
+                const start = (ev.start || {}) as Record<string, string>
+                const end = (ev.end || {}) as Record<string, string>
+                const allDay = Boolean(start.date && !start.dateTime)
+                const startObj = start.dateTime ? new Date(start.dateTime) : new Date(`${start.date}T00:00:00`)
+                const endObj = end.dateTime ? new Date(end.dateTime) : new Date(`${end.date || start.date}T23:59:00`)
+                const dateIso = allDay ? String(start.date) : toIsoDate(startObj)
+                const timeLabel = allDay
+                  ? 'All day'
+                  : startObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                const endTimeLabel = allDay
+                  ? ''
+                  : endObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+                const desc = String(ev.description || '')
+                const extProps = (ev.extendedProperties as { private?: Record<string, string> } | undefined)?.private
+                const geistSyncKey = extProps?.geistSyncKey || extractGeistSyncKey(desc)
+
+                return {
+                  id: `${acc.email}-${cal.id}-${String(ev.id)}`,
+                  rawEventId: String(ev.id || ''),
+                  calendarId: cal.id,
+                  calendarName: cal.summary,
+                  accountEmail: acc.email,
+                  roleLabel: acc.roleLabel,
+                  title: String(ev.summary || '(Busy)'),
+                  dateIso,
+                  timeLabel,
+                  endTimeLabel,
+                  allDay,
+                  location: String(ev.location || ''),
+                  startMs: Number.isNaN(startObj.getTime()) ? 0 : startObj.getTime(),
+                  endMs: Number.isNaN(endObj.getTime()) ? 0 : endObj.getTime(),
+                  geistSyncKey,
+                  htmlLink: ev.htmlLink ? String(ev.htmlLink) : undefined,
+                }
+              })
+          })
+        )
+        return perCal.flat()
       } catch {
         return []
       }
     })
   )
 
-  return lists.flat().sort((a, b) => a.startMs - b.startMs)
+  const seen = new Set<string>()
+  return lists
+    .flat()
+    .sort((a, b) => a.startMs - b.startMs)
+    .filter((ev) => {
+      const dedupe = `${ev.accountEmail}|${ev.title}|${ev.dateIso}|${ev.timeLabel}`
+      if (seen.has(dedupe)) return false
+      seen.add(dedupe)
+      return true
+    })
+}
+
+async function upsertCalendarEventOnAccount(
+  account: ConnectedGoogleAccount,
+  payload: {
+    title: string
+    description: string
+    location: string
+    dateIso: string
+    startTime24: string
+    endTime24: string
+    syncKey: string
+    reminderMinutes?: number
+  }
+): Promise<boolean> {
+  if (!isAccountTokenActive(account)) return false
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
+  const taggedDescription = payload.description.includes(`[GEIST_ID:${payload.syncKey}]`)
+    ? payload.description
+    : `${payload.description}\n\n[GEIST_ID:${payload.syncKey}]`.trim()
+
+  const body = {
+    summary: payload.title,
+    description: taggedDescription,
+    location: payload.location,
+    start: { dateTime: `${payload.dateIso}T${payload.startTime24 || '09:00'}:00`, timeZone: tz },
+    end: { dateTime: `${payload.dateIso}T${payload.endTime24 || '10:00'}:00`, timeZone: tz },
+    extendedProperties: {
+      private: {
+        geistSyncKey: payload.syncKey,
+      },
+    },
+    reminders: payload.reminderMinutes
+      ? {
+          useDefault: false,
+          overrides: [{ method: 'popup', minutes: payload.reminderMinutes }],
+        }
+      : { useDefault: true },
+  }
+
+  // Check if an event with this geistSyncKey already exists so we update in place without duplicating
+  let existingEventId = ''
+  try {
+    const qProp = encodeURIComponent(`geistSyncKey=${payload.syncKey}`)
+    const searchRes = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?privateExtendedProperty=${qProp}&maxResults=1`,
+      { headers: { Authorization: `Bearer ${account.accessToken}` } }
+    )
+    if (searchRes.ok) {
+      const sJson = await searchRes.json()
+      existingEventId = String(sJson.items?.[0]?.id || '')
+    }
+    if (!existingEventId) {
+      const qText = encodeURIComponent(`[GEIST_ID:${payload.syncKey}]`)
+      const textRes = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events?q=${qText}&maxResults=1`,
+        { headers: { Authorization: `Bearer ${account.accessToken}` } }
+      )
+      if (textRes.ok) {
+        const tJson = await textRes.json()
+        existingEventId = String(tJson.items?.[0]?.id || '')
+      }
+    }
+  } catch {
+    // proceed with insert
+  }
+
+  const url = existingEventId
+    ? `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(existingEventId)}`
+    : 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+  const method = existingEventId ? 'PUT' : 'POST'
+
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${account.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  return res.ok
+}
+
+export async function deleteCalendarEventBySyncKey(
+  accounts: ConnectedGoogleAccount[],
+  syncKey: string
+): Promise<boolean> {
+  const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
+  let removed = false
+  for (const acc of active) {
+    try {
+      const qProp = encodeURIComponent(`geistSyncKey=${syncKey}`)
+      const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events?privateExtendedProperty=${qProp}&maxResults=3`,
+        { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+      )
+      if (!res.ok) continue
+      const json = await res.json()
+      const items: { id?: string }[] = Array.isArray(json.items) ? json.items : []
+      for (const item of items) {
+        if (!item.id) continue
+        const del = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(item.id)}`,
+          {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${acc.accessToken}` },
+          }
+        )
+        if (del.ok || del.status === 204) removed = true
+      }
+    } catch {
+      // ignore network error
+    }
+  }
+  return removed
+}
+
+export async function syncSingleMbSessionToGoogle(
+  accounts: ConnectedGoogleAccount[],
+  session: MbSession,
+  badge: MeritBadge | undefined,
+  openTemplateFallback = false
+): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  const bName = badge?.name || session.badge_id
+  const prereqs = badge?.prerequisites?.length
+    ? `\nPrerequisites:\n• ${badge.prerequisites.join('\n• ')}`
+    : ''
+  const title = `MB Counseling: ${bName} — ${session.scout_name} (${session.format})`
+  const description = `Scouting America Merit Badge Counseling (${bName}). ${session.notes}${prereqs}`.trim()
+  const endTime = session.end_time || '19:30'
+
+  const oauthAcc = resolveTargetAccountForCategory(accounts, 'scouting', true)
+  if (oauthAcc) {
+    const ok = await upsertCalendarEventOnAccount(oauthAcc, {
+      title,
+      description,
+      location: session.location_or_link,
+      dateIso: session.date,
+      startTime24: session.start_time,
+      endTime24: endTime,
+      syncKey: `mb:${session.id}`,
+      reminderMinutes: 20,
+    })
+    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+  }
+
+  if (openTemplateFallback && typeof window !== 'undefined') {
+    const linkedAcc = resolveTargetAccountForCategory(accounts, 'scouting', false)
+    const url = buildGoogleCalendarTemplateUrl({
+      title,
+      details: `${description}\n\n[GEIST_ID:mb:${session.id}]`,
+      location: session.location_or_link,
+      dateIso: session.date,
+      startTime24: session.start_time,
+      endTime24: endTime,
+      accountEmail: linkedAcc?.email,
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return { syncedVia: 'template', accountEmail: linkedAcc?.email }
+  }
+  return { syncedVia: 'none' }
+}
+
+export async function syncSingleShiftToGoogle(
+  accounts: ConnectedGoogleAccount[],
+  shift: Shift,
+  clinic: Clinic | undefined,
+  openTemplateFallback = false
+): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  const cName = clinic?.name || shift.clinic_id
+  const location = clinic?.address || `Dermatology Partners ${cName}`
+  const title = `Derm Partners Shift — ${cName}`
+  const description = `Leave Birdsboro (19508) by ${formatTime12h(shift.leave_by)} (${shift.round_trip_miles} mi RT${clinic?.route_note ? ` · ${clinic.route_note}` : ''}). ${shift.notes}`.trim()
+  const reminder = (clinic?.est_drive_minutes || 30) + (shift.buffer_minutes || 15) + 10
+  const endTime = shift.end_time || '16:30'
+
+  const oauthAcc = resolveTargetAccountForCategory(accounts, 'clinic', true)
+  if (oauthAcc) {
+    const ok = await upsertCalendarEventOnAccount(oauthAcc, {
+      title,
+      description,
+      location,
+      dateIso: shift.date,
+      startTime24: shift.start_time,
+      endTime24: endTime,
+      syncKey: `shift:${shift.id}`,
+      reminderMinutes: reminder,
+    })
+    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+  }
+
+  if (openTemplateFallback && typeof window !== 'undefined') {
+    const linkedAcc = resolveTargetAccountForCategory(accounts, 'clinic', false)
+    const url = buildGoogleCalendarTemplateUrl({
+      title,
+      details: `${description}\n\n[GEIST_ID:shift:${shift.id}]`,
+      location,
+      dateIso: shift.date,
+      startTime24: shift.start_time,
+      endTime24: endTime,
+      accountEmail: linkedAcc?.email,
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return { syncedVia: 'template', accountEmail: linkedAcc?.email }
+  }
+  return { syncedVia: 'none' }
+}
+
+export async function syncSingleCouncilEventToGoogle(
+  accounts: ConnectedGoogleAccount[],
+  event: CouncilEvent,
+  openTemplateFallback = false
+): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  const startTime = event.time || '19:00'
+  const [h, m] = startTime.split(':').map(Number)
+  const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)
+  const endTime = `${String(Math.floor(endTotal / 60)).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}`
+  const title = `[${event.district}] ${event.title}`
+  const description = `Hawk Mountain Council (${event.role_tag || 'Scouting'}). ${event.notes}`.trim()
+
+  const oauthAcc = resolveTargetAccountForCategory(accounts, 'scouting', true)
+  if (oauthAcc) {
+    const ok = await upsertCalendarEventOnAccount(oauthAcc, {
+      title,
+      description,
+      location: event.location,
+      dateIso: event.date,
+      startTime24: startTime,
+      endTime24: endTime,
+      syncKey: `council:${event.id}`,
+      reminderMinutes: 30,
+    })
+    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+  }
+
+  if (openTemplateFallback && typeof window !== 'undefined') {
+    const linkedAcc = resolveTargetAccountForCategory(accounts, 'scouting', false)
+    const url = buildGoogleCalendarTemplateUrl({
+      title,
+      details: `${description}\n\n[GEIST_ID:council:${event.id}]`,
+      location: event.location,
+      dateIso: event.date,
+      startTime24: startTime,
+      endTime24: endTime,
+      accountEmail: linkedAcc?.email,
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return { syncedVia: 'template', accountEmail: linkedAcc?.email }
+  }
+  return { syncedVia: 'none' }
+}
+
+export async function syncSingleFamilyItemToGoogle(
+  accounts: ConnectedGoogleAccount[],
+  item: FamilyItem,
+  openTemplateFallback = false
+): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  if (!item.due_date || !/^\d{4}-\d{2}-\d{2}$/.test(item.due_date)) return { syncedVia: 'none' }
+  const laneCap = item.lane.charAt(0).toUpperCase() + item.lane.slice(1)
+  const title = `[${laneCap}] ${item.title}`
+  const description = [item.subtag, item.notes].filter(Boolean).join(' — ')
+
+  const oauthAcc = resolveTargetAccountForCategory(accounts, 'family', true)
+  if (oauthAcc) {
+    const ok = await upsertCalendarEventOnAccount(oauthAcc, {
+      title,
+      description,
+      location: '',
+      dateIso: item.due_date,
+      startTime24: '09:00',
+      endTime24: '10:00',
+      syncKey: `family:${item.id}`,
+      reminderMinutes: 30,
+    })
+    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+  }
+
+  if (openTemplateFallback && typeof window !== 'undefined') {
+    const linkedAcc = resolveTargetAccountForCategory(accounts, 'family', false)
+    const url = buildGoogleCalendarTemplateUrl({
+      title,
+      details: `${description}\n\n[GEIST_ID:family:${item.id}]`,
+      dateIso: item.due_date,
+      startTime24: '09:00',
+      endTime24: '10:00',
+      accountEmail: linkedAcc?.email,
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return { syncedVia: 'template', accountEmail: linkedAcc?.email }
+  }
+  return { syncedVia: 'none' }
 }
 
 export async function pushSchedulesToAccountCalendar(
@@ -249,56 +653,110 @@ export async function pushSchedulesToAccountCalendar(
   sessions: MbSession[],
   shifts: Shift[],
   badges: MeritBadge[],
-  clinics: Clinic[]
+  clinics: Clinic[],
+  councilEvents: CouncilEvent[] = [],
+  familyItems: FamilyItem[] = []
 ): Promise<number> {
   if (!isAccountTokenActive(account)) {
     throw new Error(`Re-authorize ${account.email} first to push calendar events.`)
   }
   const badgeMap = Object.fromEntries(badges.map((b) => [b.id, b]))
   const clinicMap = Object.fromEntries(clinics.map((c) => [c.id, c]))
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
   let pushed = 0
 
   for (const s of sessions) {
-    const bName = badgeMap[s.badge_id]?.name || s.badge_id
-    const end = s.end_time || '19:30'
-    const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${account.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        summary: `MB Counseling: ${bName} — ${s.scout_name} (${s.format})`,
-        description: `Geist Command Center Merit Badge Session. ${s.notes}`,
-        location: s.location_or_link,
-        start: { dateTime: `${s.date}T${s.start_time}:00`, timeZone: tz },
-        end: { dateTime: `${s.date}T${end}:00`, timeZone: tz },
-      }),
+    const badge = badgeMap[s.badge_id]
+    const bName = badge?.name || s.badge_id
+    const ok = await upsertCalendarEventOnAccount(account, {
+      title: `MB Counseling: ${bName} — ${s.scout_name} (${s.format})`,
+      description: `Scouting America Merit Badge Counseling (${bName}). ${s.notes}`.trim(),
+      location: s.location_or_link,
+      dateIso: s.date,
+      startTime24: s.start_time,
+      endTime24: s.end_time || '19:30',
+      syncKey: `mb:${s.id}`,
+      reminderMinutes: 20,
     })
-    if (res.ok) pushed += 1
+    if (ok) pushed += 1
+  }
+
+  for (const ev of councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+    const startTime = ev.time || '19:00'
+    const [h, m] = startTime.split(':').map(Number)
+    const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)
+    const endTime = `${String(Math.floor(endTotal / 60)).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}`
+    const ok = await upsertCalendarEventOnAccount(account, {
+      title: `[${ev.district}] ${ev.title}`,
+      description: `Hawk Mountain Council (${ev.role_tag}). ${ev.notes}`.trim(),
+      location: ev.location,
+      dateIso: ev.date,
+      startTime24: startTime,
+      endTime24: endTime,
+      syncKey: `council:${ev.id}`,
+      reminderMinutes: 30,
+    })
+    if (ok) pushed += 1
   }
 
   for (const sh of shifts) {
-    const cName = clinicMap[sh.clinic_id]?.name || sh.clinic_id
-    const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${account.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        summary: `Dermatology Partners — ${cName} Shift`,
-        description: `Leave Birdsboro (19508) by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes}`,
-        location: `Dermatology Partners ${cName}`,
-        start: { dateTime: `${sh.date}T${sh.start_time}:00`, timeZone: tz },
-        end: { dateTime: `${sh.date}T${sh.end_time}:00`, timeZone: tz },
-      }),
+    const clinic = clinicMap[sh.clinic_id]
+    const cName = clinic?.name || sh.clinic_id
+    const ok = await upsertCalendarEventOnAccount(account, {
+      title: `Derm Partners Shift — ${cName}`,
+      description: `Leave Birdsboro (19508) by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes}`.trim(),
+      location: clinic?.address || `Dermatology Partners ${cName}`,
+      dateIso: sh.date,
+      startTime24: sh.start_time,
+      endTime24: sh.end_time || '16:30',
+      syncKey: `shift:${sh.id}`,
+      reminderMinutes: (clinic?.est_drive_minutes || 30) + (sh.buffer_minutes || 15) + 10,
     })
-    if (res.ok) pushed += 1
+    if (ok) pushed += 1
+  }
+
+  for (const fi of familyItems.filter((f) => !f.completed && /^\d{4}-\d{2}-\d{2}$/.test(f.due_date))) {
+    const laneCap = fi.lane.charAt(0).toUpperCase() + fi.lane.slice(1)
+    const ok = await upsertCalendarEventOnAccount(account, {
+      title: `[${laneCap}] ${fi.title}`,
+      description: [fi.subtag, fi.notes].filter(Boolean).join(' — '),
+      location: '',
+      dateIso: fi.due_date,
+      startTime24: '09:00',
+      endTime24: '10:00',
+      syncKey: `family:${fi.id}`,
+      reminderMinutes: 30,
+    })
+    if (ok) pushed += 1
   }
 
   return pushed
+}
+
+export async function syncAllSchedulesSmartAcrossAccounts(
+  accounts: ConnectedGoogleAccount[],
+  data: BootstrapData
+): Promise<number> {
+  const badgeMap = Object.fromEntries(data.meritBadges.map((b) => [b.id, b]))
+  const clinicMap = Object.fromEntries(data.clinics.map((c) => [c.id, c]))
+  let count = 0
+
+  for (const s of data.mbSessions) {
+    const res = await syncSingleMbSessionToGoogle(accounts, s, badgeMap[s.badge_id], false)
+    if (res.syncedVia === 'oauth') count += 1
+  }
+  for (const ev of data.councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+    const res = await syncSingleCouncilEventToGoogle(accounts, ev, false)
+    if (res.syncedVia === 'oauth') count += 1
+  }
+  for (const sh of data.shifts) {
+    const res = await syncSingleShiftToGoogle(accounts, sh, clinicMap[sh.clinic_id], false)
+    if (res.syncedVia === 'oauth') count += 1
+  }
+  for (const fi of data.familyItems.filter((f) => !f.completed && /^\d{4}-\d{2}-\d{2}$/.test(f.due_date))) {
+    const res = await syncSingleFamilyItemToGoogle(accounts, fi, false)
+    if (res.syncedVia === 'oauth') count += 1
+  }
+  return count
 }
 
 // Zero-OAuth .ics Calendar Export (imports into any Google Calendar account)
@@ -306,7 +764,8 @@ export function buildIcsScheduleExport(
   sessions: MbSession[],
   shifts: Shift[],
   badges: MeritBadge[],
-  clinics: Clinic[]
+  clinics: Clinic[],
+  councilEvents: CouncilEvent[] = []
 ): string {
   const badgeMap = Object.fromEntries(badges.map((b) => [b.id, b]))
   const clinicMap = Object.fromEntries(clinics.map((c) => [c.id, c]))
@@ -328,20 +787,39 @@ export function buildIcsScheduleExport(
       `DTEND:${toIcsDt(s.date, s.end_time || '19:30')}`,
       `SUMMARY:MB Counseling: ${bName} - ${s.scout_name} (${s.format})`,
       `LOCATION:${s.location_or_link}`,
-      `DESCRIPTION:${s.notes}`,
+      `DESCRIPTION:${s.notes} [GEIST_ID:mb:${s.id}]`,
+      'END:VEVENT'
+    )
+  }
+
+  for (const ev of councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+    const startTime = ev.time || '19:00'
+    const [h, m] = startTime.split(':').map(Number)
+    const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)
+    const endTime = `${String(Math.floor(endTotal / 60)).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}`
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:council-${ev.id}@geist-command-center`,
+      `DTSTART:${toIcsDt(ev.date, startTime)}`,
+      `DTEND:${toIcsDt(ev.date, endTime)}`,
+      `SUMMARY:[${ev.district}] ${ev.title}`,
+      `LOCATION:${ev.location}`,
+      `DESCRIPTION:Hawk Mountain Council (${ev.role_tag}) [GEIST_ID:council:${ev.id}]`,
       'END:VEVENT'
     )
   }
 
   for (const sh of shifts) {
-    const cName = clinicMap[sh.clinic_id]?.name || sh.clinic_id
+    const clinic = clinicMap[sh.clinic_id]
+    const cName = clinic?.name || sh.clinic_id
     lines.push(
       'BEGIN:VEVENT',
       `UID:shift-${sh.id}@geist-command-center`,
       `DTSTART:${toIcsDt(sh.date, sh.start_time)}`,
       `DTEND:${toIcsDt(sh.date, sh.end_time || '16:30')}`,
-      `SUMMARY:Dermatology Partners - ${cName} Shift`,
-      `DESCRIPTION:Leave Birdsboro 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes}`,
+      `SUMMARY:Derm Partners Shift - ${cName}`,
+      `LOCATION:${clinic?.address || `Dermatology Partners ${cName}`}`,
+      `DESCRIPTION:Leave Birdsboro 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes} [GEIST_ID:shift:${sh.id}]`,
       'END:VEVENT'
     )
   }

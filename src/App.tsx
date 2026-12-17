@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   CalendarDays,
@@ -14,7 +14,8 @@ import {
   Users,
 } from 'lucide-react'
 import { api } from './api'
-import type { BootstrapData, TabId } from './types'
+import type { BootstrapData, CouncilEvent, FamilyItem, MbSession, Shift, TabId } from './types'
+import { CommandCenterBriefing } from './components/CommandCenterBriefing'
 import { WeeklyRhythmModule } from './components/WeeklyRhythmModule'
 import { ClinicCommuteModule } from './components/ClinicCommuteModule'
 import { FamilyHubModule } from './components/FamilyHubModule'
@@ -23,10 +24,26 @@ import { DowntimeLockerModule } from './components/DowntimeLockerModule'
 import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
 import { GoogleHubModal } from './components/GoogleHubModal'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
-import { type ConnectedGoogleAccount, loadSavedGoogleAccounts } from './utils/googleMultiAccount'
+import {
+  type ConnectedGoogleAccount,
+  type WebGmailThreadItem,
+  type WebGoogleCalendarEvent,
+  type WebGoogleTaskItem,
+  deleteCalendarEventBySyncKey,
+  fetchMultiAccountCalendarEvents,
+  fetchMultiAccountGmail,
+  fetchMultiAccountTasks,
+  isAccountTokenActive,
+  loadSavedGoogleAccounts,
+  syncAllSchedulesSmartAcrossAccounts,
+  syncSingleCouncilEventToGoogle,
+  syncSingleFamilyItemToGoogle,
+  syncSingleMbSessionToGoogle,
+  syncSingleShiftToGoogle,
+} from './utils/googleMultiAccount'
 
 const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
-  { id: 'rhythm', label: 'Weekly Rhythm & Badges', shortLabel: 'Rhythm', icon: CalendarDays },
+  { id: 'rhythm', label: 'Command Center & Rhythm', shortLabel: 'HQ', icon: CalendarDays },
   { id: 'commute', label: 'Clinic & Commute', shortLabel: 'Clinic', icon: Car },
   { id: 'family', label: 'Family & Sports Hub', shortLabel: 'Family', icon: Users },
   { id: 'journal', label: 'Anchor Journal', shortLabel: 'Journal', icon: BookOpen },
@@ -41,39 +58,118 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false)
   const [showSidebarWidget, setShowSidebarWidget] = useState(true)
   const [phillySyncing, setPhillySyncing] = useState(false)
-  const [phillySyncStatus, setPhillySyncStatus] = useState('Offline cache ready — auto-syncs live ESPN scores when online')
-  const [showGoogleHub, setShowGoogleHub] = useState(false)
-  const [googleAccounts, setGoogleAccounts] = useState<ConnectedGoogleAccount[]>(() => loadSavedGoogleAccounts())
+  const [phillySyncStatus, setPhillySyncStatus] = useState(
+    'Offline cache ready — auto-syncs live ESPN scores when online'
+  )
 
-  const syncPhillyLive = useCallback(async (currentTeams?: BootstrapData['phillyTeams'], silent = false) => {
-    const teamsToSync = currentTeams || data?.phillyTeams
-    if (!teamsToSync || teamsToSync.length === 0) return
-    setPhillySyncing(true)
-    if (!silent) setPhillySyncStatus('Syncing live ESPN Philly scoreboard...')
-    try {
-      const { teams, syncedCount } = await fetchLivePhillyTeams(teamsToSync)
-      if (syncedCount > 0) {
-        await Promise.all(
-          teams.map((t) =>
-            api.updatePhillyTeam(t.id, {
-              record: t.record,
-              last_score: t.last_score,
-              next_game: t.next_game,
-            })
+  // Persistent Command Center Google Services State (stays live across all tabs!)
+  const [showGoogleHub, setShowGoogleHub] = useState(false)
+  const [googleAccounts, setGoogleAccounts] = useState<ConnectedGoogleAccount[]>(() =>
+    loadSavedGoogleAccounts()
+  )
+  const [googleEvents, setGoogleEvents] = useState<WebGoogleCalendarEvent[]>([])
+  const [googleTasks, setGoogleTasks] = useState<WebGoogleTaskItem[]>([])
+  const [googleGmail, setGoogleGmail] = useState<WebGmailThreadItem[]>([])
+  const [googleSyncing, setGoogleSyncing] = useState(false)
+  const [googleStatus, setGoogleStatus] = useState<string>(() => {
+    const initial = loadSavedGoogleAccounts()
+    return initial.length > 0
+      ? `${initial.length} Google account(s) linked — two-way Calendar, Drive, Tasks & Gmail ready`
+      : 'Link your Google accounts to show real Google Calendar events & auto-add Merit Badges and Clinic Shifts'
+  })
+
+  const syncedGeistKeys = useMemo(() => {
+    const s = new Set<string>()
+    googleEvents.forEach((ev) => {
+      if (ev.geistSyncKey) s.add(ev.geistSyncKey)
+    })
+    return s
+  }, [googleEvents])
+
+  const refreshAllGoogleServices = useCallback(
+    async (targetAccounts?: ConnectedGoogleAccount[]) => {
+      const accs = targetAccounts || googleAccounts
+      const hasOAuth = accs.some((a) => isAccountTokenActive(a))
+      if (!hasOAuth) {
+        if (accs.length === 0) {
+          setGoogleEvents([])
+          setGoogleTasks([])
+          setGoogleGmail([])
+          setGoogleStatus(
+            'Link your Google accounts to show real Google Calendar events & auto-add Merit Badges and Clinic Shifts'
           )
-        )
-        setData((prev) => (prev ? { ...prev, phillyTeams: teams } : prev))
-        const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-        setPhillySyncStatus(`Live ESPN scores synced at ${stamp}`)
-      } else if (!silent) {
-        setPhillySyncStatus('Offline or scoreboard unreachable — showing cached scores')
+        } else {
+          setGoogleStatus(
+            `${accs.length} Google account(s) linked — click +GCal on any item or sign in via OAuth for live calendar feed`
+          )
+        }
+        return
       }
-    } catch {
-      if (!silent) setPhillySyncStatus('Offline — showing cached scores')
-    } finally {
-      setPhillySyncing(false)
+
+      setGoogleSyncing(true)
+      try {
+        const [evList, taskList, mailList] = await Promise.all([
+          fetchMultiAccountCalendarEvents(accs),
+          fetchMultiAccountTasks(accs),
+          fetchMultiAccountGmail(accs),
+        ])
+        setGoogleEvents(evList)
+        setGoogleTasks(taskList)
+        setGoogleGmail(mailList)
+        const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+        setGoogleStatus(
+          `Synced ${evList.length} Google Calendar events, ${taskList.length} Tasks & ${mailList.length} emails at ${stamp}`
+        )
+      } catch (err) {
+        setGoogleStatus(err instanceof Error ? err.message : 'Google Workspace sync encountered an error.')
+      } finally {
+        setGoogleSyncing(false)
+      }
+    },
+    [googleAccounts]
+  )
+
+  useEffect(() => {
+    void refreshAllGoogleServices(googleAccounts)
+    const onFocus = () => {
+      void refreshAllGoogleServices()
     }
-  }, [data?.phillyTeams])
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const syncPhillyLive = useCallback(
+    async (currentTeams?: BootstrapData['phillyTeams'], silent = false) => {
+      const teamsToSync = currentTeams || data?.phillyTeams
+      if (!teamsToSync || teamsToSync.length === 0) return
+      setPhillySyncing(true)
+      if (!silent) setPhillySyncStatus('Syncing live ESPN Philly scoreboard...')
+      try {
+        const { teams, syncedCount } = await fetchLivePhillyTeams(teamsToSync)
+        if (syncedCount > 0) {
+          await Promise.all(
+            teams.map((t) =>
+              api.updatePhillyTeam(t.id, {
+                record: t.record,
+                last_score: t.last_score,
+                next_game: t.next_game,
+              })
+            )
+          )
+          setData((prev) => (prev ? { ...prev, phillyTeams: teams } : prev))
+          const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+          setPhillySyncStatus(`Live ESPN scores synced at ${stamp}`)
+        } else if (!silent) {
+          setPhillySyncStatus('Offline or scoreboard unreachable — showing cached scores')
+        }
+      } catch {
+        if (!silent) setPhillySyncStatus('Offline — showing cached scores')
+      } finally {
+        setPhillySyncing(false)
+      }
+    },
+    [data?.phillyTeams]
+  )
 
   useEffect(() => {
     let active = true
@@ -110,6 +206,83 @@ export default function App() {
       setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
     } catch {
       // keep local preference even if request fails
+    }
+  }
+
+  const autoSyncCalendar = data?.settings.autoSyncToGoogleCalendar !== 'false'
+
+  const toggleAutoSyncCalendar = async () => {
+    const nextVal = autoSyncCalendar ? 'false' : 'true'
+    const res = await api.saveSettings({ autoSyncToGoogleCalendar: nextVal })
+    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+  }
+
+  // Per-item 1-click Google Calendar sync (OAuth automatic API or pre-filled Google Calendar tab fallback!)
+  const handleManualSyncMbSession = useCallback(
+    async (session: MbSession) => {
+      const badge = data?.meritBadges.find((b) => b.id === session.badge_id)
+      const res = await syncSingleMbSessionToGoogle(googleAccounts, session, badge, true)
+      if (res.syncedVia === 'oauth') {
+        setGoogleStatus(`Added '${badge?.name || session.badge_id} — ${session.scout_name}' to ${res.accountEmail} Google Calendar!`)
+        await refreshAllGoogleServices()
+      } else if (res.syncedVia === 'template') {
+        setGoogleStatus(`Opened Google Calendar pre-filled for '${badge?.name || session.badge_id} — ${session.scout_name}'`)
+      }
+    },
+    [data?.meritBadges, googleAccounts, refreshAllGoogleServices]
+  )
+
+  const handleManualSyncShift = useCallback(
+    async (shift: Shift) => {
+      const clinic = data?.clinics.find((c) => c.id === shift.clinic_id)
+      const res = await syncSingleShiftToGoogle(googleAccounts, shift, clinic, true)
+      if (res.syncedVia === 'oauth') {
+        setGoogleStatus(`Added ${clinic?.name || shift.clinic_id} shift to ${res.accountEmail} Google Calendar!`)
+        await refreshAllGoogleServices()
+      } else if (res.syncedVia === 'template') {
+        setGoogleStatus(`Opened Google Calendar pre-filled for ${clinic?.name || shift.clinic_id} shift`)
+      }
+    },
+    [data?.clinics, googleAccounts, refreshAllGoogleServices]
+  )
+
+  const handleManualSyncCouncilEvent = useCallback(
+    async (event: CouncilEvent) => {
+      const res = await syncSingleCouncilEventToGoogle(googleAccounts, event, true)
+      if (res.syncedVia === 'oauth') {
+        setGoogleStatus(`Added '${event.title}' to ${res.accountEmail} Google Calendar!`)
+        await refreshAllGoogleServices()
+      } else if (res.syncedVia === 'template') {
+        setGoogleStatus(`Opened Google Calendar pre-filled for '${event.title}'`)
+      }
+    },
+    [googleAccounts, refreshAllGoogleServices]
+  )
+
+  const handleManualSyncFamilyItem = useCallback(
+    async (item: FamilyItem) => {
+      const res = await syncSingleFamilyItemToGoogle(googleAccounts, item, true)
+      if (res.syncedVia === 'oauth') {
+        setGoogleStatus(`Added '${item.title}' to ${res.accountEmail} Google Calendar!`)
+        await refreshAllGoogleServices()
+      } else if (res.syncedVia === 'template') {
+        setGoogleStatus(`Opened Google Calendar pre-filled for '${item.title}'`)
+      }
+    },
+    [googleAccounts, refreshAllGoogleServices]
+  )
+
+  const handleSyncAllToGoogleCalendar = async () => {
+    if (!data) return
+    setGoogleSyncing(true)
+    try {
+      const count = await syncAllSchedulesSmartAcrossAccounts(googleAccounts, data)
+      setGoogleStatus(
+        `Synced ${count} Merit Badges, Frontier events, Clinic shifts & Family items to your Google Calendars!`
+      )
+      await refreshAllGoogleServices()
+    } finally {
+      setGoogleSyncing(false)
     }
   }
 
@@ -153,11 +326,11 @@ export default function App() {
                   Geist Command Center
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge
+                  Eagle Patrol · Wood Badge · v1.4.0
                 </span>
               </div>
               <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
-                Birdsboro, PA · Frontier District · Travel CCMA
+                Birdsboro, PA · Frontier District · Travel CCMA · Live Google Sync
               </p>
             </div>
           </div>
@@ -260,85 +433,142 @@ export default function App() {
             showRightSidebar ? 'xl:grid-cols-12' : ''
           }`}
         >
-          <main className={showRightSidebar ? 'xl:col-span-9 min-w-0' : 'min-w-0'}>
+          <main className={showRightSidebar ? 'xl:col-span-9 min-w-0 space-y-6' : 'min-w-0 space-y-6'}>
             {activeTab === 'rhythm' && (
-              <WeeklyRhythmModule
-                guardrails={data.guardrails}
-                meritBadges={data.meritBadges}
-                scoutProgress={data.scoutProgress}
-                mbSessions={data.mbSessions}
-                councilEvents={data.councilEvents}
-                frontierFilterMode={data.settings.frontierFilterMode || 'dim'}
-                onChangeFrontierFilter={async (mode) => {
-                  const res = await api.saveSettings({ frontierFilterMode: mode })
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                }}
-                onCreateSession={async (payload) => {
-                  const created = await api.createMbSession(payload)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          mbSessions: [...prev.mbSessions, created].sort((a, b) =>
-                            `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
-                          ),
-                        }
-                      : prev
-                  )
-                }}
-                onDeleteSession={async (id) => {
-                  await api.deleteMbSession(id)
-                  setData((prev) =>
-                    prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
-                  )
-                }}
-                onCreateProgress={async (payload) => {
-                  const created = await api.createScoutProgress(payload)
-                  setData((prev) =>
-                    prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
-                  )
-                }}
-                onUpdateProgress={async (id, payload) => {
-                  const updated = await api.updateScoutProgress(id, payload)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          scoutProgress: prev.scoutProgress.map((p) => (p.id === id ? updated : p)),
-                        }
-                      : prev
-                  )
-                }}
-                onDeleteProgress={async (id) => {
-                  await api.deleteScoutProgress(id)
-                  setData((prev) =>
-                    prev
-                      ? { ...prev, scoutProgress: prev.scoutProgress.filter((p) => p.id !== id) }
-                      : prev
-                  )
-                }}
-                onCreateCouncilEvent={async (payload) => {
-                  const created = await api.createCouncilEvent(payload)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          councilEvents: [...prev.councilEvents, created].sort((a, b) =>
-                            a.date.localeCompare(b.date)
-                          ),
-                        }
-                      : prev
-                  )
-                }}
-                onDeleteCouncilEvent={async (id) => {
-                  await api.deleteCouncilEvent(id)
-                  setData((prev) =>
-                    prev
-                      ? { ...prev, councilEvents: prev.councilEvents.filter((e) => e.id !== id) }
-                      : prev
-                  )
-                }}
-              />
+              <>
+                <CommandCenterBriefing
+                  data={data}
+                  googleAccounts={googleAccounts}
+                  googleEvents={googleEvents}
+                  googleTasks={googleTasks}
+                  googleGmail={googleGmail}
+                  googleSyncing={googleSyncing}
+                  googleStatus={googleStatus}
+                  autoSyncCalendar={autoSyncCalendar}
+                  syncedGeistKeys={syncedGeistKeys}
+                  onToggleAutoSync={toggleAutoSyncCalendar}
+                  onRefreshGoogle={() => refreshAllGoogleServices()}
+                  onSyncAllToGoogleCalendar={handleSyncAllToGoogleCalendar}
+                  onOpenGoogleHub={() => setShowGoogleHub(true)}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onSyncMbSession={handleManualSyncMbSession}
+                  onSyncShift={handleManualSyncShift}
+                  onSyncCouncilEvent={handleManualSyncCouncilEvent}
+                  onSyncFamilyItem={handleManualSyncFamilyItem}
+                />
+
+                <WeeklyRhythmModule
+                  guardrails={data.guardrails}
+                  meritBadges={data.meritBadges}
+                  scoutProgress={data.scoutProgress}
+                  mbSessions={data.mbSessions}
+                  councilEvents={data.councilEvents}
+                  shifts={data.shifts}
+                  clinics={data.clinics}
+                  familyItems={data.familyItems}
+                  googleEvents={googleEvents}
+                  syncedGeistKeys={syncedGeistKeys}
+                  autoSyncCalendar={autoSyncCalendar}
+                  onOpenGoogleHub={() => setShowGoogleHub(true)}
+                  onSyncMbSessionToGoogle={handleManualSyncMbSession}
+                  onSyncCouncilEventToGoogle={handleManualSyncCouncilEvent}
+                  onSyncShiftToGoogle={handleManualSyncShift}
+                  onSyncFamilyItemToGoogle={handleManualSyncFamilyItem}
+                  frontierFilterMode={data.settings.frontierFilterMode || 'dim'}
+                  onChangeFrontierFilter={async (mode) => {
+                    const res = await api.saveSettings({ frontierFilterMode: mode })
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                  }}
+                  onCreateSession={async (payload) => {
+                    const created = await api.createMbSession(payload)
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            mbSessions: [...prev.mbSessions, created].sort((a, b) =>
+                              `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
+                            ),
+                          }
+                        : prev
+                    )
+                    if (autoSyncCalendar) {
+                      const badge = data.meritBadges.find((b) => b.id === created.badge_id)
+                      const syncRes = await syncSingleMbSessionToGoogle(googleAccounts, created, badge, false)
+                      if (syncRes.syncedVia === 'oauth') {
+                        setGoogleStatus(
+                          `Booked & added '${badge?.name || created.badge_id} — ${created.scout_name}' to ${syncRes.accountEmail} Google Calendar!`
+                        )
+                        await refreshAllGoogleServices()
+                      }
+                    }
+                  }}
+                  onDeleteSession={async (id) => {
+                    await api.deleteMbSession(id)
+                    setData((prev) =>
+                      prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
+                    )
+                    if (await deleteCalendarEventBySyncKey(googleAccounts, `mb:${id}`)) {
+                      await refreshAllGoogleServices()
+                    }
+                  }}
+                  onCreateProgress={async (payload) => {
+                    const created = await api.createScoutProgress(payload)
+                    setData((prev) =>
+                      prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
+                    )
+                  }}
+                  onUpdateProgress={async (id, payload) => {
+                    const updated = await api.updateScoutProgress(id, payload)
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            scoutProgress: prev.scoutProgress.map((p) => (p.id === id ? updated : p)),
+                          }
+                        : prev
+                    )
+                  }}
+                  onDeleteProgress={async (id) => {
+                    await api.deleteScoutProgress(id)
+                    setData((prev) =>
+                      prev
+                        ? { ...prev, scoutProgress: prev.scoutProgress.filter((p) => p.id !== id) }
+                        : prev
+                    )
+                  }}
+                  onCreateCouncilEvent={async (payload) => {
+                    const created = await api.createCouncilEvent(payload)
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            councilEvents: [...prev.councilEvents, created].sort((a, b) =>
+                              a.date.localeCompare(b.date)
+                            ),
+                          }
+                        : prev
+                    )
+                    if (autoSyncCalendar) {
+                      const syncRes = await syncSingleCouncilEventToGoogle(googleAccounts, created, false)
+                      if (syncRes.syncedVia === 'oauth') {
+                        setGoogleStatus(`Added '${created.title}' to ${syncRes.accountEmail} Google Calendar!`)
+                        await refreshAllGoogleServices()
+                      }
+                    }
+                  }}
+                  onDeleteCouncilEvent={async (id) => {
+                    await api.deleteCouncilEvent(id)
+                    setData((prev) =>
+                      prev
+                        ? { ...prev, councilEvents: prev.councilEvents.filter((e) => e.id !== id) }
+                        : prev
+                    )
+                    if (await deleteCalendarEventBySyncKey(googleAccounts, `council:${id}`)) {
+                      await refreshAllGoogleServices()
+                    }
+                  }}
+                />
+              </>
             )}
 
             {activeTab === 'commute' && (
@@ -348,6 +578,8 @@ export default function App() {
                 vehicles={data.vehicles}
                 serviceLogs={data.serviceLogs}
                 activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                syncedGeistKeys={syncedGeistKeys}
+                onSyncShiftToGoogle={handleManualSyncShift}
                 onSelectVehicle={async (vehicleId) => {
                   const res = await api.saveSettings({ activeVehicleId: vehicleId })
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
@@ -365,6 +597,16 @@ export default function App() {
                         }
                       : prev
                   )
+                  if (autoSyncCalendar) {
+                    const clinic = data.clinics.find((c) => c.id === shift.clinic_id)
+                    const syncRes = await syncSingleShiftToGoogle(googleAccounts, shift, clinic, false)
+                    if (syncRes.syncedVia === 'oauth') {
+                      setGoogleStatus(
+                        `Logged & added ${clinic?.name || shift.clinic_id} shift to ${syncRes.accountEmail} Google Calendar!`
+                      )
+                      await refreshAllGoogleServices()
+                    }
+                  }
                 }}
                 onApplyShiftMileage={async (shiftId) => {
                   const { shift, vehicles } = await api.applyShiftMileage(shiftId)
@@ -383,6 +625,9 @@ export default function App() {
                   setData((prev) =>
                     prev ? { ...prev, shifts: prev.shifts.filter((s) => s.id !== shiftId) } : prev
                   )
+                  if (await deleteCalendarEventBySyncKey(googleAccounts, `shift:${shiftId}`)) {
+                    await refreshAllGoogleServices()
+                  }
                 }}
                 onUpdateVehicle={async (id, patch) => {
                   const updated = await api.updateVehicle(id, patch)
@@ -411,11 +656,20 @@ export default function App() {
               <FamilyHubModule
                 items={data.familyItems}
                 settings={data.settings}
+                syncedGeistKeys={syncedGeistKeys}
+                onSyncItemToGoogle={handleManualSyncFamilyItem}
                 onCreateItem={async (payload) => {
                   const created = await api.createFamilyItem(payload)
                   setData((prev) =>
                     prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
                   )
+                  if (autoSyncCalendar && created.due_date) {
+                    const syncRes = await syncSingleFamilyItemToGoogle(googleAccounts, created, false)
+                    if (syncRes.syncedVia === 'oauth') {
+                      setGoogleStatus(`Added '${created.title}' to ${syncRes.accountEmail} Google Calendar!`)
+                      await refreshAllGoogleServices()
+                    }
+                  }
                 }}
                 onToggleItem={async (item) => {
                   const updated = await api.updateFamilyItem(item.id, {
@@ -437,6 +691,9 @@ export default function App() {
                   setData((prev) =>
                     prev ? { ...prev, familyItems: prev.familyItems.filter((f) => f.id !== id) } : prev
                   )
+                  if (await deleteCalendarEventBySyncKey(googleAccounts, `family:${id}`)) {
+                    await refreshAllGoogleServices()
+                  }
                 }}
                 onSaveSettings={async (patch) => {
                   const res = await api.saveSettings(patch)
@@ -546,7 +803,7 @@ export default function App() {
       {/* Grounded Footer */}
       <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <span>Geist Command Center · Offline-First PWA &amp; SQLite Dashboard</span>
+          <span>Geist Command Center v1.4.0 · Offline-First PWA &amp; SQLite Dashboard</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
@@ -555,6 +812,16 @@ export default function App() {
         <GoogleHubModal
           data={data}
           accounts={googleAccounts}
+          events={googleEvents}
+          tasks={googleTasks}
+          gmail={googleGmail}
+          syncing={googleSyncing}
+          statusMsg={googleStatus}
+          autoSyncCalendar={autoSyncCalendar}
+          onToggleAutoSyncCalendar={toggleAutoSyncCalendar}
+          onSetStatusMsg={setGoogleStatus}
+          onRefreshAllServices={refreshAllGoogleServices}
+          onRemoveTaskLocal={(taskId) => setGoogleTasks((prev) => prev.filter((t) => t.id !== taskId))}
           onChangeAccounts={setGoogleAccounts}
           onImportTaskToFamily={async (payload) => {
             const created = await api.createFamilyItem({

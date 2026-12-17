@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Calendar,
   CheckCircle2,
@@ -28,9 +28,6 @@ import {
   connectGoogleAccountViaPopup,
   downloadUniversalSyncFromDrive,
   exportUniversalSyncObject,
-  fetchMultiAccountCalendarEvents,
-  fetchMultiAccountGmail,
-  fetchMultiAccountTasks,
   getSavedWebClientId,
   inferRoleFromEmail,
   isAccountTokenActive,
@@ -38,12 +35,23 @@ import {
   pushSchedulesToAccountCalendar,
   saveGoogleAccounts,
   saveWebClientId,
+  syncAllSchedulesSmartAcrossAccounts,
   uploadUniversalSyncToDrive,
 } from '../utils/googleMultiAccount'
 
 interface GoogleHubModalProps {
   data: BootstrapData
   accounts: ConnectedGoogleAccount[]
+  events: WebGoogleCalendarEvent[]
+  tasks: WebGoogleTaskItem[]
+  gmail: WebGmailThreadItem[]
+  syncing: boolean
+  statusMsg: string
+  autoSyncCalendar: boolean
+  onToggleAutoSyncCalendar: () => void
+  onSetStatusMsg: (msg: string) => void
+  onRefreshAllServices: (targetAccounts?: ConnectedGoogleAccount[]) => Promise<void>
+  onRemoveTaskLocal: (taskId: string) => void
   onChangeAccounts: (next: ConnectedGoogleAccount[]) => void
   onImportTaskToFamily: (payload: {
     lane: FamilyLane
@@ -61,6 +69,16 @@ const ROLES: AccountRoleLabel[] = ['Personal', 'Scouting / Frontier', 'Work / Cl
 export function GoogleHubModal({
   data,
   accounts,
+  events,
+  tasks,
+  gmail,
+  syncing,
+  statusMsg,
+  autoSyncCalendar,
+  onToggleAutoSyncCalendar,
+  onSetStatusMsg,
+  onRefreshAllServices,
+  onRemoveTaskLocal,
   onChangeAccounts,
   onImportTaskToFamily,
   onMergeSyncedData,
@@ -71,42 +89,6 @@ export function GoogleHubModal({
   const [showSetupGuide, setShowSetupGuide] = useState<boolean>(false)
   const [quickEmailInput, setQuickEmailInput] = useState<string>('')
 
-  const [syncing, setSyncing] = useState(false)
-  const [statusMsg, setStatusMsg] = useState<string>(
-    'Connect all of your Google accounts (Personal, Scouting, Clinic, Family) for unified Calendar, Drive, Tasks & Gmail.'
-  )
-
-  const [events, setEvents] = useState<WebGoogleCalendarEvent[]>([])
-  const [tasks, setTasks] = useState<WebGoogleTaskItem[]>([])
-  const [gmail, setGmail] = useState<WebGmailThreadItem[]>([])
-
-  const refreshAllServices = useCallback(async (targetAccounts: ConnectedGoogleAccount[]) => {
-    const hasOAuth = targetAccounts.some((a) => isAccountTokenActive(a))
-    if (!hasOAuth) return
-    setSyncing(true)
-    setStatusMsg('Syncing Calendar, Tasks & Gmail across your connected Google accounts...')
-    try {
-      const [evList, taskList, mailList] = await Promise.all([
-        fetchMultiAccountCalendarEvents(targetAccounts),
-        fetchMultiAccountTasks(targetAccounts),
-        fetchMultiAccountGmail(targetAccounts),
-      ])
-      setEvents(evList)
-      setTasks(taskList)
-      setGmail(mailList)
-      const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-      setStatusMsg(`Synced across ${targetAccounts.length} Google account(s) at ${stamp}`)
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Google sync encountered an error.')
-    } finally {
-      setSyncing(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void refreshAllServices(accounts)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
   const updateAccounts = (next: ConnectedGoogleAccount[]) => {
     saveGoogleAccounts(next)
     onChangeAccounts(next)
@@ -115,7 +97,7 @@ export function GoogleHubModal({
   const handleOAuthConnect = async (hintEmail?: string) => {
     if (!clientId.trim()) {
       setShowSetupGuide(true)
-      setStatusMsg('Paste your Web OAuth Client ID below first, or link account emails directly.')
+      onSetStatusMsg('Paste your Web OAuth Client ID below first, or link account emails directly.')
       return
     }
     try {
@@ -130,10 +112,10 @@ export function GoogleHubModal({
           )
         : [...accounts, connected]
       updateAccounts(next)
-      setStatusMsg(`Connected ${connected.email} (Calendar, Drive, Tasks & Gmail ready)!`)
-      await refreshAllServices(next)
+      onSetStatusMsg(`Connected ${connected.email} (Calendar, Drive, Tasks & Gmail live)!`)
+      await onRefreshAllServices(next)
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Google sign-in canceled.')
+      onSetStatusMsg(err instanceof Error ? err.message : 'Google sign-in canceled.')
     }
   }
 
@@ -159,7 +141,7 @@ export function GoogleHubModal({
     }
     updateAccounts([...accounts, added])
     setQuickEmailInput('')
-    setStatusMsg(`Linked ${clean} for multi-account launcher & schedule sync.`)
+    onSetStatusMsg(`Linked ${clean} for 1-click Google Calendar event creation & multi-account launcher.`)
   }
 
   const cycleRole = (email: string) => {
@@ -173,15 +155,25 @@ export function GoogleHubModal({
   }
 
   const toggleService = (email: string, key: 'syncCalendar' | 'syncDrive' | 'syncTasks' | 'syncGmail') => {
-    updateAccounts(accounts.map((a) => (a.email === email ? { ...a, [key]: !a[key] } : a)))
+    const next = accounts.map((a) => (a.email === email ? { ...a, [key]: !a[key] } : a))
+    updateAccounts(next)
+    void onRefreshAllServices(next)
   }
 
   const removeAccount = (email: string) => {
-    updateAccounts(accounts.filter((a) => a.email !== email))
+    const next = accounts.filter((a) => a.email !== email)
+    updateAccounts(next)
+    void onRefreshAllServices(next)
   }
 
   const handleDownloadIcs = () => {
-    const ics = buildIcsScheduleExport(data.mbSessions, data.shifts, data.meritBadges, data.clinics)
+    const ics = buildIcsScheduleExport(
+      data.mbSessions,
+      data.shifts,
+      data.meritBadges,
+      data.clinics,
+      data.councilEvents
+    )
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -189,7 +181,7 @@ export function GoogleHubModal({
     a.download = 'geist-command-center-schedule.ics'
     a.click()
     URL.revokeObjectURL(url)
-    setStatusMsg('Downloaded .ics schedule file — import into any Google Calendar account!')
+    onSetStatusMsg('Downloaded .ics schedule file — import into any Google Calendar account!')
   }
 
   const handleDownloadSyncJson = () => {
@@ -201,7 +193,7 @@ export function GoogleHubModal({
     a.download = SYNC_FILENAME
     a.click()
     URL.revokeObjectURL(url)
-    setStatusMsg(`Exported ${SYNC_FILENAME} (compatible with Pixel Android Google Drive sync).`)
+    onSetStatusMsg(`Exported ${SYNC_FILENAME} (compatible with Pixel Android Google Drive sync).`)
   }
 
   const handleUploadLocalJson = (file: File | undefined) => {
@@ -211,9 +203,9 @@ export function GoogleHubModal({
       try {
         const parsed = JSON.parse(String(reader.result || '{}')) as Partial<BootstrapData>
         await onMergeSyncedData(parsed)
-        setStatusMsg('Restored & merged backup file into Geist Command Center!')
+        onSetStatusMsg('Restored & merged backup file into Geist Command Center!')
       } catch {
-        setStatusMsg('Invalid backup JSON file.')
+        onSetStatusMsg('Invalid backup JSON file.')
       }
     }
     reader.readAsText(file)
@@ -243,7 +235,7 @@ export function GoogleHubModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => refreshAllServices(accounts)}
+              onClick={() => onRefreshAllServices(accounts)}
               disabled={syncing}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-forest-700 hover:bg-forest-600 text-xs font-medium"
             >
@@ -309,7 +301,7 @@ export function GoogleHubModal({
           {showSetupGuide && (
             <div className="rounded-xl surface-muted p-4 space-y-2.5 text-xs">
               <p className="font-semibold text-[var(--ink-primary)]">
-                60-Second Free Multi-Account OAuth Setup (Calendar, Drive, Tasks &amp; Gmail APIs)
+                60-Second Free Multi-Account OAuth Setup (Live Two-Way Calendar, Drive, Tasks &amp; Gmail APIs)
               </p>
               <p className="text-[var(--ink-secondary)]">
                 In Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials, create an{' '}
@@ -360,14 +352,14 @@ export function GoogleHubModal({
                       <div className="min-w-0">
                         <p className="text-xs font-semibold truncate">{acc.email}</p>
                         <p className="text-[11px] text-[var(--ink-secondary)]">
-                          {activeToken ? 'Full OAuth Sync Active' : 'Quick-Linked Account'}
+                          {activeToken ? 'Full OAuth Two-Way Sync Active' : 'Quick-Linked Account (1-Click +GCal Ready)'}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => cycleRole(acc.email)}
-                          title="Tap to cycle role tag"
+                          title="Tap to cycle role tag (controls smart calendar routing)"
                           className="px-2 py-0.5 rounded-full bg-gold-500 text-forest-950 text-[11px] font-semibold"
                         >
                           {acc.roleLabel}
@@ -475,13 +467,22 @@ export function GoogleHubModal({
             ))}
           </div>
 
-          {/* Sub-Tab 1: Calendar */}
+          {/* Sub-Tab 1: Two-Way Calendar Sync */}
           {subTab === 'calendar' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-[var(--ink-secondary)]">
-                  Export Merit Badge counseling sessions &amp; Clinic Commute shifts to any Google Calendar account.
-                </p>
+                <button
+                  type="button"
+                  onClick={onToggleAutoSyncCalendar}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                    autoSyncCalendar
+                      ? 'bg-forest-800 text-white'
+                      : 'border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Auto-Add New Merit Badges &amp; Shifts to Google Calendar: {autoSyncCalendar ? 'ON' : 'OFF'}
+                </button>
                 <button
                   type="button"
                   onClick={handleDownloadIcs}
@@ -493,14 +494,28 @@ export function GoogleHubModal({
               </div>
 
               {oauthActiveAccounts.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const count = await syncAllSchedulesSmartAcrossAccounts(accounts, data)
+                      onSetStatusMsg(
+                        `Synced ${count} Merit Badges, Frontier events, Clinic shifts & Family items across your linked Google Calendars!`
+                      )
+                      await onRefreshAllServices(accounts)
+                    }}
+                    className="w-full py-2 px-4 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold"
+                  >
+                    Sync All Existing Merit Badges, Clinic Shifts &amp; Frontier Events (Smart Role Routing)
+                  </button>
+
                   {oauthActiveAccounts.map((acc) => (
                     <div
                       key={acc.email}
                       className="rounded-xl surface-muted px-3 py-2 flex items-center justify-between gap-2 text-xs"
                     >
                       <span>
-                        Push sessions &amp; shifts directly to <strong>{acc.email}</strong>
+                        Or push all schedules to <strong>{acc.email}</strong> ({acc.roleLabel})
                       </span>
                       <button
                         type="button"
@@ -510,14 +525,16 @@ export function GoogleHubModal({
                             data.mbSessions,
                             data.shifts,
                             data.meritBadges,
-                            data.clinics
+                            data.clinics,
+                            data.councilEvents,
+                            data.familyItems
                           )
-                          setStatusMsg(`Pushed ${count} events to ${acc.email} Google Calendar!`)
-                          await refreshAllServices(accounts)
+                          onSetStatusMsg(`Upserted ${count} events to ${acc.email} Google Calendar (no duplicates)!`)
+                          await onRefreshAllServices(accounts)
                         }}
-                        className="px-3 py-1 rounded-lg bg-forest-800 text-white font-medium"
+                        className="px-3 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] font-medium"
                       >
-                        Push Schedule
+                        Push All Here
                       </button>
                     </div>
                   ))}
@@ -527,17 +544,24 @@ export function GoogleHubModal({
               <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {events.length === 0 ? (
                   <p className="text-xs text-[var(--ink-secondary)] italic py-4 text-center">
-                    Authorize your Google accounts above to merge upcoming 14-day events here, or use Export .ICS / direct Cal links on each account card.
+                    Authorize your Google accounts above to merge all real Google Calendar events directly into the 7-day Weekly Rhythm &amp; Today Briefing, or use the +GCal button on any session/shift card!
                   </p>
                 ) : (
                   events.map((ev) => (
                     <div key={ev.id} className="rounded-xl surface-muted p-3 flex items-start justify-between gap-2 text-xs">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono font-semibold text-forest-700 dark:text-gold-300">
-                            {ev.dateIso} · {ev.timeLabel}
+                            {ev.dateIso} · {ev.allDay ? 'All day' : ev.endTimeLabel ? `${ev.timeLabel}–${ev.endTimeLabel}` : ev.timeLabel}
                           </span>
-                          <span className="text-[11px] text-[var(--ink-secondary)]">{ev.accountEmail}</span>
+                          <span className="text-[11px] text-[var(--ink-secondary)]">
+                            {ev.calendarName} · {ev.accountEmail}
+                          </span>
+                          {ev.geistSyncKey && (
+                            <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
+                              Geist Synced
+                            </span>
+                          )}
                         </div>
                         <p className="font-semibold text-[var(--ink-primary)] mt-0.5">{ev.title}</p>
                         {ev.location && <p className="text-[var(--ink-secondary)]">{ev.location}</p>}
@@ -598,9 +622,9 @@ export function GoogleHubModal({
                             try {
                               const incoming = await downloadUniversalSyncFromDrive(acc)
                               await onMergeSyncedData(incoming)
-                              setStatusMsg(`Pulled & merged ${SYNC_FILENAME} from ${acc.email} Drive!`)
+                              onSetStatusMsg(`Pulled & merged ${SYNC_FILENAME} from ${acc.email} Drive!`)
                             } catch (err) {
-                              setStatusMsg(err instanceof Error ? err.message : 'Drive pull failed.')
+                              onSetStatusMsg(err instanceof Error ? err.message : 'Drive pull failed.')
                             }
                           }}
                           className="px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] font-medium"
@@ -612,9 +636,9 @@ export function GoogleHubModal({
                           onClick={async () => {
                             try {
                               await uploadUniversalSyncToDrive(acc, data)
-                              setStatusMsg(`Saved ${SYNC_FILENAME} to ${acc.email} Google Drive!`)
+                              onSetStatusMsg(`Saved ${SYNC_FILENAME} to ${acc.email} Google Drive!`)
                             } catch (err) {
-                              setStatusMsg(err instanceof Error ? err.message : 'Drive push failed.')
+                              onSetStatusMsg(err instanceof Error ? err.message : 'Drive push failed.')
                             }
                           }}
                           className="px-3 py-1.5 rounded-lg bg-forest-800 text-white font-medium"
@@ -646,8 +670,8 @@ export function GoogleHubModal({
                         type="button"
                         onClick={async () => {
                           const count = await pushFamilyChecklistToGoogleTasks(acc, data.familyItems)
-                          setStatusMsg(`Pushed ${count} tasks to ${acc.email} Google Tasks!`)
-                          await refreshAllServices(accounts)
+                          onSetStatusMsg(`Pushed ${count} tasks to ${acc.email} Google Tasks!`)
+                          await onRefreshAllServices(accounts)
                         }}
                         className="px-3 py-1 rounded-lg bg-forest-800 text-white font-medium"
                       >
@@ -680,7 +704,7 @@ export function GoogleHubModal({
                               type="button"
                               onClick={async () => {
                                 await completeGoogleTaskRemote(acc, t.id)
-                                setTasks((prev) => prev.filter((x) => x.id !== t.id))
+                                onRemoveTaskLocal(t.id)
                               }}
                               className="inline-flex items-center gap-1 text-forest-700 dark:text-forest-400 font-medium"
                             >

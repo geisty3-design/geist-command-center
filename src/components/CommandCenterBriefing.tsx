@@ -1,0 +1,453 @@
+import { useMemo } from 'react'
+import {
+  BookOpen,
+  Calendar,
+  Car,
+  CheckCircle2,
+  Cloud,
+  Mail,
+  RefreshCw,
+  Users,
+} from 'lucide-react'
+import type {
+  BootstrapData,
+  CouncilEvent,
+  FamilyItem,
+  MbSession,
+  Shift,
+  TabId,
+} from '../types'
+import {
+  type ConnectedGoogleAccount,
+  type WebGmailThreadItem,
+  type WebGoogleCalendarEvent,
+  type WebGoogleTaskItem,
+  isAccountTokenActive,
+} from '../utils/googleMultiAccount'
+import {
+  computeJournalStreaks,
+  daysBetween,
+  formatDisplayDate,
+  formatTime12h,
+  getDayOfWeek,
+  todayIso,
+} from '../utils/date'
+
+interface CommandCenterBriefingProps {
+  data: BootstrapData
+  googleAccounts: ConnectedGoogleAccount[]
+  googleEvents: WebGoogleCalendarEvent[]
+  googleTasks: WebGoogleTaskItem[]
+  googleGmail: WebGmailThreadItem[]
+  googleSyncing: boolean
+  googleStatus: string
+  autoSyncCalendar: boolean
+  syncedGeistKeys: Set<string>
+  onToggleAutoSync: () => void
+  onRefreshGoogle: () => void
+  onSyncAllToGoogleCalendar: () => void
+  onOpenGoogleHub: () => void
+  onNavigateTab: (tab: TabId) => void
+  onSyncMbSession: (session: MbSession) => void
+  onSyncShift: (shift: Shift) => void
+  onSyncCouncilEvent: (event: CouncilEvent) => void
+  onSyncFamilyItem: (item: FamilyItem) => void
+}
+
+interface BriefingAgendaItem {
+  key: string
+  sortKey: string
+  timeText: string
+  category: string
+  title: string
+  subtitle: string
+  pillText: string
+  isSynced: boolean
+  onSyncClick?: () => void
+  externalUrl?: string
+}
+
+export function CommandCenterBriefing({
+  data,
+  googleAccounts,
+  googleEvents,
+  googleTasks,
+  googleGmail,
+  googleSyncing,
+  googleStatus,
+  autoSyncCalendar,
+  syncedGeistKeys,
+  onToggleAutoSync,
+  onRefreshGoogle,
+  onSyncAllToGoogleCalendar,
+  onOpenGoogleHub,
+  onNavigateTab,
+  onSyncMbSession,
+  onSyncShift,
+  onSyncCouncilEvent,
+  onSyncFamilyItem,
+}: CommandCenterBriefingProps) {
+  const today = todayIso()
+  const todayDow = getDayOfWeek(today)
+  const todayRule = todayDow >= 0 ? data.guardrails[todayDow] : undefined
+  const activeOAuthCount = googleAccounts.filter((a) => isAccountTokenActive(a)).length
+
+  const badgeById = useMemo(
+    () => Object.fromEntries(data.meritBadges.map((b) => [b.id, b])),
+    [data.meritBadges]
+  )
+  const clinicById = useMemo(
+    () => Object.fromEntries(data.clinics.map((c) => [c.id, c])),
+    [data.clinics]
+  )
+
+  // Merge Today's real Google Calendar events + Clinic Shifts + Merit Badges + Frontier Events + Family items
+  const todayAgenda = useMemo(() => {
+    const rows: BriefingAgendaItem[] = []
+
+    googleEvents
+      .filter((ev) => ev.dateIso === today && !ev.geistSyncKey)
+      .forEach((ev) => {
+        const d = new Date(ev.startMs)
+        const hhmm = ev.allDay
+          ? '00:00'
+          : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        rows.push({
+          key: `gcal-${ev.id}`,
+          sortKey: `${hhmm}|0|${ev.title}`,
+          timeText: ev.allDay
+            ? 'All day'
+            : ev.endTimeLabel
+              ? `${ev.timeLabel} – ${ev.endTimeLabel}`
+              : ev.timeLabel,
+          category: 'Google Calendar',
+          title: ev.title,
+          subtitle: ev.location,
+          pillText: `${ev.calendarName} · ${ev.accountEmail.split('@')[0]}`,
+          isSynced: true,
+          externalUrl: ev.htmlLink,
+        })
+      })
+
+    data.shifts
+      .filter((sh) => sh.date === today)
+      .forEach((sh) => {
+        const cName = clinicById[sh.clinic_id]?.name || sh.clinic_id
+        const synced = syncedGeistKeys.has(`shift:${sh.id}`)
+        rows.push({
+          key: `shift-${sh.id}`,
+          sortKey: `${sh.start_time}|1|${cName}`,
+          timeText: `${formatTime12h(sh.start_time)} – ${formatTime12h(sh.end_time)}`,
+          category: 'Clinic Shift',
+          title: `Derm Partners — ${cName}`,
+          subtitle: `Leave 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT)`,
+          pillText: synced ? 'On Google Cal' : '+ Google Cal',
+          isSynced: synced,
+          onSyncClick: () => onSyncShift(sh),
+        })
+      })
+
+    data.mbSessions
+      .filter((s) => s.date === today)
+      .forEach((s) => {
+        const bName = badgeById[s.badge_id]?.name || s.badge_id
+        const synced = syncedGeistKeys.has(`mb:${s.id}`)
+        rows.push({
+          key: `mb-${s.id}`,
+          sortKey: `${s.start_time}|2|${bName}`,
+          timeText: `${formatTime12h(s.start_time)} – ${formatTime12h(s.end_time || '19:30')}`,
+          category: 'Merit Badge',
+          title: `${bName} — ${s.scout_name} (${s.format})`,
+          subtitle: [s.location_or_link, s.notes].filter(Boolean).join(' · '),
+          pillText: synced ? 'On Google Cal' : '+ Google Cal',
+          isSynced: synced,
+          onSyncClick: () => onSyncMbSession(s),
+        })
+      })
+
+    data.councilEvents
+      .filter((ev) => ev.date === today)
+      .forEach((ev) => {
+        const synced = syncedGeistKeys.has(`council:${ev.id}`)
+        rows.push({
+          key: `council-${ev.id}`,
+          sortKey: `${ev.time || '19:00'}|3|${ev.title}`,
+          timeText: formatTime12h(ev.time || '19:00'),
+          category: `${ev.district} District`,
+          title: ev.title,
+          subtitle: [ev.role_tag, ev.location].filter(Boolean).join(' · '),
+          pillText: synced ? 'On Google Cal' : '+ Google Cal',
+          isSynced: synced,
+          onSyncClick: () => onSyncCouncilEvent(ev),
+        })
+      })
+
+    data.familyItems
+      .filter((fi) => !fi.completed && fi.due_date === today)
+      .forEach((fi) => {
+        const synced = syncedGeistKeys.has(`family:${fi.id}`)
+        rows.push({
+          key: `family-${fi.id}`,
+          sortKey: `09:00|4|${fi.title}`,
+          timeText: 'Today',
+          category: `Family (${fi.lane})`,
+          title: fi.title,
+          subtitle: fi.subtag,
+          pillText: synced ? 'On Google Cal' : '+ Google Cal',
+          isSynced: synced,
+          onSyncClick: () => onSyncFamilyItem(fi),
+        })
+      })
+
+    return rows.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+  }, [
+    today,
+    googleEvents,
+    data.shifts,
+    data.mbSessions,
+    data.councilEvents,
+    data.familyItems,
+    clinicById,
+    badgeById,
+    syncedGeistKeys,
+    onSyncShift,
+    onSyncMbSession,
+    onSyncCouncilEvent,
+    onSyncFamilyItem,
+  ])
+
+  const nextShift = useMemo(() => {
+    return [...data.shifts]
+      .filter((s) => s.date >= today)
+      .sort((a, b) => `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`))[0]
+  }, [data.shifts, today])
+
+  const activeVehicleId = data.settings.activeVehicleId || 'kia-2023'
+  const activeVehicle = data.vehicles.find((v) => v.id === activeVehicleId) || data.vehicles[0]
+  const oilLeft = activeVehicle
+    ? activeVehicle.oil_interval_miles - Math.max(0, activeVehicle.odometer - activeVehicle.last_oil_odometer)
+    : 0
+
+  const openFamilyCount = data.familyItems.filter((f) => !f.completed).length
+  const dannyLast = data.settings.dannyLastContact || today
+  const dannyCadence = Number(data.settings.dannyCadenceDays || 7)
+  const daysSinceDanny = Math.max(0, daysBetween(dannyLast, today))
+
+  const streaks = useMemo(() => computeJournalStreaks(data.journalEntries), [data.journalEntries])
+  const morningDone = data.journalEntries.some((e) => e.entry_date === today && e.mode === 'morning')
+  const eveningDone = data.journalEntries.some((e) => e.entry_date === today && e.mode === 'evening')
+
+  return (
+    <section
+      id="command-center-hq-briefing"
+      aria-label="Command Center HQ Today Briefing"
+      className="rounded-2xl bg-forest-900 text-white border border-gold-500/45 p-4 sm:p-5 shadow-sm space-y-4"
+    >
+      {/* Top Header & Google Calendar Sync Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            Command Center HQ · {formatDisplayDate(today)}
+          </p>
+          <h2 className="font-display text-xl sm:text-2xl font-semibold mt-0.5">
+            {todayRule?.label || 'Today’s Command Briefing'}
+          </h2>
+          <p className="text-xs text-forest-100/85 mt-0.5">{googleStatus}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleAutoSync}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+              autoSyncCalendar
+                ? 'bg-gold-500 text-forest-950 hover:bg-gold-400'
+                : 'bg-white/12 text-white hover:bg-white/20'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Auto-Add to Google Cal: {autoSyncCalendar ? 'ON' : 'OFF'}
+          </button>
+
+          {activeOAuthCount > 0 ? (
+            <>
+              <button
+                type="button"
+                onClick={onSyncAllToGoogleCalendar}
+                disabled={googleSyncing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/14 hover:bg-white/22 text-gold-300 text-xs font-semibold transition-colors"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Sync All to GCal
+              </button>
+              <button
+                type="button"
+                onClick={onRefreshGoogle}
+                disabled={googleSyncing}
+                className="p-2 rounded-xl bg-white/12 hover:bg-white/20 text-gold-300"
+                title="Refresh Google Calendar, Tasks & Gmail"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${googleSyncing ? 'animate-spin' : ''}`} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenGoogleHub}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-gold-300 border border-gold-400/50 text-xs font-semibold transition-colors"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              Connect Google Calendars &amp; Services
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Today's Unified Schedule Feed */}
+      <div className="rounded-xl bg-white/8 border border-white/12 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            Today’s Unified Calendar ({todayAgenda.length})
+          </span>
+          <span className="text-[11px] text-forest-100/80">
+            {googleEvents.length > 0
+              ? `${googleEvents.length} live Google Calendar events merged`
+              : 'Local + Google Calendar ready'}
+          </span>
+        </div>
+
+        {todayAgenda.length === 0 ? (
+          <p className="text-xs text-forest-100/85">
+            No scheduled events on {formatDisplayDate(today)} — {todayRule?.reason}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {todayAgenda.map((item) => (
+              <div
+                key={item.key}
+                className="rounded-xl bg-white/10 px-3 py-2.5 flex items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="font-mono font-semibold text-gold-300">{item.timeText}</span>
+                    <span className="text-forest-100/75">· {item.category}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-semibold truncate mt-0.5">{item.title}</p>
+                  {item.subtitle && (
+                    <p className="text-[11px] text-forest-100/80 truncate">{item.subtitle}</p>
+                  )}
+                </div>
+                {item.onSyncClick ? (
+                  <button
+                    type="button"
+                    onClick={item.onSyncClick}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 transition-colors ${
+                      item.isSynced
+                        ? 'bg-emerald-700/80 text-white hover:bg-emerald-600'
+                        : 'bg-gold-500 text-forest-950 hover:bg-gold-400'
+                    }`}
+                  >
+                    {item.pillText}
+                  </button>
+                ) : item.externalUrl ? (
+                  <a
+                    href={item.externalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded-full bg-sky-600/80 hover:bg-sky-500 text-white text-[11px] font-semibold shrink-0"
+                  >
+                    {item.pillText}
+                  </a>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-sky-600/80 text-white text-[11px] font-semibold shrink-0">
+                    {item.pillText}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 4 Cross-Module Live Command Center Status Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('commute')}
+          className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            <Car className="w-3.5 h-3.5" />
+            Clinic &amp; Kia Soul
+          </div>
+          <p className="text-xs font-semibold truncate">
+            {nextShift
+              ? `${clinicById[nextShift.clinic_id]?.name || nextShift.clinic_id} (${formatDisplayDate(nextShift.date)})`
+              : `${data.clinics.length} Derm Partners Clinics`}
+          </p>
+          <p className="text-[11px] text-forest-100/80 truncate">
+            {nextShift
+              ? `Leave 19508 by ${formatTime12h(nextShift.leave_by)} · Oil ${oilLeft.toLocaleString()} mi`
+              : `Oil change: ${oilLeft.toLocaleString()} mi left`}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('family')}
+          className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            <Users className="w-3.5 h-3.5" />
+            Family &amp; Google Tasks
+          </div>
+          <p className="text-xs font-semibold truncate">
+            {openFamilyCount} Family Open
+            {googleTasks.length > 0 ? ` · ${googleTasks.length} Google Tasks` : ''}
+          </p>
+          <p className="text-[11px] text-forest-100/80 truncate">
+            {daysSinceDanny >= dannyCadence
+              ? `Brother Danny (SC): Call due (${daysSinceDanny}d)`
+              : `Danny (SC): Caught up ${daysSinceDanny}d ago`}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('journal')}
+          className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            <BookOpen className="w-3.5 h-3.5" />
+            Anchor Journal
+          </div>
+          <p className="text-xs font-semibold">
+            {streaks.currentStreak}d Active Streak
+          </p>
+          <p className="text-[11px] text-forest-100/80">
+            Morning {morningDone ? '✓' : '○'} · Evening {eveningDone ? '✓' : '○'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenGoogleHub}
+          className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+            <Mail className="w-3.5 h-3.5" />
+            Google Workspace Hub
+          </div>
+          <p className="text-xs font-semibold truncate">
+            {googleGmail.length > 0
+              ? `${googleGmail.length} Priority Emails`
+              : `${googleAccounts.length} Google Account${googleAccounts.length === 1 ? '' : 's'}`}
+          </p>
+          <p className="text-[11px] text-forest-100/80 truncate">
+            {googleGmail[0]?.subject || 'Calendar · Drive · Tasks · Gmail'}
+          </p>
+        </button>
+      </div>
+    </section>
+  )
+}

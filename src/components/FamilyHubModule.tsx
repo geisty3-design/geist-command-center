@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  CalendarPlus,
   CheckCircle2,
   Circle,
   Heart,
@@ -18,6 +19,8 @@ import { daysBetween, formatDisplayDate, todayIso } from '../utils/date'
 interface FamilyHubModuleProps {
   items: FamilyItem[]
   settings: Record<string, string>
+  syncedGeistKeys?: Set<string>
+  onSyncItemToGoogle?: (item: FamilyItem) => void
   onCreateItem: (payload: {
     lane: FamilyLane
     item_type: FamilyItem['item_type']
@@ -94,6 +97,8 @@ const LANES: LaneMeta[] = [
 export function FamilyHubModule({
   items,
   settings,
+  syncedGeistKeys,
+  onSyncItemToGoogle,
   onCreateItem,
   onToggleItem,
   onDeleteItem,
@@ -382,7 +387,9 @@ export function FamilyHubModule({
                     Nothing logged yet in this lane.
                   </p>
                 ) : (
-                  [...openItems, ...doneItems].map((item) => (
+                  [...openItems, ...doneItems].map((item) => {
+                    const isOnGCal = syncedGeistKeys?.has(`family:${item.id}`) ?? false
+                    return (
                     <div
                       key={item.id}
                       className={`rounded-xl p-2.5 border transition-all flex items-start gap-2.5 ${
@@ -416,6 +423,11 @@ export function FamilyHubModule({
                               {formatDisplayDate(item.due_date)}
                             </span>
                           )}
+                          {isOnGCal && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
+                              On GCal
+                            </span>
+                          )}
                         </div>
                         <p
                           className={`text-xs font-medium mt-1 leading-snug ${
@@ -430,16 +442,29 @@ export function FamilyHubModule({
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteItem(item.id)}
-                        className="p-1 text-[var(--ink-secondary)] hover:text-red-600 shrink-0"
-                        title="Delete item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {item.due_date && onSyncItemToGoogle && (
+                          <button
+                            type="button"
+                            onClick={() => onSyncItemToGoogle(item)}
+                            className="p-1 text-forest-700 dark:text-gold-400 hover:bg-[var(--surface-muted)] rounded"
+                            title="Add to Google Calendar"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteItem(item.id)}
+                          className="p-1 text-[var(--ink-secondary)] hover:text-red-600 shrink-0"
+                          title="Delete item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  ))
+                    )
+                  })
                 )}
               </div>
             </section>

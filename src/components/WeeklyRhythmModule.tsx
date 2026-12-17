@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Award,
   Calendar,
+  CalendarPlus,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -18,7 +19,17 @@ import {
   Video,
   MapPin,
 } from 'lucide-react'
-import type { CouncilEvent, GuardrailRule, MbSession, MeritBadge, ScoutProgress } from '../types'
+import type {
+  Clinic,
+  CouncilEvent,
+  FamilyItem,
+  GuardrailRule,
+  MbSession,
+  MeritBadge,
+  ScoutProgress,
+  Shift,
+} from '../types'
+import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
 import {
   formatDisplayDate,
   formatTime12h,
@@ -36,6 +47,17 @@ interface WeeklyRhythmModuleProps {
   scoutProgress: ScoutProgress[]
   mbSessions: MbSession[]
   councilEvents: CouncilEvent[]
+  shifts?: Shift[]
+  clinics?: Clinic[]
+  familyItems?: FamilyItem[]
+  googleEvents?: WebGoogleCalendarEvent[]
+  syncedGeistKeys?: Set<string>
+  autoSyncCalendar?: boolean
+  onOpenGoogleHub?: () => void
+  onSyncMbSessionToGoogle?: (session: MbSession) => void
+  onSyncCouncilEventToGoogle?: (event: CouncilEvent) => void
+  onSyncShiftToGoogle?: (shift: Shift) => void
+  onSyncFamilyItemToGoogle?: (item: FamilyItem) => void
   frontierFilterMode: string
   onChangeFrontierFilter: (mode: 'dim' | 'collapse' | 'all') => Promise<void>
   onCreateSession: (payload: {
@@ -72,6 +94,17 @@ export function WeeklyRhythmModule({
   scoutProgress,
   mbSessions,
   councilEvents,
+  shifts = [],
+  clinics = [],
+  familyItems = [],
+  googleEvents = [],
+  syncedGeistKeys = new Set<string>(),
+  autoSyncCalendar = true,
+  onOpenGoogleHub,
+  onSyncMbSessionToGoogle,
+  onSyncCouncilEventToGoogle,
+  onSyncShiftToGoogle,
+  onSyncFamilyItemToGoogle,
   frontierFilterMode,
   onChangeFrontierFilter,
   onCreateSession,
@@ -85,9 +118,8 @@ export function WeeklyRhythmModule({
   const [weekAnchor, setWeekAnchor] = useState<string>(todayIso())
   const weekDays = useMemo(() => getWeekDatesMonToSun(weekAnchor), [weekAnchor])
 
-  // Booking form state — default to upcoming Monday in visible week
-  const defaultMon = weekDays.find((d) => d.dow === 1)?.iso || todayIso()
-  const [sessionDate, setSessionDate] = useState<string>(defaultMon)
+  // Default to Today so the user immediately sees Today's real Google Calendar & guardrails
+  const [sessionDate, setSessionDate] = useState<string>(todayIso())
   const [startTime, setStartTime] = useState<string>('18:30')
   const [endTime, setEndTime] = useState<string>('19:30')
   const [scoutName, setScoutName] = useState<string>('')
@@ -128,6 +160,162 @@ export function WeeklyRhythmModule({
     () => Object.fromEntries(meritBadges.map((b) => [b.id, b])),
     [meritBadges]
   )
+  const clinicById = useMemo(
+    () => Object.fromEntries(clinics.map((c) => [c.id, c])),
+    [clinics]
+  )
+  const externalGoogleEvents = useMemo(
+    () => googleEvents.filter((ev) => !ev.geistSyncKey),
+    [googleEvents]
+  )
+
+  const selectedDayAgenda = useMemo(() => {
+    const items: {
+      key: string
+      sortKey: string
+      timeLabel: string
+      kind: string
+      title: string
+      subtitle: string
+      badgeText: string
+      colorClass: string
+      isSynced: boolean
+      onSync?: () => void
+    }[] = []
+
+    externalGoogleEvents
+      .filter((ev) => ev.dateIso === sessionDate)
+      .forEach((ev) => {
+        const d = new Date(ev.startMs)
+        const hhmm = ev.allDay
+          ? '00:00'
+          : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        items.push({
+          key: `gcal-${ev.id}`,
+          sortKey: `${hhmm}|0|${ev.title}`,
+          timeLabel: ev.allDay
+            ? 'All day'
+            : ev.endTimeLabel
+              ? `${ev.timeLabel}–${ev.endTimeLabel}`
+              : ev.timeLabel,
+          kind: 'Google Calendar',
+          title: ev.title,
+          subtitle: ev.location,
+          badgeText: `${ev.calendarName} · ${ev.accountEmail.split('@')[0]}`,
+          colorClass: 'border-sky-400/60 bg-sky-50/70 dark:bg-sky-950/35',
+          isSynced: true,
+        })
+      })
+
+    shifts
+      .filter((sh) => sh.date === sessionDate)
+      .forEach((sh) => {
+        const cName = clinicById[sh.clinic_id]?.name || sh.clinic_id
+        const synced = syncedGeistKeys.has(`shift:${sh.id}`)
+        items.push({
+          key: `shift-${sh.id}`,
+          sortKey: `${sh.start_time}|1|${cName}`,
+          timeLabel: `${formatTime12h(sh.start_time)}–${formatTime12h(sh.end_time)}`,
+          kind: 'Clinic Shift',
+          title: `Derm Partners — ${cName}`,
+          subtitle: `Leave 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT)`,
+          badgeText: synced ? 'On GCal' : '+ GCal',
+          colorClass: 'border-forest-300 dark:border-forest-700 bg-forest-50/60 dark:bg-forest-900/35',
+          isSynced: synced,
+          onSync: onSyncShiftToGoogle ? () => onSyncShiftToGoogle(sh) : undefined,
+        })
+      })
+
+    mbSessions
+      .filter((s) => s.date === sessionDate)
+      .forEach((s) => {
+        const bName = badgeById[s.badge_id]?.name || s.badge_id
+        const synced = syncedGeistKeys.has(`mb:${s.id}`)
+        items.push({
+          key: `mb-${s.id}`,
+          sortKey: `${s.start_time}|2|${bName}`,
+          timeLabel: `${formatTime12h(s.start_time)}–${formatTime12h(s.end_time || '19:30')}`,
+          kind: 'Merit Badge',
+          title: `${bName} — ${s.scout_name} (${s.format})`,
+          subtitle: [s.location_or_link, s.notes].filter(Boolean).join(' · '),
+          badgeText: synced ? 'On GCal' : '+ GCal',
+          colorClass: 'border-gold-400/60 bg-gold-50/60 dark:bg-gold-900/20',
+          isSynced: synced,
+          onSync: onSyncMbSessionToGoogle ? () => onSyncMbSessionToGoogle(s) : undefined,
+        })
+      })
+
+    councilEvents
+      .filter((ev) => ev.date === sessionDate)
+      .forEach((ev) => {
+        const synced = syncedGeistKeys.has(`council:${ev.id}`)
+        items.push({
+          key: `council-${ev.id}`,
+          sortKey: `${ev.time || '19:00'}|3|${ev.title}`,
+          timeLabel: formatTime12h(ev.time || '19:00'),
+          kind: `${ev.district} District`,
+          title: ev.title,
+          subtitle: [ev.role_tag, ev.location].filter(Boolean).join(' · '),
+          badgeText: synced ? 'On GCal' : '+ GCal',
+          colorClass: 'border-amber-300 dark:border-amber-700/60 bg-amber-50/50 dark:bg-amber-950/25',
+          isSynced: synced,
+          onSync: onSyncCouncilEventToGoogle ? () => onSyncCouncilEventToGoogle(ev) : undefined,
+        })
+      })
+
+    familyItems
+      .filter((fi) => !fi.completed && fi.due_date === sessionDate)
+      .forEach((fi) => {
+        const synced = syncedGeistKeys.has(`family:${fi.id}`)
+        items.push({
+          key: `family-${fi.id}`,
+          sortKey: `09:00|4|${fi.title}`,
+          timeLabel: 'Due',
+          kind: `Family (${fi.lane})`,
+          title: fi.title,
+          subtitle: fi.subtag,
+          badgeText: synced ? 'On GCal' : '+ GCal',
+          colorClass: 'border-teal-300 dark:border-teal-700/60 bg-teal-50/50 dark:bg-teal-950/25',
+          isSynced: synced,
+          onSync: onSyncFamilyItemToGoogle ? () => onSyncFamilyItemToGoogle(fi) : undefined,
+        })
+      })
+
+    return items.sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+  }, [
+    sessionDate,
+    externalGoogleEvents,
+    shifts,
+    mbSessions,
+    councilEvents,
+    familyItems,
+    clinicById,
+    badgeById,
+    syncedGeistKeys,
+    onSyncShiftToGoogle,
+    onSyncMbSessionToGoogle,
+    onSyncCouncilEventToGoogle,
+    onSyncFamilyItemToGoogle,
+  ])
+
+  const overlappingGoogleEvent = useMemo(() => {
+    const parseMin = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number)
+      return Number.isNaN(h) ? null : h * 60 + (Number.isNaN(m) ? 0 : m)
+    }
+    const reqS = parseMin(startTime)
+    const reqE = parseMin(endTime || '19:30')
+    if (reqS === null || reqE === null) return undefined
+    return externalGoogleEvents
+      .filter((ev) => ev.dateIso === sessionDate && !ev.allDay)
+      .find((ev) => {
+        const sDate = new Date(ev.startMs)
+        const eDate = new Date(ev.endMs || ev.startMs + 3600_000)
+        const evS = sDate.getHours() * 60 + sDate.getMinutes()
+        const evE = eDate.getHours() * 60 + eDate.getMinutes()
+        return evS < reqE && evE > reqS
+      })
+  }, [sessionDate, startTime, endTime, externalGoogleEvents])
 
   const shiftWeek = (deltaDays: number) => {
     const d = parseLocalDate(weekAnchor)
@@ -340,12 +528,14 @@ export function WeeklyRhythmModule({
           </div>
         </div>
 
-        {/* 7-Day Grid */}
+        {/* 7-Day Grid — Merges Google Calendar Events + Clinic Shifts + Merit Badges + Frontier Events */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
           {weekDays.map((day) => {
             const rule = guardrails[day.dow]
             const isToday = day.iso === todayIso()
             const isSelected = day.iso === sessionDate
+            const dayGoogle = externalGoogleEvents.filter((ev) => ev.dateIso === day.iso)
+            const dayShifts = shifts.filter((sh) => sh.date === day.iso)
             const daySessions = mbSessions.filter((s) => s.date === day.iso)
             const dayEvents = councilEvents.filter((e) => e.date === day.iso)
 
@@ -366,7 +556,7 @@ export function WeeklyRhythmModule({
                     setBookingFeedback(null)
                   }
                 }}
-                className={`rounded-xl p-3 border text-left transition-all cursor-pointer flex flex-col justify-between min-h-[146px] ${
+                className={`rounded-xl p-3 border text-left transition-all cursor-pointer flex flex-col justify-between min-h-[158px] ${
                   rule?.allowed
                     ? 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
                     : 'bg-[var(--surface-muted)]/90 border-[var(--border-subtle)]/90 hover:border-gold-500/70'
@@ -403,8 +593,38 @@ export function WeeklyRhythmModule({
                     )}
                   </div>
 
-                  {/* Scheduled items on this date */}
+                  {/* Scheduled items on this date (Google Calendar + Clinic Shifts + MBs + Council) */}
                   <div className="mt-2.5 space-y-1.5">
+                    {dayGoogle.slice(0, 3).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-lg bg-sky-600 text-white px-2 py-1 text-[11px] leading-tight"
+                        title={`${ev.title} (${ev.calendarName} · ${ev.accountEmail})`}
+                      >
+                        <div className="font-semibold truncate">{ev.title}</div>
+                        <div className="text-sky-100/90 truncate text-[10px]">
+                          {ev.timeLabel} · {ev.accountEmail.split('@')[0]}
+                        </div>
+                      </div>
+                    ))}
+                    {dayGoogle.length > 3 && (
+                      <div className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 px-1">
+                        +{dayGoogle.length - 3} more Google Cal
+                      </div>
+                    )}
+                    {dayShifts.map((sh) => (
+                      <div
+                        key={sh.id}
+                        className="rounded-lg bg-emerald-800 text-white px-2 py-1 text-[11px] leading-tight"
+                      >
+                        <div className="font-semibold truncate">
+                          Shift: {clinicById[sh.clinic_id]?.name || sh.clinic_id}
+                        </div>
+                        <div className="text-emerald-100/90 truncate text-[10px]">
+                          Leave {formatTime12h(sh.leave_by)}
+                        </div>
+                      </div>
+                    ))}
                     {daySessions.map((s) => (
                       <div
                         key={s.id}
@@ -446,6 +666,67 @@ export function WeeklyRhythmModule({
           })}
         </div>
 
+        {/* Selected Day Unified Live Schedule (What is ACTUALLY in your Google Calendar + Geist) */}
+        <div className="rounded-xl surface-muted p-3.5 space-y-2.5 border border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--ink-primary)]">
+              On Your Calendar — {formatDisplayDate(sessionDate)} ({selectedDayAgenda.length})
+            </span>
+            {googleEvents.length === 0 && onOpenGoogleHub && (
+              <button
+                type="button"
+                onClick={onOpenGoogleHub}
+                className="text-xs font-semibold text-forest-700 dark:text-gold-400 hover:underline"
+              >
+                + Connect Google Calendar Feed
+              </button>
+            )}
+          </div>
+
+          {selectedDayAgenda.length === 0 ? (
+            <p className="text-xs text-[var(--ink-secondary)]">
+              No Google Calendar events, Clinic shifts, or Merit Badges scheduled on {formatDisplayDate(sessionDate)}.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {selectedDayAgenda.map((row) => (
+                <div
+                  key={row.key}
+                  className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs ${row.colorClass}`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <span className="font-mono font-semibold">{row.timeLabel}</span>
+                      <span className="text-[var(--ink-secondary)]">· {row.kind}</span>
+                    </div>
+                    <p className="font-semibold text-[var(--ink-primary)] truncate mt-0.5">{row.title}</p>
+                    {row.subtitle && (
+                      <p className="text-[11px] text-[var(--ink-secondary)] truncate">{row.subtitle}</p>
+                    )}
+                  </div>
+                  {row.onSync ? (
+                    <button
+                      type="button"
+                      onClick={row.onSync}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+                        row.isSynced
+                          ? 'bg-forest-800 text-white'
+                          : 'bg-gold-500 hover:bg-gold-600 text-forest-950'
+                      }`}
+                    >
+                      {row.badgeText}
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-sky-600 text-white text-[10px] font-semibold shrink-0">
+                      {row.badgeText}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Merit Badge Session Booking Form + Upcoming List */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-3 border-t border-[var(--border-subtle)]">
           <form onSubmit={handleBookSession} className="lg:col-span-7 space-y-3.5">
@@ -455,6 +736,7 @@ export function WeeklyRhythmModule({
               </h3>
               <span className="text-xs text-[var(--ink-secondary)]">
                 Selected: <strong className="text-[var(--ink-primary)]">{selectedDow >= 0 ? WEEKDAY_NAMES[selectedDow] : '—'}</strong>
+                {autoSyncCalendar ? ' · Auto-syncs GCal' : ''}
               </span>
             </div>
 
@@ -477,6 +759,14 @@ export function WeeklyRhythmModule({
                   <span className="font-semibold">{selectedGuardrail.label}: </span>
                   {selectedGuardrail.reason}
                 </div>
+              </div>
+            )}
+
+            {selectedGuardrail?.allowed && overlappingGoogleEvent && (
+              <div className="rounded-xl px-3.5 py-2.5 text-xs border bg-amber-50 border-amber-300 text-amber-950 dark:bg-amber-950/40 dark:border-amber-700/60 dark:text-amber-200">
+                <strong>Google Calendar Overlap:</strong> Conflicts with{' '}
+                <em>{overlappingGoogleEvent.title}</em> ({overlappingGoogleEvent.timeLabel} on{' '}
+                {overlappingGoogleEvent.accountEmail}).
               </div>
             )}
 
@@ -642,7 +932,7 @@ export function WeeklyRhythmModule({
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  Schedule Merit Badge Session
+                  {autoSyncCalendar ? 'Schedule & Sync to Google Calendar' : 'Schedule Merit Badge Session'}
                 </>
               )}
             </button>
@@ -658,8 +948,10 @@ export function WeeklyRhythmModule({
                 No Merit Badge sessions scheduled yet. Pick a Monday, Tuesday, or Saturday to book one.
               </div>
             ) : (
-              <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                {mbSessions.map((s) => (
+              <div className="space-y-2 max-h-[330px] overflow-y-auto pr-1">
+                {mbSessions.map((s) => {
+                  const isOnGCal = syncedGeistKeys.has(`mb:${s.id}`)
+                  return (
                   <div
                     key={s.id}
                     className="rounded-xl surface-muted p-3 flex items-start justify-between gap-2"
@@ -673,6 +965,11 @@ export function WeeklyRhythmModule({
                           {s.format === 'Virtual' ? <Video className="w-3 h-3" /> : <MapPin className="w-3 h-3" />}
                           {s.format}
                         </span>
+                        {isOnGCal && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
+                            On GCal
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-[var(--ink-secondary)] mt-1">
                         <strong className="text-[var(--ink-primary)]">{s.scout_name}</strong> ·{' '}
@@ -689,16 +986,34 @@ export function WeeklyRhythmModule({
                         </p>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSession(s.id)}
-                      title="Cancel session"
-                      className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onSyncMbSessionToGoogle && (
+                        <button
+                          type="button"
+                          onClick={() => onSyncMbSessionToGoogle(s)}
+                          title={isOnGCal ? 'Update on Google Calendar' : 'Add to Google Calendar'}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                            isOnGCal
+                              ? 'bg-forest-100 text-forest-800 dark:bg-forest-800/60 dark:text-forest-100'
+                              : 'bg-gold-500 hover:bg-gold-600 text-forest-950'
+                          }`}
+                        >
+                          <CalendarPlus className="w-3 h-3" />
+                          {isOnGCal ? 'GCal' : '+GCal'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSession(s.id)}
+                        title="Cancel session"
+                        className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -838,7 +1153,9 @@ export function WeeklyRhythmModule({
             Active Focus — Frontier District ({frontierEvents.length})
           </p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {frontierEvents.map((ev) => (
+            {frontierEvents.map((ev) => {
+              const isOnGCal = syncedGeistKeys.has(`council:${ev.id}`)
+              return (
               <div
                 key={ev.id}
                 className="rounded-xl p-3.5 bg-forest-50/90 dark:bg-forest-900/45 border border-forest-200 dark:border-forest-700 flex flex-col justify-between gap-2"
@@ -854,15 +1171,32 @@ export function WeeklyRhythmModule({
                           {ev.role_tag}
                         </span>
                       )}
+                      {isOnGCal && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-700 text-white">
+                          On GCal
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteCouncilEvent(ev.id)}
-                      className="text-[var(--ink-secondary)] hover:text-red-600 p-1"
-                      title="Remove event"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {onSyncCouncilEventToGoogle && (
+                        <button
+                          type="button"
+                          onClick={() => onSyncCouncilEventToGoogle(ev)}
+                          className="text-forest-800 dark:text-gold-300 hover:bg-forest-100 dark:hover:bg-forest-800 p-1 rounded"
+                          title="Add to Google Calendar"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCouncilEvent(ev.id)}
+                        className="text-[var(--ink-secondary)] hover:text-red-600 p-1"
+                        title="Remove event"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)] mt-2">{ev.title}</h3>
                   <p className="text-xs text-[var(--ink-secondary)] mt-1">
@@ -878,7 +1212,8 @@ export function WeeklyRhythmModule({
                   </p>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
 
