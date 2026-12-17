@@ -1,0 +1,572 @@
+import type {
+  BootstrapData,
+  Clinic,
+  FamilyItem,
+  MbSession,
+  MeritBadge,
+  Shift,
+} from '../types'
+import { formatTime12h } from './date'
+
+export type AccountRoleLabel = 'Personal' | 'Scouting / Frontier' | 'Work / Clinic' | 'Family'
+
+export interface ConnectedGoogleAccount {
+  email: string
+  name: string
+  picture?: string
+  roleLabel: AccountRoleLabel
+  mode: 'oauth' | 'linked'
+  accessToken: string
+  expiresAt: number
+  syncCalendar: boolean
+  syncDrive: boolean
+  syncTasks: boolean
+  syncGmail: boolean
+}
+
+export interface WebGoogleCalendarEvent {
+  id: string
+  accountEmail: string
+  roleLabel: string
+  title: string
+  dateIso: string
+  timeLabel: string
+  location: string
+  startMs: number
+  htmlLink?: string
+}
+
+export interface WebGoogleTaskItem {
+  id: string
+  accountEmail: string
+  title: string
+  notes: string
+  dueIso: string
+}
+
+export interface WebGmailThreadItem {
+  id: string
+  threadId: string
+  accountEmail: string
+  subject: string
+  from: string
+  snippet: string
+}
+
+const ACCOUNTS_KEY = 'geist_google_accounts_v1'
+const CLIENT_ID_KEY = 'geist_google_web_client_id'
+export const SYNC_FILENAME = 'geist-command-center-sync.json'
+
+const OAUTH_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/tasks',
+  'https://www.googleapis.com/auth/gmail.readonly',
+].join(' ')
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        oauth2: {
+          initTokenClient: (cfg: {
+            client_id: string
+            scope: string
+            prompt?: string
+            hint?: string
+            callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => void
+          }) => { requestAccessToken: (override?: { prompt?: string; hint?: string }) => void }
+        }
+      }
+    }
+  }
+}
+
+export function loadSavedGoogleAccounts(): ConnectedGoogleAccount[] {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY)
+    return raw ? (JSON.parse(raw) as ConnectedGoogleAccount[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveGoogleAccounts(accounts: ConnectedGoogleAccount[]): void {
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
+}
+
+export function getSavedWebClientId(): string {
+  return localStorage.getItem(CLIENT_ID_KEY) || ''
+}
+
+export function saveWebClientId(clientId: string): void {
+  localStorage.setItem(CLIENT_ID_KEY, clientId.trim())
+}
+
+export function inferRoleFromEmail(email: string): AccountRoleLabel {
+  const lower = email.toLowerCase()
+  if (lower.includes('scout') || lower.includes('troop') || lower.includes('frontier') || lower.includes('pack')) {
+    return 'Scouting / Frontier'
+  }
+  if (lower.includes('derm') || lower.includes('clinic') || lower.includes('work') || lower.includes('med')) {
+    return 'Work / Clinic'
+  }
+  if (lower.includes('family')) return 'Family'
+  return 'Personal'
+}
+
+let gisScriptPromise: Promise<void> | null = null
+function ensureGisScriptLoaded(): Promise<void> {
+  if (window.google?.accounts?.oauth2) return Promise.resolve()
+  if (gisScriptPromise) return gisScriptPromise
+
+  gisScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.onload = () => resolve()
+    script.onerror = () => {
+      gisScriptPromise = null
+      reject(new Error('Unable to load Google Identity Services (check internet connection).'))
+    }
+    document.head.appendChild(script)
+  })
+  return gisScriptPromise
+}
+
+export async function connectGoogleAccountViaPopup(
+  clientId: string,
+  loginHint?: string
+): Promise<ConnectedGoogleAccount> {
+  const cleanClientId = clientId.trim()
+  if (!cleanClientId) {
+    throw new Error('Enter your Web OAuth 2.0 Client ID first (expand Setup Guide).')
+  }
+  await ensureGisScriptLoaded()
+  if (!window.google?.accounts?.oauth2) {
+    throw new Error('Google Identity Services unavailable.')
+  }
+
+  return new Promise((resolve, reject) => {
+    const client = window.google!.accounts.oauth2.initTokenClient({
+      client_id: cleanClientId,
+      scope: OAUTH_SCOPES,
+      prompt: 'select_account',
+      hint: loginHint,
+      callback: async (resp) => {
+        if (resp.error || !resp.access_token) {
+          reject(new Error(resp.error || 'Google authorization canceled.'))
+          return
+        }
+        try {
+          const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${resp.access_token}` },
+          })
+          if (!uRes.ok) throw new Error('Failed to fetch Google user profile.')
+          const profile = await uRes.json()
+          const email = String(profile.email || '')
+          resolve({
+            email,
+            name: String(profile.name || email),
+            picture: profile.picture ? String(profile.picture) : undefined,
+            roleLabel: inferRoleFromEmail(email),
+            mode: 'oauth',
+            accessToken: resp.access_token,
+            expiresAt: Date.now() + Number(resp.expires_in || 3600) * 1000,
+            syncCalendar: true,
+            syncDrive: true,
+            syncTasks: true,
+            syncGmail: true,
+          })
+        } catch (err) {
+          reject(err)
+        }
+      },
+    })
+    client.requestAccessToken({ prompt: 'select_account', hint: loginHint })
+  })
+}
+
+export function isAccountTokenActive(acc: ConnectedGoogleAccount): boolean {
+  return acc.mode === 'oauth' && Boolean(acc.accessToken) && Date.now() < acc.expiresAt - 30_000
+}
+
+// 1. Multi-Account Google Calendar
+export async function fetchMultiAccountCalendarEvents(
+  accounts: ConnectedGoogleAccount[]
+): Promise<WebGoogleCalendarEvent[]> {
+  const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
+  if (active.length === 0) return []
+
+  const timeMin = encodeURIComponent(new Date(Date.now() - 12 * 3600_000).toISOString())
+  const timeMax = encodeURIComponent(new Date(Date.now() + 14 * 24 * 3600_000).toISOString())
+
+  const lists = await Promise.all(
+    active.map(async (acc) => {
+      try {
+        const res = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=25&timeMin=${timeMin}&timeMax=${timeMax}`,
+          { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+        )
+        if (!res.ok) return []
+        const data = await res.json()
+        const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
+        return items.map((ev): WebGoogleCalendarEvent => {
+          const start = (ev.start || {}) as Record<string, string>
+          const dt = start.dateTime || start.date || ''
+          const dObj = new Date(dt)
+          const dateIso = start.date || dObj.toISOString().slice(0, 10)
+          const timeLabel = start.dateTime
+            ? dObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+            : 'All day'
+          return {
+            id: `${acc.email}-${String(ev.id)}`,
+            accountEmail: acc.email,
+            roleLabel: acc.roleLabel,
+            title: String(ev.summary || '(Busy)'),
+            dateIso,
+            timeLabel,
+            location: String(ev.location || ''),
+            startMs: Number.isNaN(dObj.getTime()) ? 0 : dObj.getTime(),
+            htmlLink: ev.htmlLink ? String(ev.htmlLink) : undefined,
+          }
+        })
+      } catch {
+        return []
+      }
+    })
+  )
+
+  return lists.flat().sort((a, b) => a.startMs - b.startMs)
+}
+
+export async function pushSchedulesToAccountCalendar(
+  account: ConnectedGoogleAccount,
+  sessions: MbSession[],
+  shifts: Shift[],
+  badges: MeritBadge[],
+  clinics: Clinic[]
+): Promise<number> {
+  if (!isAccountTokenActive(account)) {
+    throw new Error(`Re-authorize ${account.email} first to push calendar events.`)
+  }
+  const badgeMap = Object.fromEntries(badges.map((b) => [b.id, b]))
+  const clinicMap = Object.fromEntries(clinics.map((c) => [c.id, c]))
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
+  let pushed = 0
+
+  for (const s of sessions) {
+    const bName = badgeMap[s.badge_id]?.name || s.badge_id
+    const end = s.end_time || '19:30'
+    const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${account.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        summary: `MB Counseling: ${bName} — ${s.scout_name} (${s.format})`,
+        description: `Geist Command Center Merit Badge Session. ${s.notes}`,
+        location: s.location_or_link,
+        start: { dateTime: `${s.date}T${s.start_time}:00`, timeZone: tz },
+        end: { dateTime: `${s.date}T${end}:00`, timeZone: tz },
+      }),
+    })
+    if (res.ok) pushed += 1
+  }
+
+  for (const sh of shifts) {
+    const cName = clinicMap[sh.clinic_id]?.name || sh.clinic_id
+    const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${account.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        summary: `Dermatology Partners — ${cName} Shift`,
+        description: `Leave Birdsboro (19508) by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes}`,
+        location: `Dermatology Partners ${cName}`,
+        start: { dateTime: `${sh.date}T${sh.start_time}:00`, timeZone: tz },
+        end: { dateTime: `${sh.date}T${sh.end_time}:00`, timeZone: tz },
+      }),
+    })
+    if (res.ok) pushed += 1
+  }
+
+  return pushed
+}
+
+// Zero-OAuth .ics Calendar Export (imports into any Google Calendar account)
+export function buildIcsScheduleExport(
+  sessions: MbSession[],
+  shifts: Shift[],
+  badges: MeritBadge[],
+  clinics: Clinic[]
+): string {
+  const badgeMap = Object.fromEntries(badges.map((b) => [b.id, b]))
+  const clinicMap = Object.fromEntries(clinics.map((c) => [c.id, c]))
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Geist Command Center//Scouting & Clinic//EN',
+  ]
+
+  const toIcsDt = (dateIso: string, time24: string) =>
+    `${dateIso.replace(/-/g, '')}T${(time24 || '08:00').replace(':', '')}00`
+
+  for (const s of sessions) {
+    const bName = badgeMap[s.badge_id]?.name || s.badge_id
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:mb-${s.id}@geist-command-center`,
+      `DTSTART:${toIcsDt(s.date, s.start_time)}`,
+      `DTEND:${toIcsDt(s.date, s.end_time || '19:30')}`,
+      `SUMMARY:MB Counseling: ${bName} - ${s.scout_name} (${s.format})`,
+      `LOCATION:${s.location_or_link}`,
+      `DESCRIPTION:${s.notes}`,
+      'END:VEVENT'
+    )
+  }
+
+  for (const sh of shifts) {
+    const cName = clinicMap[sh.clinic_id]?.name || sh.clinic_id
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:shift-${sh.id}@geist-command-center`,
+      `DTSTART:${toIcsDt(sh.date, sh.start_time)}`,
+      `DTEND:${toIcsDt(sh.date, sh.end_time || '16:30')}`,
+      `SUMMARY:Dermatology Partners - ${cName} Shift`,
+      `DESCRIPTION:Leave Birdsboro 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT). ${sh.notes}`,
+      'END:VEVENT'
+    )
+  }
+
+  lines.push('END:VCALENDAR')
+  return lines.join('\r\n')
+}
+
+// 2. Multi-Account Google Drive Sync (100% compatible with Pixel Android App!)
+export function exportUniversalSyncObject(data: BootstrapData) {
+  return {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    settings: data.settings,
+    mbSessions: data.mbSessions,
+    scoutProgress: data.scoutProgress,
+    councilEvents: data.councilEvents,
+    shifts: data.shifts,
+    vehicles: data.vehicles,
+    serviceLogs: data.serviceLogs,
+    familyItems: data.familyItems,
+    journalEntries: data.journalEntries,
+    downtimeGames: data.downtimeGames,
+    phillyTeams: data.phillyTeams,
+  }
+}
+
+async function findDriveSyncFileId(accessToken: string): Promise<string | null> {
+  const q = encodeURIComponent(`name='${SYNC_FILENAME}' and trashed=false`)
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name,modifiedTime)&pageSize=1`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  )
+  if (!res.ok) throw new Error(`Drive search failed (HTTP ${res.status})`)
+  const data = await res.json()
+  return data.files?.[0]?.id || null
+}
+
+export async function uploadUniversalSyncToDrive(
+  account: ConnectedGoogleAccount,
+  data: BootstrapData
+): Promise<void> {
+  if (!isAccountTokenActive(account)) {
+    throw new Error(`Re-authorize ${account.email} first.`)
+  }
+  const jsonPayload = JSON.stringify(exportUniversalSyncObject(data), null, 2)
+  const existingId = await findDriveSyncFileId(account.accessToken)
+
+  if (existingId) {
+    const res = await fetch(
+      `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${account.accessToken}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+        },
+        body: jsonPayload,
+      }
+    )
+    if (!res.ok) throw new Error(`Drive update failed (HTTP ${res.status})`)
+    return
+  }
+
+  const boundary = `geist_pwa_${Date.now()}`
+  const metadata = JSON.stringify({ name: SYNC_FILENAME, mimeType: 'application/json' })
+  const multipart = [
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    metadata,
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    jsonPayload,
+    `--${boundary}--`,
+  ].join('\r\n')
+
+  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${account.accessToken}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body: multipart,
+  })
+  if (!res.ok) throw new Error(`Drive upload failed (HTTP ${res.status})`)
+}
+
+export async function downloadUniversalSyncFromDrive(
+  account: ConnectedGoogleAccount
+): Promise<Partial<BootstrapData>> {
+  if (!isAccountTokenActive(account)) {
+    throw new Error(`Re-authorize ${account.email} first.`)
+  }
+  const fileId = await findDriveSyncFileId(account.accessToken)
+  if (!fileId) {
+    throw new Error(`No ${SYNC_FILENAME} backup found yet in ${account.email}'s Google Drive.`)
+  }
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${account.accessToken}` },
+  })
+  if (!res.ok) throw new Error(`Drive download failed (HTTP ${res.status})`)
+  return (await res.json()) as Partial<BootstrapData>
+}
+
+// 3. Multi-Account Google Tasks
+export async function fetchMultiAccountTasks(
+  accounts: ConnectedGoogleAccount[]
+): Promise<WebGoogleTaskItem[]> {
+  const active = accounts.filter((a) => a.syncTasks && isAccountTokenActive(a))
+  const lists = await Promise.all(
+    active.map(async (acc) => {
+      try {
+        const res = await fetch(
+          'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false&maxResults=25',
+          { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+        )
+        if (!res.ok) return []
+        const data = await res.json()
+        const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
+        return items
+          .filter((t) => String(t.title || '').trim().length > 0)
+          .map((t) => ({
+            id: String(t.id),
+            accountEmail: acc.email,
+            title: String(t.title),
+            notes: String(t.notes || ''),
+            dueIso: String(t.due || '').slice(0, 10),
+          }))
+      } catch {
+        return []
+      }
+    })
+  )
+  return lists.flat()
+}
+
+export async function completeGoogleTaskRemote(
+  account: ConnectedGoogleAccount,
+  taskId: string
+): Promise<void> {
+  await fetch(`https://tasks.googleapis.com/tasks/v1/lists/@default/tasks/${taskId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${account.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ status: 'completed' }),
+  })
+}
+
+export async function pushFamilyChecklistToGoogleTasks(
+  account: ConnectedGoogleAccount,
+  items: FamilyItem[]
+): Promise<number> {
+  if (!isAccountTokenActive(account)) throw new Error(`Re-authorize ${account.email} first.`)
+  const openItems = items.filter((i) => !i.completed)
+  let count = 0
+  for (const item of openItems) {
+    const body: Record<string, string> = {
+      title: `[${item.lane.toUpperCase()}] ${item.title}`,
+      notes: item.notes,
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(item.due_date)) {
+      body.due = `${item.due_date}T12:00:00.000Z`
+    }
+    const res = await fetch('https://tasks.googleapis.com/tasks/v1/lists/@default/tasks', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${account.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+    if (res.ok) count += 1
+  }
+  return count
+}
+
+// 4. Multi-Account Gmail Digest
+export async function fetchMultiAccountGmail(
+  accounts: ConnectedGoogleAccount[]
+): Promise<WebGmailThreadItem[]> {
+  const active = accounts.filter((a) => a.syncGmail && isAccountTokenActive(a))
+  const lists = await Promise.all(
+    active.map(async (acc) => {
+      try {
+        const q = encodeURIComponent('is:unread OR is:starred')
+        const listRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5&q=${q}`,
+          { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+        )
+        if (!listRes.ok) return []
+        const listJson = await listRes.json()
+        const refs: { id: string }[] = Array.isArray(listJson.messages) ? listJson.messages : []
+
+        const details = await Promise.all(
+          refs.map(async (ref) => {
+            const dRes = await fetch(
+              `https://gmail.googleapis.com/gmail/v1/users/me/messages/${ref.id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`,
+              { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+            )
+            if (!dRes.ok) return null
+            const dJson = await dRes.json()
+            const headers: { name: string; value: string }[] = dJson?.payload?.headers || []
+            const subject =
+              headers.find((h) => h.name === 'Subject')?.value || '(No subject)'
+            const fromRaw = headers.find((h) => h.name === 'From')?.value || ''
+            const from = fromRaw.split('<')[0].trim().replace(/^"|"$/g, '') || fromRaw
+            return {
+              id: ref.id,
+              threadId: String(dJson.threadId || ref.id),
+              accountEmail: acc.email,
+              subject,
+              from,
+              snippet: String(dJson.snippet || ''),
+            } satisfies WebGmailThreadItem
+          })
+        )
+        return details.filter((d): d is WebGmailThreadItem => d !== null)
+      } catch {
+        return []
+      }
+    })
+  )
+  return lists.flat()
+}

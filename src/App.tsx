@@ -3,6 +3,7 @@ import {
   BookOpen,
   CalendarDays,
   Car,
+  Cloud,
   Compass,
   Database,
   Gamepad2,
@@ -20,7 +21,9 @@ import { FamilyHubModule } from './components/FamilyHubModule'
 import { AnchorJournalModule } from './components/AnchorJournalModule'
 import { DowntimeLockerModule } from './components/DowntimeLockerModule'
 import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
+import { GoogleHubModal } from './components/GoogleHubModal'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
+import { type ConnectedGoogleAccount, loadSavedGoogleAccounts } from './utils/googleMultiAccount'
 
 const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
   { id: 'rhythm', label: 'Weekly Rhythm & Badges', shortLabel: 'Rhythm', icon: CalendarDays },
@@ -39,6 +42,8 @@ export default function App() {
   const [showSidebarWidget, setShowSidebarWidget] = useState(true)
   const [phillySyncing, setPhillySyncing] = useState(false)
   const [phillySyncStatus, setPhillySyncStatus] = useState('Offline cache ready — auto-syncs live ESPN scores when online')
+  const [showGoogleHub, setShowGoogleHub] = useState(false)
+  const [googleAccounts, setGoogleAccounts] = useState<ConnectedGoogleAccount[]>(() => loadSavedGoogleAccounts())
 
   const syncPhillyLive = useCallback(async (currentTeams?: BootstrapData['phillyTeams'], silent = false) => {
     const teamsToSync = currentTeams || data?.phillyTeams
@@ -159,6 +164,22 @@ export default function App() {
 
           {/* Right Utilities */}
           <div className="flex items-center gap-2">
+            <button
+              id="open-google-hub-btn"
+              type="button"
+              onClick={() => setShowGoogleHub(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium transition-colors"
+            >
+              <Cloud className="w-3.5 h-3.5 text-gold-300" />
+              <span className="hidden sm:inline">Google Accounts</span>
+              <span className="sm:hidden">Google</span>
+              {googleAccounts.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-gold-500 text-forest-950 text-[10px] font-bold">
+                  {googleAccounts.length}
+                </span>
+              )}
+            </button>
+
             <span
               className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] text-[11px] font-mono text-[var(--ink-secondary)]"
               title="Persisted locally via SQLite or standalone PWA storage"
@@ -529,6 +550,32 @@ export default function App() {
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
+
+      {showGoogleHub && (
+        <GoogleHubModal
+          data={data}
+          accounts={googleAccounts}
+          onChangeAccounts={setGoogleAccounts}
+          onImportTaskToFamily={async (payload) => {
+            const created = await api.createFamilyItem({
+              lane: payload.lane,
+              item_type: 'task',
+              title: payload.title,
+              subtag: payload.subtag,
+              due_date: payload.due_date,
+              notes: payload.notes,
+            })
+            setData((prev) =>
+              prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+            )
+          }}
+          onMergeSyncedData={async (incoming) => {
+            const merged = await api.importUniversalSync(incoming)
+            setData(merged)
+          }}
+          onClose={() => setShowGoogleHub(false)}
+        />
+      )}
     </div>
   )
 }

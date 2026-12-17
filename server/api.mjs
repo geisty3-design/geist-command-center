@@ -407,6 +407,48 @@ export async function handleApiRequest(req, res) {
       return sendJson(res, 200, db.prepare('SELECT * FROM philly_teams WHERE id = ?').get(id))
     }
 
+    // POST /api/sync-import — Merge universal Google Drive sync JSON into local SQLite
+    if (method === 'POST' && pathname === '/api/sync-import') {
+      const body = await readJsonBody(req)
+      const now = new Date().toISOString()
+
+      if (Array.isArray(body.mbSessions)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO mb_sessions (id, date, day_of_week, start_time, end_time, scout_name, badge_id, format, location_or_link, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        for (const s of body.mbSessions) {
+          if (!s?.id || !s?.date) continue
+          stmt.run(s.id, s.date, getDayOfWeekFromDateStr(s.date), s.start_time || '18:30', s.end_time || '19:30', s.scout_name || '', s.badge_id || 'first-aid', s.format || 'Virtual', s.location_or_link || '', s.notes || '', s.created_at || now)
+        }
+      }
+
+      if (Array.isArray(body.familyItems)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO family_items (id, lane, item_type, title, subtag, due_date, completed, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        for (const f of body.familyItems) {
+          if (!f?.id || !f?.title) continue
+          stmt.run(f.id, f.lane || 'alyssa', f.item_type || 'task', f.title, f.subtag || '', f.due_date || '', f.completed ? 1 : 0, f.notes || '', f.created_at || now)
+        }
+      }
+
+      if (Array.isArray(body.journalEntries)) {
+        for (const j of body.journalEntries) {
+          if (!j?.entry_date || !j?.mode) continue
+          const existing = db.prepare('SELECT id FROM journal_entries WHERE entry_date = ? AND mode = ?').get(j.entry_date, j.mode)
+          if (existing) {
+            db.prepare('UPDATE journal_entries SET prompt_1 = ?, prompt_2 = ?, prompt_3 = ?, prompt_4 = ?, prompt_5 = ?, updated_at = ? WHERE id = ?')
+              .run(j.prompt_1 || '', j.prompt_2 || '', j.prompt_3 || '', j.prompt_4 || '', j.prompt_5 || '', now, existing.id)
+          } else {
+            db.prepare('INSERT INTO journal_entries (id, entry_date, mode, prompt_1, prompt_2, prompt_3, prompt_4, prompt_5, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+              .run(j.id || crypto.randomUUID(), j.entry_date, j.mode, j.prompt_1 || '', j.prompt_2 || '', j.prompt_3 || '', j.prompt_4 || '', j.prompt_5 || '', now)
+          }
+        }
+      }
+
+      return sendJson(res, 200, getBootstrapData())
+    }
+
     return sendJson(res, 404, { error: `API route not found: ${method} ${pathname}` })
   } catch (err) {
     console.error('[API Error]', err)

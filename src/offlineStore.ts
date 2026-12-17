@@ -490,4 +490,40 @@ export const offlineStore = {
     writeDb(db)
     return db.phillyTeams[idx]
   },
+
+  mergeUniversalSync(incoming: Partial<BootstrapData>): BootstrapData {
+    const db = readDb()
+    const mergeById = <T extends { id: string }>(current: T[], next?: T[]): T[] => {
+      if (!Array.isArray(next) || next.length === 0) return current
+      const map = new Map<string, T>()
+      for (const item of current) map.set(item.id, item)
+      for (const item of next) if (item?.id) map.set(item.id, { ...(map.get(item.id) || ({} as T)), ...item })
+      return Array.from(map.values())
+    }
+
+    if (incoming.settings) db.settings = { ...db.settings, ...incoming.settings }
+    db.mbSessions = mergeById(db.mbSessions, incoming.mbSessions)
+    db.scoutProgress = mergeById(db.scoutProgress, incoming.scoutProgress)
+    db.councilEvents = mergeById(db.councilEvents, incoming.councilEvents)
+    db.shifts = mergeById(db.shifts, incoming.shifts)
+    db.vehicles = mergeById(db.vehicles, incoming.vehicles)
+    db.serviceLogs = mergeById(db.serviceLogs, incoming.serviceLogs)
+    db.familyItems = mergeById(db.familyItems, incoming.familyItems)
+    db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
+    db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
+
+    if (Array.isArray(incoming.journalEntries)) {
+      for (const j of incoming.journalEntries) {
+        if (!j?.entry_date || !j?.mode) continue
+        const idx = db.journalEntries.findIndex(
+          (x) => x.entry_date === j.entry_date && x.mode === j.mode
+        )
+        if (idx >= 0) db.journalEntries[idx] = { ...db.journalEntries[idx], ...j }
+        else db.journalEntries.unshift({ ...j, id: j.id || uid(), updated_at: j.updated_at || new Date().toISOString() })
+      }
+    }
+
+    writeDb(db)
+    return db
+  },
 }

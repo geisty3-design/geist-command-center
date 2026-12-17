@@ -258,4 +258,11 @@ export const api = {
       () => offlineStore.updatePhillyTeam(id, payload),
       { method: 'PUT', body: JSON.stringify(payload) }
     ),
+
+  importUniversalSync: (incoming: Partial<BootstrapData>) =>
+    request<BootstrapData>(
+      '/api/sync-import',
+      () => offlineStore.mergeUniversalSync(incoming),
+      { method: 'POST', body: JSON.stringify(incoming) }
+    ),
 }
