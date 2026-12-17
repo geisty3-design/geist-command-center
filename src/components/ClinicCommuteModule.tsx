@@ -10,6 +10,8 @@ import {
   Navigation,
   Gauge,
   AlertTriangle,
+  Search,
+  ExternalLink,
 } from 'lucide-react'
 import type { Clinic, ServiceLog, Shift, Vehicle } from '../types'
 import {
@@ -18,6 +20,18 @@ import {
   formatTime12h,
   todayIso,
 } from '../utils/date'
+
+function getClinicState(c: Clinic): 'PA' | 'DE' | 'MD' {
+  const addr = c.address || ''
+  if (addr.includes(', DE') || c.name.includes('(DE)')) return 'DE'
+  if (addr.includes(', MD') || c.name.includes('(MD)')) return 'MD'
+  return 'PA'
+}
+
+function getDirectionsUrl(c: Clinic): string {
+  const dest = c.address || `Dermatology Partners ${c.name}`
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent('Birdsboro, PA 19508')}&destination=${encodeURIComponent(dest)}`
+}
 
 interface ClinicCommuteModuleProps {
   clinics: Clinic[]
@@ -63,7 +77,9 @@ export function ClinicCommuteModule({
 }: ClinicCommuteModuleProps) {
   // Shift Logger form
   const [shiftDate, setShiftDate] = useState(todayIso())
-  const [clinicId, setClinicId] = useState(clinics[0]?.id || 'exeter')
+  const [clinicId, setClinicId] = useState(clinics[0]?.id || 'douglassville')
+  const [stateFilter, setStateFilter] = useState<'ALL' | 'PA' | 'DE' | 'MD'>('ALL')
+  const [clinicSearch, setClinicSearch] = useState('')
   const [startTime, setStartTime] = useState('08:00')
   const [endTime, setEndTime] = useState('16:30')
   const [bufferMin, setBufferMin] = useState(15)
@@ -84,7 +100,30 @@ export function ClinicCommuteModule({
     [clinics]
   )
 
-  const selectedClinic = clinicById[clinicId] || clinics[0]
+  const stateCounts = useMemo(() => {
+    const counts = { PA: 0, DE: 0, MD: 0 }
+    for (const c of clinics) {
+      counts[getClinicState(c)] += 1
+    }
+    return counts
+  }, [clinics])
+
+  const filteredClinics = useMemo(() => {
+    const q = clinicSearch.trim().toLowerCase()
+    return clinics.filter((c) => {
+      const st = getClinicState(c)
+      const matchesState = stateFilter === 'ALL' || st === stateFilter
+      const matchesQuery =
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        (c.address || '').toLowerCase().includes(q) ||
+        (c.route_note || '').toLowerCase().includes(q) ||
+        st.toLowerCase().includes(q)
+      return matchesState && matchesQuery
+    })
+  }, [clinics, stateFilter, clinicSearch])
+
+  const selectedClinic = clinicById[clinicId] || filteredClinics[0] || clinics[0]
   const previewRoundTrip = selectedClinic ? Number((selectedClinic.one_way_miles * 2).toFixed(1)) : 0
   const previewLeaveBy = selectedClinic
     ? computeLeaveByLocal(startTime, selectedClinic.est_drive_minutes, bufferMin)
@@ -160,13 +199,13 @@ export function ClinicCommuteModule({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Dermatology Partners · Departing Birdsboro, PA (19508)
+            Dermatology Partners ({clinics.length} Clinics · PA / DE / MD) · Departing Birdsboro, PA (19508)
           </p>
           <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
             Travel CCMA Clinic &amp; Commute Tracker
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-1">
-            Rotating clinic shifts, leave-by calculations, round-trip mileage, and Kia Soul maintenance intervals.
+            Rotating clinic shifts across all Pennsylvania, Delaware, and Maryland offices, leave-by calculations, and Kia Soul maintenance.
           </p>
         </div>
 
@@ -210,43 +249,118 @@ export function ClinicCommuteModule({
 
           {/* Live Commute Preview Bar */}
           {selectedClinic && (
-            <div className="rounded-xl bg-forest-800 text-white p-3.5 grid grid-cols-3 gap-3">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Leave By</p>
-                <p id="commute-preview-leaveby" className="text-lg sm:text-xl font-mono font-semibold text-gold-300 mt-0.5">
-                  {formatTime12h(previewLeaveBy)}
-                </p>
+            <div className="rounded-xl bg-forest-800 text-white p-3.5 space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Leave By</p>
+                  <p id="commute-preview-leaveby" className="text-lg sm:text-xl font-mono font-semibold text-gold-300 mt-0.5">
+                    {formatTime12h(previewLeaveBy)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Round-Trip</p>
+                  <p id="commute-preview-miles" className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
+                    {previewRoundTrip} mi
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Est. Drive (1-Way)</p>
+                  <p className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
+                    {selectedClinic.est_drive_minutes} min
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Round-Trip</p>
-                <p id="commute-preview-miles" className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
-                  {previewRoundTrip} mi
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Est. Drive (1-Way)</p>
-                <p className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
-                  {selectedClinic.est_drive_minutes} min
-                </p>
+              <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-white">
+                    {selectedClinic.name} · {getClinicState(selectedClinic)}
+                  </p>
+                  <p className="text-forest-100/85 truncate">{selectedClinic.address}</p>
+                  <p className="text-gold-300 text-[11px]">{selectedClinic.route_note}</p>
+                </div>
+                <a
+                  href={getDirectionsUrl(selectedClinic)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gold-400/60 text-gold-300 hover:bg-white/10 text-xs font-medium shrink-0"
+                >
+                  Directions
+                  <ExternalLink className="w-3 h-3" />
+                </a>
               </div>
             </div>
           )}
+
+          {/* Quick Filter & Search across all 51 Locations */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="inline-flex p-1 rounded-lg bg-[var(--surface-muted)] shrink-0">
+              {([
+                ['ALL', `All (${clinics.length})`],
+                ['PA', `PA (${stateCounts.PA})`],
+                ['DE', `DE (${stateCounts.DE})`],
+                ['MD', `MD (${stateCounts.MD})`],
+              ] as const).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => {
+                    setStateFilter(code)
+                    const nextList = clinics.filter((c) => code === 'ALL' || getClinicState(c) === code)
+                    if (nextList.length > 0 && !nextList.some((c) => c.id === clinicId)) {
+                      setClinicId(nextList[0].id)
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                    stateFilter === code
+                      ? 'bg-forest-800 text-white'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[var(--ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={clinicSearch}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setClinicSearch(val)
+                  const q = val.trim().toLowerCase()
+                  if (q) {
+                    const firstMatch = clinics.find(
+                      (c) =>
+                        (stateFilter === 'ALL' || getClinicState(c) === stateFilter) &&
+                        (c.name.toLowerCase().includes(q) ||
+                          (c.address || '').toLowerCase().includes(q) ||
+                          (c.route_note || '').toLowerCase().includes(q))
+                    )
+                    if (firstMatch) setClinicId(firstMatch.id)
+                  }
+                }}
+                placeholder={`Search ${clinics.length} locations (city, street, zip, highway)...`}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-forest-600"
+              />
+            </div>
+          </div>
 
           <form onSubmit={handleLogShift} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="shift-clinic-select" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Dermatology Partners Location
+                  Dermatology Partners Location ({filteredClinics.length} matching)
                 </label>
                 <select
                   id="shift-clinic-select"
-                  value={clinicId}
+                  value={selectedClinic?.id || clinicId}
                   onChange={(e) => setClinicId(e.target.value)}
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
                 >
-                  {clinics.map((c) => (
+                  {(filteredClinics.length > 0 ? filteredClinics : clinics).map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.one_way_miles * 2} mi RT · ~{c.est_drive_minutes}m)
+                      {c.name} ({Number((c.one_way_miles * 2).toFixed(1))} mi RT · ~{c.est_drive_minutes}m)
                     </option>
                   ))}
                 </select>
@@ -619,38 +733,73 @@ export function ClinicCommuteModule({
         </div>
       </section>
 
-      {/* 10 Clinics Commute Reference */}
+      {/* Complete Dermatology Partners Clinic Directory */}
       <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-          <h2 className="text-lg font-semibold">Dermatology Partners Clinic Directory (10 Locations)</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-gold-600 dark:text-gold-400" />
+            <h2 className="text-lg font-semibold">
+              Dermatology Partners Clinic Directory ({filteredClinics.length} of {clinics.length} Locations)
+            </h2>
+          </div>
+          <span className="text-xs text-[var(--ink-secondary)]">
+            PA ({stateCounts.PA}) · DE ({stateCounts.DE}) · MD ({stateCounts.MD}) — click any office to load into shift logger
+          </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
-          {clinics.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setClinicId(c.id)}
-              className={`text-left rounded-xl p-3 border transition-all ${
-                c.id === clinicId
-                  ? 'bg-forest-50 border-forest-700 dark:bg-forest-900/50 dark:border-gold-400'
-                  : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-sm font-semibold text-[var(--ink-primary)]">{c.name}</span>
-                <span className="text-[11px] font-mono text-forest-700 dark:text-gold-300">
-                  {c.one_way_miles * 2} mi RT
-                </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+          {filteredClinics.map((c) => {
+            const st = getClinicState(c)
+            const rt = Number((c.one_way_miles * 2).toFixed(1))
+            return (
+              <div
+                key={c.id}
+                onClick={() => setClinicId(c.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') setClinicId(c.id)
+                }}
+                className={`cursor-pointer text-left rounded-xl p-3 border transition-all ${
+                  c.id === selectedClinic?.id
+                    ? 'bg-forest-50 border-forest-700 dark:bg-forest-900/50 dark:border-gold-400'
+                    : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-sm font-semibold text-[var(--ink-primary)] leading-snug">
+                    {c.name}
+                  </span>
+                  <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 dark:bg-forest-800 dark:text-gold-300 shrink-0">
+                    {st}
+                  </span>
+                </div>
+                {c.address && (
+                  <p className="text-[11px] text-[var(--ink-secondary)] mt-1 truncate" title={c.address}>
+                    {c.address}
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-1 mt-1.5">
+                  <span className="text-[11px] font-mono font-medium text-forest-700 dark:text-gold-300">
+                    {rt} mi RT · ~{c.est_drive_minutes}m 1-way
+                  </span>
+                  <a
+                    href={getDirectionsUrl(c)}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-forest-700 dark:text-gold-400 hover:underline"
+                    title={`Google Maps directions from Birdsboro 19508 to ${c.name}`}
+                  >
+                    Maps
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+                <p className="text-[10px] text-[var(--ink-secondary)] mt-1 truncate" title={c.route_note}>
+                  {c.route_note}
+                </p>
               </div>
-              <p className="text-[11px] text-[var(--ink-secondary)] mt-1">
-                ~{c.est_drive_minutes} min each way
-              </p>
-              <p className="text-[10px] text-[var(--ink-secondary)] mt-1 truncate" title={c.route_note}>
-                {c.route_note}
-              </p>
-            </button>
-          ))}
+            )
+          })}
         </div>
       </section>
     </div>

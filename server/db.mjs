@@ -213,7 +213,85 @@ export function getDb() {
   return db
 }
 
+const ALL_CLINICS_SEED = [
+  // Pennsylvania (40 Clinics)
+  ['douglassville', 'Douglassville (Birdsboro)', '258 Benjamin Franklin Hwy E, Birdsboro, PA 19508', 3.5, 10, 'US-422 E — closest home clinic'],
+  ['exeter', 'Exeter (Reading)', '6 Hearthstone Ct, Ste 200, Reading, PA 19606', 8.2, 16, 'US-422 W toward Exeter Twp'],
+  ['pottstown', 'Pottstown', '2093 E High St, Pottstown, PA 19464', 10.4, 18, 'US-422 E to E High St'],
+  ['wyomissing', 'Wyomissing', '1134 Penn Ave, Wyomissing, PA 19610', 14.5, 24, 'US-422 W through Reading bypass'],
+  ['west-lawn', 'West Lawn', '2128 Penn Ave, West Lawn, PA 19609', 16.2, 26, 'US-422 W to Penn Ave'],
+  ['exton', 'Exton', '662 Wharton Blvd, Exton, PA 19341', 21.5, 32, 'PA-345 S / PA-100 S to Wharton Blvd'],
+  ['oaks', 'Oaks', '400 Cresson Blvd, Ste 320, Oaks, PA 19456', 22.4, 29, 'US-422 E to Oaks exit'],
+  ['kutztown', 'Kutztown', '15050 Kutztown Rd, 1st Fl, Kutztown, PA 19530', 23.0, 34, 'PA-662 N to US-222 N'],
+  ['king-of-prussia', 'King of Prussia', '200 Mall Blvd, King of Prussia, PA 19406', 28.0, 36, 'US-422 E to Mall Blvd'],
+  ['west-chester', 'West Chester', '606 E Marshall St, Ste 107, West Chester, PA 19380', 28.2, 40, 'PA-100 S to E Marshall St'],
+  ['macungie', 'Macungie', '3760 Brookside Rd, Macungie, PA 18062', 28.5, 42, 'PA-562 E / PA-100 N to Brookside Rd'],
+  ['lansdale', 'Lansdale', '1709 Broad St, Lansdale, PA 19446', 33.5, 46, 'US-422 E to PA-113 N / Broad St'],
+  ['plymouth-meeting', 'Plymouth Meeting', '633 W Germantown Pike, Ste 103, Plymouth Meeting, PA 19462', 34.8, 44, 'US-422 E to I-76 E / I-476 N'],
+  ['lancaster', 'Lancaster', '150 Farmington Ln, Ste 4, Lancaster, PA 17601', 36.0, 48, 'US-222 S to US-30 W / Rohrerstown Rd'],
+  ['bryn-mawr', 'Bryn Mawr', '945 E Haverford Rd, Ste B, Bryn Mawr, PA 19010', 37.0, 48, 'US-422 E to I-76 E & I-476 S'],
+  ['roxborough', 'Roxborough (Phila.)', '525 Jamestown St, Ste 205, Philadelphia, PA 19128', 38.6, 50, 'US-422 E to I-76 E (Green Ln / Ridge Ave)'],
+  ['whitehall', 'Whitehall', '3360 MacArthur Rd, Whitehall, PA 18052', 39.8, 52, 'PA-100 N to US-22 E & PA-145 N'],
+  ['schnecksville', 'Schnecksville', '4110 Independence Dr, Ste 300, Schnecksville, PA 18078', 41.5, 56, 'PA-100 N to PA-309 N'],
+  ['drexel-hill', 'Drexel Hill', '2217-2223 Garrett Rd, Drexel Hill, PA 19026', 42.0, 54, 'US-422 E to I-476 S & US-1 S'],
+  ['laurys-station', 'Laurys Station', '5649 Wynnewood Dr, Ste 202, Laurys Station, PA 18059', 43.2, 57, 'PA-100 N to US-22 E & PA-145 N'],
+  ['hatboro', 'Hatboro', '331 N York Rd, Ste C, Hatboro, PA 19040', 44.5, 56, 'US-422 E to I-276 E (Willow Grove exit)'],
+  ['annville', 'Annville', '742 E Main St, Annville, PA 17003', 45.5, 56, 'US-422 W through Lebanon to E Main St'],
+  ['ridley-park', 'Ridley Park', '1 Bartol Ave, Ste 103, Ridley Park, PA 19078', 46.5, 56, 'US-422 E to I-476 S (MacDade Blvd)'],
+  ['doylestown', 'Doylestown (Hyde Park)', '3900 Mechanicsville Rd, Bldg 500, Ste 512, Doylestown, PA 18902', 47.5, 62, 'PA-100 N / PA-663 E to PA-309 S & US-202 N'],
+  ['south-philly', 'South Philly (Phila.)', '1930 S Broad St, Ste 21, Philadelphia, PA 19145', 48.0, 60, 'US-422 E to I-76 E (S Broad St)'],
+  ['port-richmond', 'Port Richmond (Phila.)', '2310 E Allegheny Ave, Philadelphia, PA 19134', 49.2, 62, 'US-422 E to I-76 E & I-676 E / I-95 N'],
+  ['lexington-park', 'Lexington Park (Phila.)', '8001 Roosevelt Blvd, Ste 307, Philadelphia, PA 19152', 52.0, 64, 'US-422 E to I-276 E & US-1 S (Roosevelt Blvd)'],
+  ['nephi', 'Northeast Philly (NEPHI)', '9501 Roosevelt Blvd, Ste 508, Philadelphia, PA 19114', 53.5, 64, 'US-422 E to I-276 E & US-1 S'],
+  ['bensalem-bristol', 'Bensalem — Bristol Rd', '3101 Bristol Rd, Ste 4, Bensalem, PA 19020', 54.8, 63, 'US-422 E to I-276 E (Bensalem exit)'],
+  ['torresdale', 'Torresdale (Phila.)', '10800 Knights Rd, Ste 210, Philadelphia, PA 19114', 55.6, 66, 'US-422 E to I-276 E & Woodhaven Rd'],
+  ['bensalem-street', 'Bensalem — Street Rd', '1950 Street Rd, Ste 100, Bensalem, PA 19020', 56.2, 65, 'US-422 E to I-276 E to Street Rd E'],
+  ['newtown', 'Newtown', '509 Washington Ave, Newtown, PA 18940', 58.5, 70, 'US-422 E to I-276 E & PA-332 E'],
+  ['york-pine-grove', 'York — Pine Grove', '400 Pine Grove Commons, York, PA 17403', 59.5, 72, 'US-222 S to US-30 W & I-83 S'],
+  ['oxford-valley', 'Yardley — Oxford Valley', '385 Oxford Valley Rd, Bldg 400, Ste 420, Yardley, PA 19067', 60.5, 70, 'US-422 E to I-276 E & US-1 N'],
+  ['york-powder-mill', 'York — Powder Mill', '1936 Powder Mill Rd, York, PA 17402', 61.0, 74, 'US-222 S to US-30 W & I-83 S (Exit 14)'],
+  ['yardley-floral-vale', 'Yardley — Floral Vale', '209 Floral Vale Blvd, Yardley, PA 19067', 62.0, 72, 'US-422 E to I-276 E & I-295 E'],
+  ['hanover', 'Hanover', '250 Fame Ave, Ste 205, Hanover, PA 17331', 72.0, 86, 'US-222 S to US-30 W & PA-116'],
+  ['east-stroudsburg', 'East Stroudsburg', 'East Stroudsburg Clinic, East Stroudsburg, PA 18301', 78.5, 92, 'PA-100 N to US-22 E, PA-33 N & I-80 E'],
+  ['lewisburg', 'Lewisburg', '55 N 5th St, Lewisburg, PA 17837', 92.0, 106, 'I-78 W to PA-61 N / US-15 N'],
+  ['chambersburg', 'Chambersburg', '1942 Scotland Ave, Chambersburg, PA 17201', 112.0, 118, 'I-76 W (PA Turnpike) to I-81 S (Exit 17)'],
+
+  // Delaware (7 Clinics)
+  ['hockessin-de', 'Hockessin (DE)', '6300 Limestone Rd, Ste A & B, Hockessin, DE 19707', 43.5, 58, 'PA-100 S / US-202 S to PA-41 S / DE-7 S'],
+  ['north-wilmington-de', 'North Wilmington (DE)', '3569 Silverside Rd, Ste C, Wilmington, DE 19810', 44.0, 56, 'PA-100 S to US-202 S into N Wilmington'],
+  ['newark-de', 'Newark (DE)', '774 Christiana Rd, Ste 107, Newark, DE 19713', 52.5, 68, 'PA-100 S / PA-82 S to DE-7 S & DE-273'],
+  ['middletown-de', 'Middletown (DE)', '212 Carter Dr, Ste A, Middletown, DE 19709', 66.0, 82, 'PA-10 S / US-1 S to DE-896 S / US-301 S'],
+  ['dover-governors-de', 'Dover — Governors Ave (DE)', '1058 S Governors Ave, Unit 101, Dover, DE 19904', 91.0, 108, 'US-202 S to I-95 S & DE-1 S to Dover'],
+  ['dover-wolf-creek-de', 'Dover — Wolf Creek (DE)', '95 Wolf Creek Blvd, Unit 1, Dover, DE 19901', 92.5, 110, 'US-202 S to I-95 S & DE-1 S (Exit 97)'],
+  ['lewes-de', 'Lewes (DE)', '353 Savannah Rd, Lewes, DE 19958', 128.0, 148, 'US-202 S to DE-1 S & US-9 E / Savannah Rd'],
+
+  // Maryland (4 Clinics)
+  ['sparks-md', 'Sparks (MD)', '10 Fila Way, Ste 205, Sparks Glencoe, MD 21152', 84.5, 96, 'US-222 S to US-30 W & I-83 S into MD'],
+  ['westminster-md', 'Westminster (MD)', '535 Old Westminster Pike, Ste 100, Westminster, MD 21157', 91.5, 108, 'US-222 S to US-30 W, PA-94 S & MD-97 S'],
+  ['owings-mills-md', 'Owings Mills (MD)', '21 Crossroads Dr, Ste 255, Owings Mills, MD 21117', 98.0, 112, 'US-222 S to I-83 S, I-695 W & I-795 N'],
+  ['catonsville-md', 'Catonsville (MD)', '716 Maiden Choice Ln, Ste 305, Catonsville, MD 21228', 106.0, 118, 'US-222 S to I-83 S & I-695 W (Exit 12C)'],
+]
+
+function upsertAllClinics(db) {
+  const upsertClinic = db.prepare(`
+    INSERT INTO clinics (id, name, address, one_way_miles, est_drive_minutes, route_note)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      address = excluded.address,
+      one_way_miles = excluded.one_way_miles,
+      est_drive_minutes = excluded.est_drive_minutes,
+      route_note = excluded.route_note
+  `)
+  for (const c of ALL_CLINICS_SEED) {
+    upsertClinic.run(...c)
+  }
+}
+
 function seedIfNeeded(db) {
+  // Always ensure all 51 Dermatology Partners locations are present in existing SQLite DBs
+  upsertAllClinics(db)
+
   const badgeCount = db.prepare('SELECT COUNT(*) as c FROM merit_badges').get().c
   if (badgeCount > 0) return
 
@@ -404,25 +482,7 @@ function seedIfNeeded(db) {
     'Trail clearing project outside Frontier District.'
   )
 
-  // 10 Dermatology Partners Clinics from Birdsboro, PA (19508)
-  const clinics = [
-    ['douglassville', 'Douglassville', '258 Benjamin Franklin Hwy E, Douglassville, PA', 3.5, 10, 'US-422 E — closest home clinic'],
-    ['exeter', 'Exeter', '6 Hearthstone Ct, Suite 200, Reading, PA 19606', 8.2, 16, 'US-422 W toward Exeter Twp'],
-    ['pottstown', 'Pottstown', '1603 E High St, Pottstown, PA 19464', 10.4, 18, 'US-422 E to High St'],
-    ['wyomissing', 'Wyomissing', '1150 Berkshire Blvd, Wyomissing, PA 19610', 14.5, 24, 'US-422 W through Reading bypass'],
-    ['kutztown', 'Kutztown', '15050 Kutztown Rd, Kutztown, PA 19530', 23.0, 34, 'PA-662 N to US-222 N'],
-    ['macungie', 'Macungie', '3369 PA-100, Macungie, PA 18062', 28.5, 42, 'PA-562 E to PA-100 N'],
-    ['lancaster', 'Lancaster', '2110 Harrisburg Pike, Lancaster, PA 17601', 36.0, 48, 'US-222 S to PA-283 W'],
-    ['schnecksville', 'Schnecksville', '4949 PA-873, Schnecksville, PA 18078', 41.5, 56, 'PA-100 N to PA-309 N'],
-    ['hanover', 'Hanover', '250 Fame Ave, Hanover, PA 17331', 72.0, 86, 'US-222 S to US-30 W & PA-116'],
-    ['lewisburg', 'Lewisburg', '132 Reitz Blvd, Lewisburg, PA 17837', 92.0, 106, 'I-78 W to PA-61 N / US-15 N'],
-  ]
-  const insertClinic = db.prepare(
-    'INSERT INTO clinics (id, name, address, one_way_miles, est_drive_minutes, route_note) VALUES (?, ?, ?, ?, ?, ?)'
-  )
-  for (const c of clinics) {
-    insertClinic.run(...c)
-  }
+  // Clinics are already upserted unconditionally at the start of seedIfNeeded via upsertAllClinics(db)
 
   // Vehicles
   const insertVehicle = db.prepare(

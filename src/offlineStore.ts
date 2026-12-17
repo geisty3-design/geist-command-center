@@ -100,18 +100,7 @@ function createInitialData(): BootstrapData {
       { id: uid(), title: 'Appalachian District Klondike Wrap-Up', date: toIsoDate(addDays(today, 9)), time: '18:30', location: 'Schuylkill Haven', district: 'Appalachian', role_tag: 'Council Calendar', notes: 'After-action notes for Appalachian units.' },
       { id: uid(), title: 'Blue Mountain District Conservation Workday', date: toIsoDate(addDays(today, 12)), time: '09:00', location: 'Blue Mountain Trailhead', district: 'Blue Mountain', role_tag: 'Council Calendar', notes: 'Trail clearing project outside Frontier District.' },
     ],
-    clinics: [
-      { id: 'douglassville', name: 'Douglassville', address: '258 Benjamin Franklin Hwy E, Douglassville, PA', one_way_miles: 3.5, est_drive_minutes: 10, route_note: 'US-422 E — closest home clinic' },
-      { id: 'exeter', name: 'Exeter', address: '6 Hearthstone Ct, Suite 200, Reading, PA 19606', one_way_miles: 8.2, est_drive_minutes: 16, route_note: 'US-422 W toward Exeter Twp' },
-      { id: 'pottstown', name: 'Pottstown', address: '1603 E High St, Pottstown, PA 19464', one_way_miles: 10.4, est_drive_minutes: 18, route_note: 'US-422 E to High St' },
-      { id: 'wyomissing', name: 'Wyomissing', address: '1150 Berkshire Blvd, Wyomissing, PA 19610', one_way_miles: 14.5, est_drive_minutes: 24, route_note: 'US-422 W through Reading bypass' },
-      { id: 'kutztown', name: 'Kutztown', address: '15050 Kutztown Rd, Kutztown, PA 19530', one_way_miles: 23.0, est_drive_minutes: 34, route_note: 'PA-662 N to US-222 N' },
-      { id: 'macungie', name: 'Macungie', address: '3369 PA-100, Macungie, PA 18062', one_way_miles: 28.5, est_drive_minutes: 42, route_note: 'PA-562 E to PA-100 N' },
-      { id: 'lancaster', name: 'Lancaster', address: '2110 Harrisburg Pike, Lancaster, PA 17601', one_way_miles: 36.0, est_drive_minutes: 48, route_note: 'US-222 S to PA-283 W' },
-      { id: 'schnecksville', name: 'Schnecksville', address: '4949 PA-873, Schnecksville, PA 18078', one_way_miles: 41.5, est_drive_minutes: 56, route_note: 'PA-100 N to PA-309 N' },
-      { id: 'hanover', name: 'Hanover', address: '250 Fame Ave, Hanover, PA 17331', one_way_miles: 72.0, est_drive_minutes: 86, route_note: 'US-222 S to US-30 W & PA-116' },
-      { id: 'lewisburg', name: 'Lewisburg', address: '132 Reitz Blvd, Lewisburg, PA 17837', one_way_miles: 92.0, est_drive_minutes: 106, route_note: 'I-78 W to PA-61 N / US-15 N' },
-    ],
+    clinics: ALL_CLINICS,
     vehicles: [
       { id: 'kia-2023', name: 'My 2023 Kia Soul', owner: 'Me', year: 2023, make_model: 'Kia Soul', odometer: 38420, last_oil_odometer: 34800, oil_interval_miles: 5000, last_tire_odometer: 33500, tire_interval_miles: 7500, inspection_due: '2027-04', notes: 'Primary Travel CCMA commuter — full synthetic 0W-20 every 5,000 miles.' },
       { id: 'kia-2016', name: "Alyssa's 2016 Kia Soul", owner: 'Alyssa', year: 2016, make_model: 'Kia Soul', odometer: 94150, last_oil_odometer: 90200, oil_interval_miles: 5000, last_tire_odometer: 88000, tire_interval_miles: 7500, inspection_due: '2027-06', notes: 'Check wiper blades & cabin air filter at next oil service.' },
@@ -160,12 +149,73 @@ function createInitialData(): BootstrapData {
   }
 }
 
+export const ALL_CLINICS = [
+  // Pennsylvania (40 Clinics)
+  { id: 'douglassville', name: 'Douglassville (Birdsboro)', address: '258 Benjamin Franklin Hwy E, Birdsboro, PA 19508', one_way_miles: 3.5, est_drive_minutes: 10, route_note: 'US-422 E — closest home clinic' },
+  { id: 'exeter', name: 'Exeter (Reading)', address: '6 Hearthstone Ct, Ste 200, Reading, PA 19606', one_way_miles: 8.2, est_drive_minutes: 16, route_note: 'US-422 W toward Exeter Twp' },
+  { id: 'pottstown', name: 'Pottstown', address: '2093 E High St, Pottstown, PA 19464', one_way_miles: 10.4, est_drive_minutes: 18, route_note: 'US-422 E to E High St' },
+  { id: 'wyomissing', name: 'Wyomissing', address: '1134 Penn Ave, Wyomissing, PA 19610', one_way_miles: 14.5, est_drive_minutes: 24, route_note: 'US-422 W through Reading bypass' },
+  { id: 'west-lawn', name: 'West Lawn', address: '2128 Penn Ave, West Lawn, PA 19609', one_way_miles: 16.2, est_drive_minutes: 26, route_note: 'US-422 W to Penn Ave' },
+  { id: 'exton', name: 'Exton', address: '662 Wharton Blvd, Exton, PA 19341', one_way_miles: 21.5, est_drive_minutes: 32, route_note: 'PA-345 S / PA-100 S to Wharton Blvd' },
+  { id: 'oaks', name: 'Oaks', address: '400 Cresson Blvd, Ste 320, Oaks, PA 19456', one_way_miles: 22.4, est_drive_minutes: 29, route_note: 'US-422 E to Oaks exit' },
+  { id: 'kutztown', name: 'Kutztown', address: '15050 Kutztown Rd, 1st Fl, Kutztown, PA 19530', one_way_miles: 23.0, est_drive_minutes: 34, route_note: 'PA-662 N to US-222 N' },
+  { id: 'king-of-prussia', name: 'King of Prussia', address: '200 Mall Blvd, King of Prussia, PA 19406', one_way_miles: 28.0, est_drive_minutes: 36, route_note: 'US-422 E to Mall Blvd' },
+  { id: 'west-chester', name: 'West Chester', address: '606 E Marshall St, Ste 107, West Chester, PA 19380', one_way_miles: 28.2, est_drive_minutes: 40, route_note: 'PA-100 S to E Marshall St' },
+  { id: 'macungie', name: 'Macungie', address: '3760 Brookside Rd, Macungie, PA 18062', one_way_miles: 28.5, est_drive_minutes: 42, route_note: 'PA-562 E / PA-100 N to Brookside Rd' },
+  { id: 'lansdale', name: 'Lansdale', address: '1709 Broad St, Lansdale, PA 19446', one_way_miles: 33.5, est_drive_minutes: 46, route_note: 'US-422 E to PA-113 N / Broad St' },
+  { id: 'plymouth-meeting', name: 'Plymouth Meeting', address: '633 W Germantown Pike, Ste 103, Plymouth Meeting, PA 19462', one_way_miles: 34.8, est_drive_minutes: 44, route_note: 'US-422 E to I-76 E / I-476 N' },
+  { id: 'lancaster', name: 'Lancaster', address: '150 Farmington Ln, Ste 4, Lancaster, PA 17601', one_way_miles: 36.0, est_drive_minutes: 48, route_note: 'US-222 S to US-30 W / Rohrerstown Rd' },
+  { id: 'bryn-mawr', name: 'Bryn Mawr', address: '945 E Haverford Rd, Ste B, Bryn Mawr, PA 19010', one_way_miles: 37.0, est_drive_minutes: 48, route_note: 'US-422 E to I-76 E & I-476 S' },
+  { id: 'roxborough', name: 'Roxborough (Phila.)', address: '525 Jamestown St, Ste 205, Philadelphia, PA 19128', one_way_miles: 38.6, est_drive_minutes: 50, route_note: 'US-422 E to I-76 E (Green Ln / Ridge Ave)' },
+  { id: 'whitehall', name: 'Whitehall', address: '3360 MacArthur Rd, Whitehall, PA 18052', one_way_miles: 39.8, est_drive_minutes: 52, route_note: 'PA-100 N to US-22 E & PA-145 N' },
+  { id: 'schnecksville', name: 'Schnecksville', address: '4110 Independence Dr, Ste 300, Schnecksville, PA 18078', one_way_miles: 41.5, est_drive_minutes: 56, route_note: 'PA-100 N to PA-309 N' },
+  { id: 'drexel-hill', name: 'Drexel Hill', address: '2217-2223 Garrett Rd, Drexel Hill, PA 19026', one_way_miles: 42.0, est_drive_minutes: 54, route_note: 'US-422 E to I-476 S & US-1 S' },
+  { id: 'laurys-station', name: 'Laurys Station', address: '5649 Wynnewood Dr, Ste 202, Laurys Station, PA 18059', one_way_miles: 43.2, est_drive_minutes: 57, route_note: 'PA-100 N to US-22 E & PA-145 N' },
+  { id: 'hatboro', name: 'Hatboro', address: '331 N York Rd, Ste C, Hatboro, PA 19040', one_way_miles: 44.5, est_drive_minutes: 56, route_note: 'US-422 E to I-276 E (Willow Grove exit)' },
+  { id: 'annville', name: 'Annville', address: '742 E Main St, Annville, PA 17003', one_way_miles: 45.5, est_drive_minutes: 56, route_note: 'US-422 W through Lebanon to E Main St' },
+  { id: 'ridley-park', name: 'Ridley Park', address: '1 Bartol Ave, Ste 103, Ridley Park, PA 19078', one_way_miles: 46.5, est_drive_minutes: 56, route_note: 'US-422 E to I-476 S (MacDade Blvd)' },
+  { id: 'doylestown', name: 'Doylestown (Hyde Park)', address: '3900 Mechanicsville Rd, Bldg 500, Ste 512, Doylestown, PA 18902', one_way_miles: 47.5, est_drive_minutes: 62, route_note: 'PA-100 N / PA-663 E to PA-309 S & US-202 N' },
+  { id: 'south-philly', name: 'South Philly (Phila.)', address: '1930 S Broad St, Ste 21, Philadelphia, PA 19145', one_way_miles: 48.0, est_drive_minutes: 60, route_note: 'US-422 E to I-76 E (S Broad St)' },
+  { id: 'port-richmond', name: 'Port Richmond (Phila.)', address: '2310 E Allegheny Ave, Philadelphia, PA 19134', one_way_miles: 49.2, est_drive_minutes: 62, route_note: 'US-422 E to I-76 E & I-676 E / I-95 N' },
+  { id: 'lexington-park', name: 'Lexington Park (Phila.)', address: '8001 Roosevelt Blvd, Ste 307, Philadelphia, PA 19152', one_way_miles: 52.0, est_drive_minutes: 64, route_note: 'US-422 E to I-276 E & US-1 S (Roosevelt Blvd)' },
+  { id: 'nephi', name: 'Northeast Philly (NEPHI)', address: '9501 Roosevelt Blvd, Ste 508, Philadelphia, PA 19114', one_way_miles: 53.5, est_drive_minutes: 64, route_note: 'US-422 E to I-276 E & US-1 S' },
+  { id: 'bensalem-bristol', name: 'Bensalem — Bristol Rd', address: '3101 Bristol Rd, Ste 4, Bensalem, PA 19020', one_way_miles: 54.8, est_drive_minutes: 63, route_note: 'US-422 E to I-276 E (Bensalem exit)' },
+  { id: 'torresdale', name: 'Torresdale (Phila.)', address: '10800 Knights Rd, Ste 210, Philadelphia, PA 19114', one_way_miles: 55.6, est_drive_minutes: 66, route_note: 'US-422 E to I-276 E & Woodhaven Rd' },
+  { id: 'bensalem-street', name: 'Bensalem — Street Rd', address: '1950 Street Rd, Ste 100, Bensalem, PA 19020', one_way_miles: 56.2, est_drive_minutes: 65, route_note: 'US-422 E to I-276 E to Street Rd E' },
+  { id: 'newtown', name: 'Newtown', address: '509 Washington Ave, Newtown, PA 18940', one_way_miles: 58.5, est_drive_minutes: 70, route_note: 'US-422 E to I-276 E & PA-332 E' },
+  { id: 'york-pine-grove', name: 'York — Pine Grove', address: '400 Pine Grove Commons, York, PA 17403', one_way_miles: 59.5, est_drive_minutes: 72, route_note: 'US-222 S to US-30 W & I-83 S' },
+  { id: 'oxford-valley', name: 'Yardley — Oxford Valley', address: '385 Oxford Valley Rd, Bldg 400, Ste 420, Yardley, PA 19067', one_way_miles: 60.5, est_drive_minutes: 70, route_note: 'US-422 E to I-276 E & US-1 N' },
+  { id: 'york-powder-mill', name: 'York — Powder Mill', address: '1936 Powder Mill Rd, York, PA 17402', one_way_miles: 61.0, est_drive_minutes: 74, route_note: 'US-222 S to US-30 W & I-83 S (Exit 14)' },
+  { id: 'yardley-floral-vale', name: 'Yardley — Floral Vale', address: '209 Floral Vale Blvd, Yardley, PA 19067', one_way_miles: 62.0, est_drive_minutes: 72, route_note: 'US-422 E to I-276 E & I-295 E' },
+  { id: 'hanover', name: 'Hanover', address: '250 Fame Ave, Ste 205, Hanover, PA 17331', one_way_miles: 72.0, est_drive_minutes: 86, route_note: 'US-222 S to US-30 W & PA-116' },
+  { id: 'east-stroudsburg', name: 'East Stroudsburg', address: 'East Stroudsburg Clinic, East Stroudsburg, PA 18301', one_way_miles: 78.5, est_drive_minutes: 92, route_note: 'PA-100 N to US-22 E, PA-33 N & I-80 E' },
+  { id: 'lewisburg', name: 'Lewisburg', address: '55 N 5th St, Lewisburg, PA 17837', one_way_miles: 92.0, est_drive_minutes: 106, route_note: 'I-78 W to PA-61 N / US-15 N' },
+  { id: 'chambersburg', name: 'Chambersburg', address: '1942 Scotland Ave, Chambersburg, PA 17201', one_way_miles: 112.0, est_drive_minutes: 118, route_note: 'I-76 W (PA Turnpike) to I-81 S (Exit 17)' },
+
+  // Delaware (7 Clinics)
+  { id: 'hockessin-de', name: 'Hockessin (DE)', address: '6300 Limestone Rd, Ste A & B, Hockessin, DE 19707', one_way_miles: 43.5, est_drive_minutes: 58, route_note: 'PA-100 S / US-202 S to PA-41 S / DE-7 S' },
+  { id: 'north-wilmington-de', name: 'North Wilmington (DE)', address: '3569 Silverside Rd, Ste C, Wilmington, DE 19810', one_way_miles: 44.0, est_drive_minutes: 56, route_note: 'PA-100 S to US-202 S into N Wilmington' },
+  { id: 'newark-de', name: 'Newark (DE)', address: '774 Christiana Rd, Ste 107, Newark, DE 19713', one_way_miles: 52.5, est_drive_minutes: 68, route_note: 'PA-100 S / PA-82 S to DE-7 S & DE-273' },
+  { id: 'middletown-de', name: 'Middletown (DE)', address: '212 Carter Dr, Ste A, Middletown, DE 19709', one_way_miles: 66.0, est_drive_minutes: 82, route_note: 'PA-10 S / US-1 S to DE-896 S / US-301 S' },
+  { id: 'dover-governors-de', name: 'Dover — Governors Ave (DE)', address: '1058 S Governors Ave, Unit 101, Dover, DE 19904', one_way_miles: 91.0, est_drive_minutes: 108, route_note: 'US-202 S to I-95 S & DE-1 S to Dover' },
+  { id: 'dover-wolf-creek-de', name: 'Dover — Wolf Creek (DE)', address: '95 Wolf Creek Blvd, Unit 1, Dover, DE 19901', one_way_miles: 92.5, est_drive_minutes: 110, route_note: 'US-202 S to I-95 S & DE-1 S (Exit 97)' },
+  { id: 'lewes-de', name: 'Lewes (DE)', address: '353 Savannah Rd, Lewes, DE 19958', one_way_miles: 128.0, est_drive_minutes: 148, route_note: 'US-202 S to DE-1 S & US-9 E / Savannah Rd' },
+
+  // Maryland (4 Clinics)
+  { id: 'sparks-md', name: 'Sparks (MD)', address: '10 Fila Way, Ste 205, Sparks Glencoe, MD 21152', one_way_miles: 84.5, est_drive_minutes: 96, route_note: 'US-222 S to US-30 W & I-83 S into MD' },
+  { id: 'westminster-md', name: 'Westminster (MD)', address: '535 Old Westminster Pike, Ste 100, Westminster, MD 21157', one_way_miles: 91.5, est_drive_minutes: 108, route_note: 'US-222 S to US-30 W, PA-94 S & MD-97 S' },
+  { id: 'owings-mills-md', name: 'Owings Mills (MD)', address: '21 Crossroads Dr, Ste 255, Owings Mills, MD 21117', one_way_miles: 98.0, est_drive_minutes: 112, route_note: 'US-222 S to I-83 S, I-695 W & I-795 N' },
+  { id: 'catonsville-md', name: 'Catonsville (MD)', address: '716 Maiden Choice Ln, Ste 305, Catonsville, MD 21228', one_way_miles: 106.0, est_drive_minutes: 118, route_note: 'US-222 S to I-83 S & I-695 W (Exit 12C)' },
+].sort((a, b) => a.one_way_miles - b.one_way_miles)
+
 function readDb(): BootstrapData {
   try {
     const raw = localStorage.getItem(OFFLINE_DB_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as BootstrapData
       parsed.guardrails = GUARDRAILS
+      // Always refresh full 51-location clinic directory while preserving all user shifts & logs
+      parsed.clinics = ALL_CLINICS
       return parsed
     }
   } catch {
