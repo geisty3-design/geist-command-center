@@ -204,6 +204,63 @@ export function FamilyHubModule({
         </div>
       </div>
 
+      {/* Diamond Scorekeeper Connected App Banner */}
+      <div
+        id="diamond-scorekeeper-launcher"
+        className="rounded-2xl p-4 border border-forest-200 dark:border-forest-700/70 bg-gradient-to-r from-forest-50 via-white to-gold-50/50 dark:from-forest-900/50 dark:via-slate-900 dark:to-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-forest-800 text-gold-300 flex items-center justify-center shrink-0 shadow-sm">
+            <svg
+              className="w-6 h-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="12 3 21 12 12 21 3 12" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-[var(--ink-primary)]">
+                Diamond Scorekeeper
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gold-100 text-gold-700 dark:bg-gold-700/30 dark:text-gold-300">
+                Baseball · Softball · MLB &amp; MiLB
+              </span>
+            </div>
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+              Offline field scorebook for Chase&apos;s baseball, Aubree&apos;s softball &amp; pro games — Pitch-by-Pitch, Quick At-Bat, Booth Scoreboard, pitch-rest alerts &amp; printable paper book.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            id="open-diamond-pwa-btn"
+            href="https://geisty3-design.github.io/diamond-scorekeeper/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold transition-colors"
+          >
+            Launch Scorekeeper
+          </a>
+          <a
+            id="download-diamond-apk-btn"
+            href="https://github.com/geisty3-design/diamond-scorekeeper/releases/latest/download/DiamondScorekeeper-pixel10.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-2 rounded-xl surface-card border text-xs font-medium text-[var(--ink-primary)] hover:border-forest-600 transition-colors"
+          >
+            Pixel APK
+          </a>
+        </div>
+      </div>
+
       {/* Lane Filter Bar */}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
