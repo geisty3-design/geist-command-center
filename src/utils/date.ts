@@ -81,6 +81,28 @@ export function computeLeaveByLocal(startTime: string, driveMinutes: number, buf
   return `${String(lh).padStart(2, '0')}:${String(lm).padStart(2, '0')}`
 }
 
+export const DEFAULT_DEDUCTION_MILES = 6.9
+export const DEFAULT_RATE_PER_MILE = 0.76
+
+export function computeReimbursableMiles(
+  roundTripMiles: number,
+  deductionMiles: number = DEFAULT_DEDUCTION_MILES
+): number {
+  return Math.max(0, Math.round((roundTripMiles - deductionMiles) * 10) / 10)
+}
+
+export function computeReimbursementDollars(
+  roundTripMiles: number,
+  deductionMiles: number = DEFAULT_DEDUCTION_MILES,
+  ratePerMile: number = DEFAULT_RATE_PER_MILE
+): number {
+  return Math.round(computeReimbursableMiles(roundTripMiles, deductionMiles) * ratePerMile * 100) / 100
+}
+
+export function formatUsd(amount: number): string {
+  return `$${amount.toFixed(2)}`
+}
+
 export function daysBetween(olderIso: string, newerIso: string): number {
   if (!olderIso || !newerIso) return 0
   const a = parseLocalDate(olderIso).getTime()

@@ -129,18 +129,23 @@ export function CommandCenterBriefing({
         })
       })
 
+    const deduct = Number(data.settings.reimbDeductionMiles ?? 6.9) || 6.9
+    const rate = Number(data.settings.reimbRatePerMile ?? 0.76) || 0.76
+
     data.shifts
       .filter((sh) => sh.date === today)
       .forEach((sh) => {
         const cName = clinicById[sh.clinic_id]?.name || sh.clinic_id
         const synced = syncedGeistKeys.has(`shift:${sh.id}`)
+        const reimbMi = Math.max(0, Math.round((sh.round_trip_miles - deduct) * 10) / 10)
+        const payout = `$${(reimbMi * rate).toFixed(2)}`
         rows.push({
           key: `shift-${sh.id}`,
           sortKey: `${sh.start_time}|1|${cName}`,
           timeText: `${formatTime12h(sh.start_time)} – ${formatTime12h(sh.end_time)}`,
           category: 'Clinic Shift',
           title: `Derm Partners — ${cName}`,
-          subtitle: `Leave 19508 by ${formatTime12h(sh.leave_by)} (${sh.round_trip_miles} mi RT)`,
+          subtitle: `Leave 19508 by ${formatTime12h(sh.leave_by)} · Car ${sh.round_trip_miles} mi · Reimb ${reimbMi} mi (${payout})`,
           pillText: synced ? 'On Google Cal' : '+ Google Cal',
           isSynced: synced,
           onSyncClick: () => onSyncShift(sh),

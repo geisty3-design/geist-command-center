@@ -578,6 +578,11 @@ export default function App() {
                 vehicles={data.vehicles}
                 serviceLogs={data.serviceLogs}
                 activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                settings={data.settings}
+                onSaveSettings={async (patch) => {
+                  const res = await api.saveSettings(patch)
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
                 syncedGeistKeys={syncedGeistKeys}
                 onSyncShiftToGoogle={handleManualSyncShift}
                 onSelectVehicle={async (vehicleId) => {

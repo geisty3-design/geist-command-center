@@ -1,24 +1,33 @@
 import { useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   CalendarPlus,
   Car,
-  Clock,
-  MapPin,
-  Wrench,
-  Plus,
-  Trash2,
+  Check,
   CheckCircle2,
-  Navigation,
-  Gauge,
-  AlertTriangle,
-  Search,
+  Clock,
+  Copy,
+  DollarSign,
   ExternalLink,
+  Gauge,
+  MapPin,
+  Navigation,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Wrench,
 } from 'lucide-react'
 import type { Clinic, ServiceLog, Shift, Vehicle } from '../types'
 import {
+  DEFAULT_DEDUCTION_MILES,
+  DEFAULT_RATE_PER_MILE,
   computeLeaveByLocal,
+  computeReimbursableMiles,
+  computeReimbursementDollars,
   formatDisplayDate,
   formatTime12h,
+  formatUsd,
   todayIso,
 } from '../utils/date'
 
@@ -40,6 +49,8 @@ interface ClinicCommuteModuleProps {
   vehicles: Vehicle[]
   serviceLogs: ServiceLog[]
   activeVehicleId: string
+  settings?: Record<string, string>
+  onSaveSettings?: (patch: Record<string, string>) => Promise<void>
   syncedGeistKeys?: Set<string>
   onSyncShiftToGoogle?: (shift: Shift) => void
   onSelectVehicle: (vehicleId: string) => Promise<void>
@@ -71,6 +82,8 @@ export function ClinicCommuteModule({
   vehicles,
   serviceLogs,
   activeVehicleId,
+  settings = {},
+  onSaveSettings,
   syncedGeistKeys,
   onSyncShiftToGoogle,
   onSelectVehicle,
@@ -80,9 +93,25 @@ export function ClinicCommuteModule({
   onUpdateVehicle,
   onAddServiceLog,
 }: ClinicCommuteModuleProps) {
+  // Mileage reimbursement policy (Default: -6.9 mi round-trip deduction, $0.76/mi rate)
+  const deductionMiles =
+    settings.reimbDeductionMiles !== undefined && !Number.isNaN(Number(settings.reimbDeductionMiles))
+      ? Number(settings.reimbDeductionMiles)
+      : DEFAULT_DEDUCTION_MILES
+  const ratePerMile =
+    settings.reimbRatePerMile !== undefined && !Number.isNaN(Number(settings.reimbRatePerMile))
+      ? Number(settings.reimbRatePerMile)
+      : DEFAULT_RATE_PER_MILE
+
+  const [reimbScope, setReimbScope] = useState<'month' | 'all'>('month')
+  const [showPolicyForm, setShowPolicyForm] = useState(false)
+  const [deductInput, setDeductInput] = useState(String(deductionMiles))
+  const [rateInput, setRateInput] = useState(ratePerMile.toFixed(2))
+  const [copiedReport, setCopiedReport] = useState(false)
+
   // Shift Logger form
   const [shiftDate, setShiftDate] = useState(todayIso())
-  const [clinicId, setClinicId] = useState(clinics[0]?.id || 'douglassville')
+  const [clinicId, setClinicId] = useState(clinics.find((c) => c.id === 'exeter')?.id || clinics[0]?.id || 'douglassville')
   const [stateFilter, setStateFilter] = useState<'ALL' | 'PA' | 'DE' | 'MD'>('ALL')
   const [clinicSearch, setClinicSearch] = useState('')
   const [startTime, setStartTime] = useState('08:00')
@@ -130,13 +159,59 @@ export function ClinicCommuteModule({
 
   const selectedClinic = clinicById[clinicId] || filteredClinics[0] || clinics[0]
   const previewRoundTrip = selectedClinic ? Number((selectedClinic.one_way_miles * 2).toFixed(1)) : 0
+  const previewReimbMiles = computeReimbursableMiles(previewRoundTrip, deductionMiles)
+  const previewReimbDollars = computeReimbursementDollars(previewRoundTrip, deductionMiles, ratePerMile)
   const previewLeaveBy = selectedClinic
     ? computeLeaveByLocal(startTime, selectedClinic.est_drive_minutes, bufferMin)
     : ''
 
+  const currentMonthPrefix = todayIso().slice(0, 7)
+  const scopedShifts = useMemo(
+    () => (reimbScope === 'month' ? shifts.filter((s) => s.date.startsWith(currentMonthPrefix)) : shifts),
+    [shifts, reimbScope, currentMonthPrefix]
+  )
+
+  const scopedCarMiles = useMemo(
+    () => Number(scopedShifts.reduce((sum, s) => sum + s.round_trip_miles, 0).toFixed(1)),
+    [scopedShifts]
+  )
+  const scopedReimbMiles = useMemo(
+    () =>
+      Number(
+        scopedShifts
+          .reduce((sum, s) => sum + computeReimbursableMiles(s.round_trip_miles, deductionMiles), 0)
+          .toFixed(1)
+      ),
+    [scopedShifts, deductionMiles]
+  )
+  const scopedReimbDollars = useMemo(
+    () =>
+      Number(
+        scopedShifts
+          .reduce(
+            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile),
+            0
+          )
+          .toFixed(2)
+      ),
+    [scopedShifts, deductionMiles, ratePerMile]
+  )
+
   const totalScheduledMiles = useMemo(
     () => Number(shifts.reduce((sum, s) => sum + s.round_trip_miles, 0).toFixed(1)),
     [shifts]
+  )
+  const totalReimbDollarsAll = useMemo(
+    () =>
+      Number(
+        shifts
+          .reduce(
+            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile),
+            0
+          )
+          .toFixed(2)
+      ),
+    [shifts, deductionMiles, ratePerMile]
   )
 
   const activeVehicleLogs = useMemo(
@@ -144,7 +219,7 @@ export function ClinicCommuteModule({
     [serviceLogs, activeVehicle?.id]
   )
 
-  // Maintenance progress math
+  // Maintenance progress math (Car receives 100% of actual driven round-trip miles!)
   const oilDriven = activeVehicle ? Math.max(0, activeVehicle.odometer - activeVehicle.last_oil_odometer) : 0
   const oilRemaining = activeVehicle ? activeVehicle.oil_interval_miles - oilDriven : 0
   const oilPct = activeVehicle
@@ -198,6 +273,39 @@ export function ClinicCommuteModule({
     setShowServiceForm(false)
   }
 
+  const handleSavePolicy = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!onSaveSettings) return
+    const nextD = Number(deductInput)
+    const nextR = Number(rateInput)
+    await onSaveSettings({
+      reimbDeductionMiles: String(Number.isNaN(nextD) ? DEFAULT_DEDUCTION_MILES : nextD),
+      reimbRatePerMile: String(Number.isNaN(nextR) ? DEFAULT_RATE_PER_MILE : nextR),
+    })
+    setShowPolicyForm(false)
+  }
+
+  const handleCopyExpenseReport = async () => {
+    const lines = [
+      `Dermatology Partners Mileage Reimbursement (${reimbScope === 'month' ? currentMonthPrefix : 'All Logged Shifts'})`,
+      `Origin: Birdsboro, PA 19508 | Base Deduction: -${deductionMiles} mi RT | Rate: ${formatUsd(ratePerMile)}/mi`,
+      '------------------------------------------------------------',
+      ...[...scopedShifts]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((s) => {
+          const cName = clinicById[s.clinic_id]?.name || s.clinic_id
+          const rMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles)
+          const usd = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile))
+          return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT - ${deductionMiles} = ${rMi} reimb mi | ${usd}`
+        }),
+      '------------------------------------------------------------',
+      `TOTAL (${scopedShifts.length} shifts): Car ${scopedCarMiles} mi | Reimbursable ${scopedReimbMiles} mi | Payout ${formatUsd(scopedReimbDollars)}`,
+    ]
+    await navigator.clipboard.writeText(lines.join('\n'))
+    setCopiedReport(true)
+    setTimeout(() => setCopiedReport(false), 3000)
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -210,7 +318,8 @@ export function ClinicCommuteModule({
             Travel CCMA Clinic &amp; Commute Tracker
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-1">
-            Rotating clinic shifts across all Pennsylvania, Delaware, and Maryland offices, leave-by calculations, and Kia Soul maintenance.
+            Full driven miles go to your Kia Soul odometer; reimbursable mileage automatically deducts{' '}
+            <strong>{deductionMiles} mi RT</strong> at <strong>{formatUsd(ratePerMile)}/mi</strong>.
           </p>
         </div>
 
@@ -238,6 +347,155 @@ export function ClinicCommuteModule({
         </div>
       </div>
 
+      {/* Mileage Reimbursement & Expense Report Summary Card */}
+      <section
+        id="mileage-reimbursement-tracker"
+        className="surface-card rounded-2xl p-4 sm:p-5 space-y-4 border-l-4 border-l-gold-500"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <DollarSign className="w-4 h-4 text-gold-600 dark:text-gold-400" />
+              <h2 className="text-lg font-semibold">
+                Mileage Reimbursement &amp; Payout Tracker
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+              Deducts {deductionMiles} mi per round-trip shift for expense reimbursement ({formatUsd(ratePerMile)}/mi) while keeping 100% of driven miles on your Kia Soul.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
+              <button
+                type="button"
+                onClick={() => setReimbScope('month')}
+                className={`px-3 py-1 rounded-lg font-medium transition-colors ${
+                  reimbScope === 'month'
+                    ? 'bg-forest-800 text-white'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                This Month ({currentMonthPrefix})
+              </button>
+              <button
+                type="button"
+                onClick={() => setReimbScope('all')}
+                className={`px-3 py-1 rounded-lg font-medium transition-colors ${
+                  reimbScope === 'all'
+                    ? 'bg-forest-800 text-white'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                All Shifts ({shifts.length})
+              </button>
+            </div>
+
+            {onSaveSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeductInput(String(deductionMiles))
+                  setRateInput(ratePerMile.toFixed(2))
+                  setShowPolicyForm((v) => !v)
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium hover:bg-[var(--surface-muted)]"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                Rate ({formatUsd(ratePerMile)}/mi)
+              </button>
+            )}
+
+            {scopedShifts.length > 0 && (
+              <button
+                type="button"
+                onClick={handleCopyExpenseReport}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-forest-950 text-xs font-semibold transition-colors"
+              >
+                {copiedReport ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedReport ? 'Copied Expense Log!' : 'Copy Expense Report'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-xl bg-forest-800 text-white p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-gold-300 font-semibold">
+              Estimated Payout (@ {formatUsd(ratePerMile)}/mi)
+            </p>
+            <p className="text-2xl font-mono font-bold mt-1">{formatUsd(scopedReimbDollars)}</p>
+            <p className="text-[11px] text-forest-100/80 mt-0.5">
+              Across {scopedShifts.length} logged shift{scopedShifts.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          <div className="rounded-xl surface-muted p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] font-semibold">
+              Net Reimbursable Miles
+            </p>
+            <p className="text-2xl font-mono font-bold text-[var(--ink-primary)] mt-1">
+              {scopedReimbMiles.toLocaleString()} <span className="text-xs font-normal">mi</span>
+            </p>
+            <p className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
+              -{deductionMiles} mi RT deducted per shift
+            </p>
+          </div>
+
+          <div className="rounded-xl surface-muted p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--ink-secondary)] font-semibold">
+              Actual Car / Kia Soul Miles
+            </p>
+            <p className="text-2xl font-mono font-bold text-[var(--ink-primary)] mt-1">
+              {scopedCarMiles.toLocaleString()} <span className="text-xs font-normal">mi</span>
+            </p>
+            <p className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
+              100% applied to vehicle maintenance
+            </p>
+          </div>
+        </div>
+
+        {showPolicyForm && (
+          <form
+            onSubmit={handleSavePolicy}
+            className="rounded-xl surface-muted p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+          >
+            <div>
+              <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                Base Commute Deduction (mi RT)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0"
+                value={deductInput}
+                onChange={(e) => setDeductInput(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                Reimbursement Rate ($ / mile)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={rateInput}
+                onChange={(e) => setRateInput(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-sm font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold"
+            >
+              Save Policy
+            </button>
+          </form>
+        )}
+      </section>
+
       {/* Top Row: Shift Logger + Vehicle Maintenance Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Log Rotating Shift */}
@@ -252,10 +510,10 @@ export function ClinicCommuteModule({
             </span>
           </div>
 
-          {/* Live Commute Preview Bar */}
+          {/* Live Commute & Reimbursement Preview Bar */}
           {selectedClinic && (
             <div className="rounded-xl bg-forest-800 text-white p-3.5 space-y-3">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Leave By</p>
                   <p id="commute-preview-leaveby" className="text-lg sm:text-xl font-mono font-semibold text-gold-300 mt-0.5">
@@ -263,22 +521,28 @@ export function ClinicCommuteModule({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Round-Trip</p>
+                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Car Miles (RT)</p>
                   <p id="commute-preview-miles" className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
                     {previewRoundTrip} mi
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-forest-100/80">Est. Drive (1-Way)</p>
-                  <p className="text-lg sm:text-xl font-mono font-semibold mt-0.5">
-                    {selectedClinic.est_drive_minutes} min
+                  <p className="text-[11px] uppercase tracking-wider text-gold-300">Reimb (-{deductionMiles})</p>
+                  <p id="commute-preview-reimb-miles" className="text-lg sm:text-xl font-mono font-semibold text-gold-300 mt-0.5">
+                    {previewReimbMiles} mi
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-gold-300">Payout ({formatUsd(ratePerMile)})</p>
+                  <p id="commute-preview-payout" className="text-lg sm:text-xl font-mono font-bold text-gold-300 mt-0.5">
+                    {formatUsd(previewReimbDollars)}
                   </p>
                 </div>
               </div>
               <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
                   <p className="font-semibold text-white">
-                    {selectedClinic.name} · {getClinicState(selectedClinic)}
+                    {selectedClinic.name} · {getClinicState(selectedClinic)} (~{selectedClinic.est_drive_minutes}m 1-way)
                   </p>
                   <p className="text-forest-100/85 truncate">{selectedClinic.address}</p>
                   <p className="text-gold-300 text-[11px]">{selectedClinic.route_note}</p>
@@ -363,11 +627,15 @@ export function ClinicCommuteModule({
                   onChange={(e) => setClinicId(e.target.value)}
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
                 >
-                  {(filteredClinics.length > 0 ? filteredClinics : clinics).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({Number((c.one_way_miles * 2).toFixed(1))} mi RT · ~{c.est_drive_minutes}m)
-                    </option>
-                  ))}
+                  {(filteredClinics.length > 0 ? filteredClinics : clinics).map((c) => {
+                    const rt = Number((c.one_way_miles * 2).toFixed(1))
+                    const pay = formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile))
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name} (Car {rt} mi · Reimb {pay})
+                      </option>
+                    )
+                  })}
                 </select>
               </div>
               <div>
@@ -449,7 +717,7 @@ export function ClinicCommuteModule({
                   onChange={(e) => setApplyImmediately(e.target.checked)}
                   className="rounded accent-forest-700"
                 />
-                Add {previewRoundTrip} mi to {activeVehicle?.name} odometer immediately
+                Add full {previewRoundTrip} mi to {activeVehicle?.name} odometer immediately
               </label>
               <button
                 id="log-shift-submit-btn"
@@ -457,13 +725,13 @@ export function ClinicCommuteModule({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-sm font-medium transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                Log Clinic Shift
+                Log Clinic Shift ({formatUsd(previewReimbDollars)})
               </button>
             </div>
           </form>
         </section>
 
-        {/* Vehicle Maintenance Card */}
+        {/* Vehicle Maintenance Card (Receives 100% of Car Miles) */}
         {activeVehicle && (
           <section className="lg:col-span-5 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
@@ -491,7 +759,7 @@ export function ClinicCommuteModule({
             <div className="rounded-xl surface-muted p-3.5 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                  Current Odometer
+                  Current Odometer (Full Miles)
                 </p>
                 <p id="vehicle-odometer-display" className="text-2xl font-mono font-semibold text-[var(--ink-primary)]">
                   {activeVehicle.odometer.toLocaleString()} <span className="text-xs font-normal text-[var(--ink-secondary)]">mi</span>
@@ -654,16 +922,21 @@ export function ClinicCommuteModule({
         )}
       </div>
 
-      {/* Logged Rotating Shifts Table */}
+      {/* Logged Rotating Shifts Table (Car Miles vs Reimbursable Miles & Payout) */}
       <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-forest-700 dark:text-gold-400" />
             <h2 className="text-lg font-semibold">Rotating Shift Schedule ({shifts.length})</h2>
           </div>
-          <span className="text-xs font-mono px-3 py-1 rounded-full bg-forest-100 text-forest-800 dark:bg-forest-800/50 dark:text-forest-100">
-            Total Logged Commute: {totalScheduledMiles.toLocaleString()} mi
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-mono px-3 py-1 rounded-full bg-forest-100 text-forest-800 dark:bg-forest-800/50 dark:text-forest-100">
+              Car Driven: {totalScheduledMiles.toLocaleString()} mi
+            </span>
+            <span className="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-gold-500 text-forest-950">
+              Reimb Payout: {formatUsd(totalReimbDollarsAll)}
+            </span>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -672,9 +945,10 @@ export function ClinicCommuteModule({
               <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
                 <th className="py-2.5 pr-3">Date</th>
                 <th className="py-2.5 px-3">Clinic</th>
-                <th className="py-2.5 px-3">Shift</th>
                 <th className="py-2.5 px-3">Leave By (19508)</th>
-                <th className="py-2.5 px-3">Round-Trip</th>
+                <th className="py-2.5 px-3">Car RT</th>
+                <th className="py-2.5 px-3">Reimb (-{deductionMiles})</th>
+                <th className="py-2.5 px-3">Payout</th>
                 <th className="py-2.5 px-3">Vehicle</th>
                 <th className="py-2.5 pl-3 text-right">Actions</th>
               </tr>
@@ -684,10 +958,15 @@ export function ClinicCommuteModule({
                 const clinic = clinicById[s.clinic_id]
                 const veh = vehicles.find((v) => v.id === s.vehicle_id)
                 const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
+                const reimbMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles)
+                const payout = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile))
                 return (
                   <tr key={s.id} className="hover:bg-[var(--surface-muted)]/50 transition-colors">
                     <td className="py-3 pr-3 font-medium whitespace-nowrap">
-                      {formatDisplayDate(s.date)}
+                      <div>{formatDisplayDate(s.date)}</div>
+                      <div className="text-[11px] font-mono text-[var(--ink-secondary)]">
+                        {formatTime12h(s.start_time)}–{formatTime12h(s.end_time)}
+                      </div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -700,14 +979,19 @@ export function ClinicCommuteModule({
                       </div>
                       {s.notes && <div className="text-xs text-[var(--ink-secondary)]">{s.notes}</div>}
                     </td>
-                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
-                      {formatTime12h(s.start_time)} – {formatTime12h(s.end_time)}
-                    </td>
                     <td className="py-3 px-3 font-mono text-xs font-semibold text-forest-800 dark:text-gold-300 whitespace-nowrap">
                       {formatTime12h(s.leave_by)}
                     </td>
                     <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
                       {s.round_trip_miles} mi
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-forest-700 dark:text-gold-300 font-medium">
+                      {reimbMi} mi
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-600/30 dark:text-gold-200">
+                        {payout}
+                      </span>
                     </td>
                     <td className="py-3 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
                       {veh?.name || s.vehicle_id}
@@ -778,6 +1062,8 @@ export function ClinicCommuteModule({
           {filteredClinics.map((c) => {
             const st = getClinicState(c)
             const rt = Number((c.one_way_miles * 2).toFixed(1))
+            const rMi = computeReimbursableMiles(rt, deductionMiles)
+            const rUsd = formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile))
             return (
               <div
                 key={c.id}
@@ -797,9 +1083,14 @@ export function ClinicCommuteModule({
                   <span className="text-sm font-semibold text-[var(--ink-primary)] leading-snug">
                     {c.name}
                   </span>
-                  <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 dark:bg-forest-800 dark:text-gold-300 shrink-0">
-                    {st}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-gold-500 text-forest-950">
+                      {rUsd}
+                    </span>
+                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 dark:bg-forest-800 dark:text-gold-300">
+                      {st}
+                    </span>
+                  </div>
                 </div>
                 {c.address && (
                   <p className="text-[11px] text-[var(--ink-secondary)] mt-1 truncate" title={c.address}>
@@ -808,7 +1099,7 @@ export function ClinicCommuteModule({
                 )}
                 <div className="flex items-center justify-between gap-1 mt-1.5">
                   <span className="text-[11px] font-mono font-medium text-forest-700 dark:text-gold-300">
-                    {rt} mi RT · ~{c.est_drive_minutes}m 1-way
+                    Car {rt} mi · Reimb {rMi} mi
                   </span>
                   <a
                     href={getDirectionsUrl(c)}
@@ -823,7 +1114,7 @@ export function ClinicCommuteModule({
                   </a>
                 </div>
                 <p className="text-[10px] text-[var(--ink-secondary)] mt-1 truncate" title={c.route_note}>
-                  {c.route_note}
+                  ~{c.est_drive_minutes}m 1-way · {c.route_note}
                 </p>
               </div>
             )
