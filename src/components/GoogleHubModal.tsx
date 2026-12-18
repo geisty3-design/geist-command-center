@@ -26,10 +26,12 @@ import {
   connectGoogleAccountViaPopup,
   downloadUniversalSyncFromDrive,
   exportUniversalSyncObject,
+  getDefaultGoogleAccountEmail,
   getSavedWebClientId,
   inferRoleFromEmail,
   isAccountTokenActive,
   pushSchedulesToAccountCalendar,
+  saveDefaultGoogleAccountEmail,
   saveGoogleAccounts,
   saveWebClientId,
   syncAllSchedulesSmartAcrossAccounts,
@@ -85,10 +87,22 @@ export function GoogleHubModal({
   const [clientId, setClientId] = useState<string>(getSavedWebClientId())
   const [showSetupGuide, setShowSetupGuide] = useState<boolean>(false)
   const [quickEmailInput, setQuickEmailInput] = useState<string>('')
+  const [defaultEmail, setDefaultEmail] = useState<string>(() => getDefaultGoogleAccountEmail())
 
-  const updateAccounts = (next: ConnectedGoogleAccount[]) => {
-    saveGoogleAccounts(next)
-    onChangeAccounts(next)
+  const updateAccounts = (next: ConnectedGoogleAccount[], nextDefault = defaultEmail) => {
+    const defLower = nextDefault.toLowerCase()
+    const sorted = [...next].sort(
+      (a, b) => Number(b.email.toLowerCase() === defLower) - Number(a.email.toLowerCase() === defLower)
+    )
+    saveGoogleAccounts(sorted)
+    onChangeAccounts(sorted)
+  }
+
+  const handleSetDefaultAccount = (email: string) => {
+    saveDefaultGoogleAccountEmail(email)
+    setDefaultEmail(email)
+    updateAccounts(accounts, email)
+    onSetStatusMsg(`Set ${email} as your ★ Default Google Account for Calendar, Drive & Gmail!`)
   }
 
   const handleOAuthConnect = async (hintEmail?: string) => {
@@ -343,8 +357,14 @@ export function GoogleHubModal({
               {accounts.map((acc) => {
                 const activeToken = isAccountTokenActive(acc)
                 const authUserUrl = encodeURIComponent(acc.email)
+                const isDefault = acc.email.toLowerCase() === defaultEmail.toLowerCase()
                 return (
-                  <div key={acc.email} className="rounded-xl surface-muted p-3 space-y-2">
+                  <div
+                    key={acc.email}
+                    className={`rounded-xl surface-muted p-3 space-y-2 ${
+                      isDefault ? 'ring-2 ring-gold-500/80' : ''
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold truncate">{acc.email}</p>
@@ -355,9 +375,20 @@ export function GoogleHubModal({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          onClick={() => handleSetDefaultAccount(acc.email)}
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            isDefault
+                              ? 'bg-gold-500 text-forest-950'
+                              : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                          }`}
+                        >
+                          {isDefault ? '★ Default' : 'Set Default'}
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => cycleRole(acc.email)}
                           title="Tap to cycle role tag (controls smart calendar routing)"
-                          className="px-2 py-0.5 rounded-full bg-gold-500 text-forest-950 text-[11px] font-semibold"
+                          className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[11px] font-semibold"
                         >
                           {acc.roleLabel}
                         </button>

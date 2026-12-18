@@ -92,7 +92,9 @@ export default function App() {
     (latestData?: BootstrapData | null) => {
       const snap = latestData || dataRef.current
       if (!snap || snap.settings.autopilotSyncEnabled === 'false') return
-      const driveAcc = googleAccounts.find((a) => a.syncDrive && isAccountTokenActive(a))
+      const defLower = (snap.settings.defaultGoogleAccountEmail || 'Geisty3@gmail.com').toLowerCase()
+      const drivePool = googleAccounts.filter((a) => a.syncDrive && isAccountTokenActive(a))
+      const driveAcc = drivePool.find((a) => a.email.toLowerCase() === defLower) || drivePool[0]
       if (!driveAcc) return
       if (driveBackupTimerRef.current) {
         window.clearTimeout(driveBackupTimerRef.current)

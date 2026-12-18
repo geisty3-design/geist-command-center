@@ -102,10 +102,48 @@ declare global {
   }
 }
 
+export const DEFAULT_GOOGLE_ACCOUNT_EMAIL = 'Geisty3@gmail.com'
+const DEFAULT_ACCOUNT_KEY = 'geist-default-google-account-v1'
+const SEEDED_DEFAULT_KEY = 'geist-seeded-geisty3-v191'
+
+export function getDefaultGoogleAccountEmail(): string {
+  try {
+    return localStorage.getItem(DEFAULT_ACCOUNT_KEY) || DEFAULT_GOOGLE_ACCOUNT_EMAIL
+  } catch {
+    return DEFAULT_GOOGLE_ACCOUNT_EMAIL
+  }
+}
+
+export function saveDefaultGoogleAccountEmail(email: string): void {
+  localStorage.setItem(DEFAULT_ACCOUNT_KEY, email.trim())
+}
+
 export function loadSavedGoogleAccounts(): ConnectedGoogleAccount[] {
   try {
     const raw = localStorage.getItem(ACCOUNTS_KEY)
-    return raw ? (JSON.parse(raw) as ConnectedGoogleAccount[]) : []
+    const list: ConnectedGoogleAccount[] = raw ? (JSON.parse(raw) as ConnectedGoogleAccount[]) : []
+    if (!localStorage.getItem(SEEDED_DEFAULT_KEY)) {
+      if (!list.some((a) => a.email.toLowerCase() === DEFAULT_GOOGLE_ACCOUNT_EMAIL.toLowerCase())) {
+        list.unshift({
+          email: DEFAULT_GOOGLE_ACCOUNT_EMAIL,
+          name: 'Geisty3',
+          roleLabel: 'Personal',
+          mode: 'linked',
+          accessToken: '',
+          expiresAt: 0,
+          syncCalendar: true,
+          syncDrive: true,
+          syncTasks: false,
+          syncGmail: true,
+        })
+        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list))
+      }
+      localStorage.setItem(SEEDED_DEFAULT_KEY, 'true')
+    }
+    const defLower = getDefaultGoogleAccountEmail().toLowerCase()
+    return [...list].sort(
+      (a, b) => Number(b.email.toLowerCase() === defLower) - Number(a.email.toLowerCase() === defLower)
+    )
   } catch {
     return []
   }
@@ -167,13 +205,14 @@ export async function connectGoogleAccountViaPopup(
   if (!window.google?.accounts?.oauth2) {
     throw new Error('Google Identity Services unavailable.')
   }
+  const effectiveHint = loginHint || getDefaultGoogleAccountEmail()
 
   return new Promise((resolve, reject) => {
     const client = window.google!.accounts.oauth2.initTokenClient({
       client_id: cleanClientId,
       scope: OAUTH_SCOPES,
       prompt: 'select_account',
-      hint: loginHint,
+      hint: effectiveHint,
       callback: async (resp) => {
         if (resp.error || !resp.access_token) {
           reject(new Error(resp.error || 'Google authorization canceled.'))
@@ -204,7 +243,7 @@ export async function connectGoogleAccountViaPopup(
         }
       },
     })
-    client.requestAccessToken({ prompt: 'select_account', hint: loginHint })
+    client.requestAccessToken({ prompt: 'select_account', hint: effectiveHint })
   })
 }
 
@@ -225,7 +264,12 @@ export function resolveTargetAccountForCategory(
       : category === 'clinic'
         ? 'Work / Clinic'
         : 'Family'
-  return pool.find((a) => a.roleLabel === targetRole) || pool[0]
+  const defLower = getDefaultGoogleAccountEmail().toLowerCase()
+  return (
+    pool.find((a) => a.roleLabel === targetRole) ||
+    pool.find((a) => a.email.toLowerCase() === defLower) ||
+    pool[0]
+  )
 }
 
 // Zero-OAuth 1-Click Google Calendar Event Template URL (supports multi-account authuser!)
