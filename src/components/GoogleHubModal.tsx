@@ -6,7 +6,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  ListTodo,
   Mail,
   Plus,
   RefreshCw,
@@ -24,14 +23,12 @@ import {
   type WebGoogleTaskItem,
   SYNC_FILENAME,
   buildIcsScheduleExport,
-  completeGoogleTaskRemote,
   connectGoogleAccountViaPopup,
   downloadUniversalSyncFromDrive,
   exportUniversalSyncObject,
   getSavedWebClientId,
   inferRoleFromEmail,
   isAccountTokenActive,
-  pushFamilyChecklistToGoogleTasks,
   pushSchedulesToAccountCalendar,
   saveGoogleAccounts,
   saveWebClientId,
@@ -70,7 +67,7 @@ export function GoogleHubModal({
   data,
   accounts,
   events,
-  tasks,
+  tasks: _tasks,
   gmail,
   syncing,
   statusMsg,
@@ -78,13 +75,13 @@ export function GoogleHubModal({
   onToggleAutoSyncCalendar,
   onSetStatusMsg,
   onRefreshAllServices,
-  onRemoveTaskLocal,
+  onRemoveTaskLocal: _onRemoveTaskLocal,
   onChangeAccounts,
-  onImportTaskToFamily,
+  onImportTaskToFamily: _onImportTaskToFamily,
   onMergeSyncedData,
   onClose,
 }: GoogleHubModalProps) {
-  const [subTab, setSubTab] = useState<'calendar' | 'drive' | 'tasks' | 'gmail'>('calendar')
+  const [subTab, setSubTab] = useState<'calendar' | 'drive' | 'gmail'>('calendar')
   const [clientId, setClientId] = useState<string>(getSavedWebClientId())
   const [showSetupGuide, setShowSetupGuide] = useState<boolean>(false)
   const [quickEmailInput, setQuickEmailInput] = useState<string>('')
@@ -112,7 +109,7 @@ export function GoogleHubModal({
           )
         : [...accounts, connected]
       updateAccounts(next)
-      onSetStatusMsg(`Connected ${connected.email} (Calendar, Drive, Tasks & Gmail live)!`)
+      onSetStatusMsg(`Connected ${connected.email} (Calendar, Drive & Gmail live)!`)
       await onRefreshAllServices(next)
     } catch (err) {
       onSetStatusMsg(err instanceof Error ? err.message : 'Google sign-in canceled.')
@@ -136,7 +133,7 @@ export function GoogleHubModal({
       expiresAt: 0,
       syncCalendar: true,
       syncDrive: true,
-      syncTasks: true,
+      syncTasks: false,
       syncGmail: true,
     }
     updateAccounts([...accounts, added])
@@ -154,7 +151,7 @@ export function GoogleHubModal({
     )
   }
 
-  const toggleService = (email: string, key: 'syncCalendar' | 'syncDrive' | 'syncTasks' | 'syncGmail') => {
+  const toggleService = (email: string, key: 'syncCalendar' | 'syncDrive' | 'syncGmail') => {
     const next = accounts.map((a) => (a.email === email ? { ...a, [key]: !a[key] } : a))
     updateAccounts(next)
     void onRefreshAllServices(next)
@@ -226,7 +223,7 @@ export function GoogleHubModal({
         <div className="px-5 py-4 bg-forest-800 text-white flex items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
-              Multi-Account Google Workspace Hub
+              Multi-Account Google Workspace Hub (Calendar · Drive · Gmail)
             </p>
             <h2 className="font-display text-lg sm:text-xl font-semibold">
               Connected Google Accounts ({accounts.length})
@@ -301,11 +298,11 @@ export function GoogleHubModal({
           {showSetupGuide && (
             <div className="rounded-xl surface-muted p-4 space-y-2.5 text-xs">
               <p className="font-semibold text-[var(--ink-primary)]">
-                60-Second Free Multi-Account OAuth Setup (Live Two-Way Calendar, Drive, Tasks &amp; Gmail APIs)
+                60-Second Free Multi-Account OAuth Setup (Live Two-Way Calendar, Drive &amp; Gmail APIs)
               </p>
               <p className="text-[var(--ink-secondary)]">
                 In Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials, create an{' '}
-                <strong>OAuth 2.0 Client ID (Web application)</strong>, enable Calendar, Drive, Tasks &amp; Gmail APIs, and add this Authorized JavaScript Origin:
+                <strong>OAuth 2.0 Client ID (Web application)</strong>, enable Calendar, Drive &amp; Gmail APIs, and add this Authorized JavaScript Origin:
               </p>
               <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-card)] px-3 py-1.5 border border-[var(--border-subtle)] font-mono">
                 <span className="truncate">{currentOrigin}</span>
@@ -352,7 +349,7 @@ export function GoogleHubModal({
                       <div className="min-w-0">
                         <p className="text-xs font-semibold truncate">{acc.email}</p>
                         <p className="text-[11px] text-[var(--ink-secondary)]">
-                          {activeToken ? 'Full OAuth Two-Way Sync Active' : 'Quick-Linked Account (1-Click +GCal Ready)'}
+                          {activeToken ? 'Full OAuth Two-Way Sync Active (Primary Calendar · Drive · Gmail)' : 'Quick-Linked Account (1-Click +GCal Ready)'}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -390,7 +387,6 @@ export function GoogleHubModal({
                           [
                             ['syncCalendar', 'Cal'],
                             ['syncDrive', 'Drive'],
-                            ['syncTasks', 'Tasks'],
                             ['syncGmail', 'Gmail'],
                           ] as const
                         ).map(([k, lbl]) => (
@@ -441,13 +437,12 @@ export function GoogleHubModal({
             </div>
           )}
 
-          {/* 4 Google Services Sub-Tabs */}
+          {/* 3 Google Services Sub-Tabs */}
           <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
             {(
               [
                 ['calendar', `Google Calendar (${events.length})`, Calendar],
                 ['drive', 'Google Drive Sync', Cloud],
-                ['tasks', `Google Tasks (${tasks.length})`, ListTodo],
                 ['gmail', `Gmail (${gmail.length})`, Mail],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -544,7 +539,7 @@ export function GoogleHubModal({
               <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                 {events.length === 0 ? (
                   <p className="text-xs text-[var(--ink-secondary)] italic py-4 text-center">
-                    Authorize your Google accounts above to merge all real Google Calendar events directly into the 7-day Weekly Rhythm &amp; Today Briefing, or use the +GCal button on any session/shift card!
+                    Authorize your Google accounts above to merge your primary Google Calendar events directly into the 7-day Weekly Rhythm &amp; Today Briefing, or use the +GCal button on any session/shift card!
                   </p>
                 ) : (
                   events.map((ev) => (
@@ -653,105 +648,7 @@ export function GoogleHubModal({
             </div>
           )}
 
-          {/* Sub-Tab 3: Google Tasks */}
-          {subTab === 'tasks' && (
-            <div className="space-y-3">
-              {oauthActiveAccounts.length > 0 && (
-                <div className="space-y-1.5">
-                  {oauthActiveAccounts.map((acc) => (
-                    <div
-                      key={acc.email}
-                      className="rounded-xl surface-muted px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span>
-                        Push open Family &amp; Scouting Hub checklists to <strong>{acc.email}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const count = await pushFamilyChecklistToGoogleTasks(acc, data.familyItems)
-                          onSetStatusMsg(`Pushed ${count} tasks to ${acc.email} Google Tasks!`)
-                          await onRefreshAllServices(accounts)
-                        }}
-                        className="px-3 py-1 rounded-lg bg-forest-800 text-white font-medium"
-                      >
-                        Push Open Tasks
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                {tasks.length === 0 ? (
-                  <p className="text-xs text-[var(--ink-secondary)] italic py-4 text-center">
-                    No open Google Tasks loaded yet. Sign in with OAuth above to pull &amp; sync tasks across all your Google accounts.
-                  </p>
-                ) : (
-                  tasks.map((t) => {
-                    const acc = accounts.find((a) => a.email === t.accountEmail)
-                    return (
-                      <div key={`${t.accountEmail}-${t.id}`} className="rounded-xl surface-muted p-3 space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-gold-600 dark:text-gold-400">{t.accountEmail}</span>
-                          {t.dueIso && <span className="font-mono text-[var(--ink-secondary)]">Due {t.dueIso}</span>}
-                        </div>
-                        <p className="font-semibold text-[var(--ink-primary)]">{t.title}</p>
-                        {t.notes && <p className="text-[var(--ink-secondary)]">{t.notes}</p>}
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {acc && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await completeGoogleTaskRemote(acc, t.id)
-                                onRemoveTaskLocal(t.id)
-                              }}
-                              className="inline-flex items-center gap-1 text-forest-700 dark:text-forest-400 font-medium"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Complete
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onImportTaskToFamily({
-                                lane: 'alyssa',
-                                title: t.title,
-                                subtag: `Google Tasks (${t.accountEmail.split('@')[0]})`,
-                                due_date: t.dueIso,
-                                notes: t.notes,
-                              })
-                            }
-                            className="underline text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                          >
-                            &rarr; Import to Family Lane
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onImportTaskToFamily({
-                                lane: 'donna',
-                                title: t.title,
-                                subtag: 'Errands',
-                                due_date: t.dueIso,
-                                notes: t.notes,
-                              })
-                            }
-                            className="underline text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                          >
-                            &rarr; Import to Mom (Donna)
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Sub-Tab 4: Gmail Digest */}
+          {/* Sub-Tab 3: Gmail Digest */}
           {subTab === 'gmail' && (
             <div className="space-y-3">
               {accounts.length > 0 && (

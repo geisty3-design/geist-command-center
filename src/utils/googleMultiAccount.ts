@@ -73,7 +73,6 @@ const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/tasks',
   'https://www.googleapis.com/auth/gmail.readonly',
 ].join(' ')
 
@@ -197,7 +196,7 @@ export async function connectGoogleAccountViaPopup(
             expiresAt: Date.now() + Number(resp.expires_in || 3600) * 1000,
             syncCalendar: true,
             syncDrive: true,
-            syncTasks: true,
+            syncTasks: false,
             syncGmail: true,
           })
         } catch (err) {
@@ -254,7 +253,7 @@ export function buildGoogleCalendarTemplateUrl(params: {
   return `https://calendar.google.com/calendar/render?${q.toString()}`
 }
 
-// 1. Multi-Account Google Calendar (Reads Primary + All Selected Sub-Calendars from -35d to +90d)
+// 1. Multi-Account Google Calendar (Reads User's Own Primary Calendars Only from -35d to +90d)
 export async function fetchMultiAccountCalendarEvents(
   accounts: ConnectedGoogleAccount[]
 ): Promise<WebGoogleCalendarEvent[]> {
@@ -267,26 +266,8 @@ export async function fetchMultiAccountCalendarEvents(
   const lists = await Promise.all(
     active.map(async (acc) => {
       try {
-        let calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
-        try {
-          const listRes = await fetch(
-            'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=25',
-            { headers: { Authorization: `Bearer ${acc.accessToken}` } }
-          )
-          if (listRes.ok) {
-            const listData = await listRes.json()
-            const rawCals: Record<string, unknown>[] = Array.isArray(listData.items) ? listData.items : []
-            const selected = rawCals
-              .filter((c) => c.selected !== false)
-              .map((c) => ({
-                id: String(c.id || 'primary'),
-                summary: String(c.summary || acc.roleLabel),
-              }))
-            if (selected.length > 0) calTargets = selected
-          }
-        } catch {
-          // fallback to primary calendar if calendarList scope wasn't granted on older token
-        }
+        // Strictly pull the signed-in user's own primary calendar so shared calendars / unknown people's names never leak in
+        const calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
 
         const perCal = await Promise.all(
           calTargets.map(async (cal) => {
@@ -299,7 +280,7 @@ export async function fetchMultiAccountCalendarEvents(
             const data = await res.json()
             const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
             return items
-              .filter((ev) => ev.status !== 'cancelled')
+              .filter((ev) => ev.status !== 'cancelled' && String(ev.summary || '').trim().length > 0)
               .map((ev): WebGoogleCalendarEvent => {
                 const start = (ev.start || {}) as Record<string, string>
                 const end = (ev.end || {}) as Record<string, string>
@@ -324,7 +305,7 @@ export async function fetchMultiAccountCalendarEvents(
                   calendarName: cal.summary,
                   accountEmail: acc.email,
                   roleLabel: acc.roleLabel,
-                  title: String(ev.summary || '(Busy)'),
+                  title: String(ev.summary).trim(),
                   dateIso,
                   timeLabel,
                   endTimeLabel,
@@ -926,36 +907,11 @@ export async function downloadUniversalSyncFromDrive(
   return (await res.json()) as Partial<BootstrapData>
 }
 
-// 3. Multi-Account Google Tasks
+// 3. Google Tasks disabled per v1.8.0 (sync strictly Calendar, Drive, and Gmail only)
 export async function fetchMultiAccountTasks(
-  accounts: ConnectedGoogleAccount[]
+  _accounts: ConnectedGoogleAccount[]
 ): Promise<WebGoogleTaskItem[]> {
-  const active = accounts.filter((a) => a.syncTasks && isAccountTokenActive(a))
-  const lists = await Promise.all(
-    active.map(async (acc) => {
-      try {
-        const res = await fetch(
-          'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false&maxResults=25',
-          { headers: { Authorization: `Bearer ${acc.accessToken}` } }
-        )
-        if (!res.ok) return []
-        const data = await res.json()
-        const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
-        return items
-          .filter((t) => String(t.title || '').trim().length > 0)
-          .map((t) => ({
-            id: String(t.id),
-            accountEmail: acc.email,
-            title: String(t.title),
-            notes: String(t.notes || ''),
-            dueIso: String(t.due || '').slice(0, 10),
-          }))
-      } catch {
-        return []
-      }
-    })
-  )
-  return lists.flat()
+  return []
 }
 
 export async function completeGoogleTaskRemote(

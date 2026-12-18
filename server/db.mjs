@@ -336,88 +336,12 @@ function seedIfNeeded(db) {
     insertBadge.run(id, name, isEagle, category, JSON.stringify(prereqs), notes)
   }
 
-  // Sample Scout progress records
-  const insertProgress = db.prepare(
-    'INSERT INTO scout_badge_progress (id, badge_id, scout_name, troop, status, prereqs_done, notes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  )
-  insertProgress.run(
-    crypto.randomUUID(),
-    'first-aid',
-    'Mason K.',
-    'Troop 595',
-    'Counseling',
-    JSON.stringify(['Req 1: Demonstrate first aid knowledge']),
-    'Bringing patrol first aid kit to Saturday morning check-in.',
-    nowIso
-  )
-  insertProgress.run(
-    crypto.randomUUID(),
-    'communication',
-    'Aubree G.',
-    'Troop 595G',
-    'Prereqs In Progress',
-    JSON.stringify(['Req 5: Attend a public meeting']),
-    'Drafting Court of Honor script for Req 8.',
-    nowIso
-  )
-  insertProgress.run(
-    crypto.randomUUID(),
-    'healthcare-professions',
-    'Landon R.',
-    'Troop 537',
-    'Blue Card Ready',
-    JSON.stringify(['Req 5: Interview a healthcare professional', 'Req 9: Community healthcare service exploration']),
-    'Completed interview notes; ready for final Scoutbook sign-off.',
-    nowIso
-  )
-  insertProgress.run(
-    crypto.randomUUID(),
-    'artificial-intelligence',
-    'Nolan P.',
-    'Troop 595',
-    'Counseling',
-    JSON.stringify(['Req 2: Review AI concepts & responsible use']),
-    'Working through prompt reliability comparison.',
-    nowIso
-  )
+  // Clean slate: no unknown sample Scouts or demo Merit Badge sessions pre-seeded (v1.8.0)
 
-  // Sample valid Merit Badge Sessions (Mon, Tue, Sat only)
-  const nextMon = nextWeekday(today, 1)
+  // Hawk Mountain Council Events (Frontier District)
   const nextTue = nextWeekday(today, 2)
-  const nextSat = nextWeekday(today, 6)
-
-  const insertSession = db.prepare(
-    'INSERT INTO mb_sessions (id, date, day_of_week, start_time, end_time, scout_name, badge_id, format, location_or_link, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  )
-  insertSession.run(
-    crypto.randomUUID(),
-    formatIsoDate(nextMon),
-    1,
-    '18:30',
-    '19:30',
-    'Nolan P.',
-    'artificial-intelligence',
-    'Virtual',
-    'Zoom (Parent CC’d per Safeguarding Youth)',
-    'Review Req 5 project demo and ethics discussion.',
-    nowIso
-  )
-  insertSession.run(
-    crypto.randomUUID(),
-    formatIsoDate(nextSat),
-    6,
-    '09:30',
-    '11:00',
-    'Mason K.',
-    'first-aid',
-    'In-Person',
-    'Birdsboro Community Center — Room B',
-    'Bandaging & splinting practical check-off with buddy/parent.',
-    nowIso
-  )
-
-  // Hawk Mountain Council Events
   const nextWed = nextWeekday(today, 3)
+  const nextSat = nextWeekday(today, 6)
   const insertEvent = db.prepare(
     'INSERT INTO council_events (id, title, date, time, location, district, role_tag, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   )
@@ -430,56 +354,6 @@ function seedIfNeeded(db) {
     'Frontier',
     'Roundtable Staff',
     'Monthly breakout prep: summer camp readiness & unit recharter updates.'
-  )
-  insertEvent.run(
-    crypto.randomUUID(),
-    'Frontier Unit Commissioner Monthly Touchbase',
-    formatIsoDate(addDays(nextTue, 7)),
-    '18:30',
-    'Virtual / District Office',
-    'Frontier',
-    'Unit Commissioner',
-    'Review unit service visits and Journey to Excellence check-ins.'
-  )
-  insertEvent.run(
-    crypto.randomUUID(),
-    'Frontier District Spring Camporee Planning',
-    formatIsoDate(addDays(nextSat, 7)),
-    '08:30',
-    'Hawk Mountain Scout Reservation',
-    'Frontier',
-    'Unit Commissioner',
-    'Station assignments and Merit Badge counselor availability.'
-  )
-  insertEvent.run(
-    crypto.randomUUID(),
-    'Cacoosing District Advancement Committee',
-    formatIsoDate(addDays(today, 5)),
-    '19:00',
-    'Wyomissing Scout Center',
-    'Cacoosing',
-    'Council Calendar',
-    'Cacoosing District Eagle Board scheduling.'
-  )
-  insertEvent.run(
-    crypto.randomUUID(),
-    'Appalachian District Klondike Wrap-Up',
-    formatIsoDate(addDays(today, 9)),
-    '18:30',
-    'Schuylkill Haven',
-    'Appalachian',
-    'Council Calendar',
-    'After-action notes for Appalachian units.'
-  )
-  insertEvent.run(
-    crypto.randomUUID(),
-    'Blue Mountain District Conservation Workday',
-    formatIsoDate(addDays(today, 12)),
-    '09:00',
-    'Blue Mountain Trailhead',
-    'Blue Mountain',
-    'Council Calendar',
-    'Trail clearing project outside Frontier District.'
   )
 
   // Clinics are already upserted unconditionally at the start of seedIfNeeded via upsertAllClinics(db)
@@ -517,44 +391,7 @@ function seedIfNeeded(db) {
     'Check wiper blades & cabin air filter at next oil service.'
   )
 
-  const insertService = db.prepare(
-    'INSERT INTO vehicle_service_logs (id, vehicle_id, date, service_type, odometer, notes) VALUES (?, ?, ?, ?, ?, ?)'
-  )
-  insertService.run(crypto.randomUUID(), 'kia-2023', formatIsoDate(addDays(today, -45)), 'Oil & Filter Change', 34800, 'Full synthetic 0W-20 + fluids topped off.')
-  insertService.run(crypto.randomUUID(), 'kia-2023', formatIsoDate(addDays(today, -65)), 'Tire Rotation', 33500, 'Tread depth even across all 4 tires.')
-  insertService.run(crypto.randomUUID(), 'kia-2016', formatIsoDate(addDays(today, -50)), 'Oil & Filter Change', 90200, 'Standard 5,000-mile service & battery check.')
-
-  // Sample Rotating Shifts
-  const insertShift = db.prepare(
-    'INSERT INTO shifts (id, date, clinic_id, start_time, end_time, buffer_minutes, vehicle_id, round_trip_miles, leave_by, mileage_applied, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  )
-  insertShift.run(crypto.randomUUID(), formatIsoDate(nextMon), 'exeter', '08:00', '16:30', 15, 'kia-2023', 16.4, computeLeaveBy('08:00', 16, 15), 0, 'Mohs & general derm clinic support')
-  insertShift.run(crypto.randomUUID(), formatIsoDate(nextTue), 'wyomissing', '07:45', '16:15', 15, 'kia-2023', 29.0, computeLeaveBy('07:45', 24, 15), 0, 'Morning rooming rotation')
-  insertShift.run(crypto.randomUUID(), formatIsoDate(nextWed), 'douglassville', '08:00', '16:00', 15, 'kia-2023', 7.0, computeLeaveBy('08:00', 10, 15), 0, 'Close to home before Frontier Roundtable')
-  insertShift.run(crypto.randomUUID(), formatIsoDate(addDays(nextWed, 1)), 'macungie', '08:30', '17:00', 15, 'kia-2023', 57.0, computeLeaveBy('08:30', 42, 15), 0, 'Pack dinner ahead for Scouts night')
-
-  // Family, Sports & Support Hub items
-  const insertFamily = db.prepare(
-    'INSERT INTO family_items (id, lane, item_type, title, subtag, due_date, completed, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  )
-  const familySeed = [
-    ['alyssa', 'schedule', 'Sunday Family Dinner & Week Sync', 'Shared Plan', formatIsoDate(nextWeekday(today, 0)), 0, 'Review rotating clinic locations and kid rides for the week.'],
-    ['alyssa', 'task', 'Confirm grocery pickup & meal prep list', 'Household', formatIsoDate(addDays(today, 2)), 0, 'Include quick snacks for Thursday Scouts night.'],
-    ['aubree', 'task', 'Star Scout: Track 6-hour service project sign-off', 'Star Scout', formatIsoDate(addDays(today, 10)), 0, 'Verify Scoutmaster approval before logging hours.'],
-    ['aubree', 'schedule', 'Softball winter hitting & fielding session', 'Softball', formatIsoDate(nextSat), 0, 'Pack batting helmet, glove, and water bottle.'],
-    ['aubree', 'schedule', 'Marching Band rehearsal & music check', 'Marching Band', formatIsoDate(nextTue), 0, 'Check uniform garment bag and lyre/flip folder.'],
-    ['chase', 'task', 'Scout Rank: Practice square knot, two half-hitches & taut-line', 'Scout Rank', formatIsoDate(addDays(nextWed, 1)), 0, 'Review Scout Oath, Law, Motto, and Slogan together.'],
-    ['chase', 'schedule', 'Baseball indoor cage workout', 'Baseball', formatIsoDate(nextSat), 0, 'Bring turf shoes and batting gloves.'],
-    ['chase', 'schedule', 'Youth football conditioning & flag drills', 'Football', formatIsoDate(addDays(today, 6)), 0, 'Check cleats and mouthguard.'],
-    ['donna', 'task', 'Pick up groceries & pharmacy refill for Mom (Donna)', 'Errands', formatIsoDate(addDays(today, 1)), 0, 'Drop off on the way back from clinic shift.'],
-    ['donna', 'task', 'Check furnace filter and porch light bulb at Mom’s house', 'Household Support', formatIsoDate(nextSat), 0, '16x25x1 filter size.'],
-    ['danny', 'task', 'Sunday afternoon call with Danny (South Carolina)', 'Catch-Up', formatIsoDate(nextWeekday(today, 0)), 0, 'Share updates on Aubree, Chase, and Eagles game.'],
-    ['football', 'schedule', 'BICYFL Scorekeeping Shift — Home Field Press Box', 'BICYFL Scorekeeping', formatIsoDate(addDays(nextSat, 7)), 0, 'Arrive 30 min prior to kickoff to test scoreboard horn & clock.'],
-    ['football', 'note', 'Coaching Note: Emphasize pursuit angles & safe tackling progression', 'Youth Football', '', 0, 'Keep station drills crisp (8 min per station) so every player gets reps.'],
-  ]
-  for (const [lane, itemType, title, subtag, dueDate, completed, notes] of familySeed) {
-    insertFamily.run(crypto.randomUUID(), lane, itemType, title, subtag, dueDate, completed, notes, nowIso)
-  }
+  // Clean slate: no demo rotating shifts or demo family schedule items pre-seeded (v1.8.0)
 
   // Journal Entries (past 3 days so streak & search immediately work)
   const insertJournal = db.prepare(

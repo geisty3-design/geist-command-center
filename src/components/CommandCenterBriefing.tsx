@@ -71,7 +71,7 @@ export function CommandCenterBriefing({
   data,
   googleAccounts,
   googleEvents,
-  googleTasks,
+  googleTasks: _googleTasks,
   googleGmail,
   googleSyncing,
   googleStatus,
@@ -404,11 +404,10 @@ export function CommandCenterBriefing({
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
             <Users className="w-3.5 h-3.5" />
-            Family &amp; Google Tasks
+            Family &amp; Support Hub
           </div>
           <p className="text-xs font-semibold truncate">
             {openFamilyCount} Family Open
-            {googleTasks.length > 0 ? ` · ${googleTasks.length} Google Tasks` : ''}
           </p>
           <p className="text-[11px] text-forest-100/80 truncate">
             {daysSinceDanny >= dannyCadence
@@ -449,7 +448,7 @@ export function CommandCenterBriefing({
               : `${googleAccounts.length} Google Account${googleAccounts.length === 1 ? '' : 's'}`}
           </p>
           <p className="text-[11px] text-forest-100/80 truncate">
-            {googleGmail[0]?.subject || 'Calendar · Drive · Tasks · Gmail'}
+            {googleGmail[0]?.subject || 'Calendar · Drive · Gmail'}
           </p>
         </button>
       </div>
