@@ -145,6 +145,19 @@ export interface PhillyTeam {
   updated_at: string
 }
 
+export interface TimeEntry {
+  id: string
+  date: string
+  clinic_id: string
+  clock_in_time: string
+  clock_out_time: string
+  clock_in_epoch_ms: number
+  clock_out_epoch_ms: number
+  break_minutes: number
+  break_start_epoch_ms: number
+  notes: string
+}
+
 export interface BootstrapData {
   settings: Record<string, string>
   guardrails: Record<number, GuardrailRule>
@@ -160,6 +173,8 @@ export interface BootstrapData {
   journalEntries: JournalEntry[]
   downtimeGames: DowntimeGame[]
   phillyTeams: PhillyTeam[]
+  timeEntries: TimeEntry[]
 }
 
-export type TabId = 'rhythm' | 'calendar' | 'commute' | 'family' | 'journal' | 'downtime'
+export type TabId = 'rhythm' | 'calendar' | 'clock' | 'commute' | 'family' | 'journal' | 'downtime'
+

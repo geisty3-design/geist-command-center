@@ -892,6 +892,7 @@ export function exportUniversalSyncObject(data: BootstrapData) {
     journalEntries: data.journalEntries,
     downtimeGames: data.downtimeGames,
     phillyTeams: data.phillyTeams,
+    timeEntries: data.timeEntries || [],
   }
 }
 

@@ -10,6 +10,7 @@ import type {
   ScoutProgress,
   ServiceLog,
   Shift,
+  TimeEntry,
   Vehicle,
 } from './types'
 import { computeLeaveByLocal, getDayOfWeek, toIsoDate } from './utils/date'
@@ -102,6 +103,7 @@ function createInitialData(): BootstrapData {
       { id: 'sixers', name: 'Sixers', league: 'NBA', record: '—', last_score: 'Tap Live Sync', next_game: 'Upcoming', notes: 'Sixers notes & rotation watch.', updated_at: nowIso },
       { id: 'flyers', name: 'Flyers', league: 'NHL', record: '—', last_score: 'Tap Live Sync', next_game: 'Upcoming', notes: 'Flyers notes & lineup watch.', updated_at: nowIso },
     ],
+    timeEntries: [],
   }
 }
 
@@ -174,6 +176,7 @@ function readDb(): BootstrapData {
       parsed.guardrails = GUARDRAILS
       // Always refresh full 51-location clinic directory while preserving all user shifts & logs
       parsed.clinics = ALL_CLINICS
+      parsed.timeEntries = Array.isArray(parsed.timeEntries) ? parsed.timeEntries : []
       if (parsed.settings?.purgedDemoUnknownNames_v180 !== 'true') {
         parsed.scoutProgress = (parsed.scoutProgress || []).filter(
           (p) => !UNKNOWN_DEMO_NAMES.has(p.scout_name) && p.troop !== 'Troop 595G'
@@ -510,6 +513,48 @@ export const offlineStore = {
     return db.phillyTeams[idx]
   },
 
+  createTimeEntry(payload: Omit<TimeEntry, 'id'> & { id?: string }): TimeEntry {
+    const db = readDb()
+    const created: TimeEntry = {
+      ...payload,
+      id: payload.id || uid(),
+    }
+    db.timeEntries = [created, ...(db.timeEntries || []).filter((e) => e.id !== created.id)].sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+        b.clock_in_time.localeCompare(a.clock_in_time)
+    )
+    writeDb(db)
+    return created
+  },
+
+  updateTimeEntry(id: string, payload: Partial<TimeEntry>): TimeEntry {
+    const db = readDb()
+    const list = db.timeEntries || []
+    const idx = list.findIndex((e) => e.id === id)
+    if (idx < 0) throw new Error('Time entry not found')
+    list[idx] = {
+      ...list[idx],
+      ...payload,
+    }
+    db.timeEntries = [...list].sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+        b.clock_in_time.localeCompare(a.clock_in_time)
+    )
+    writeDb(db)
+    return list[idx]
+  },
+
+  deleteTimeEntry(id: string) {
+    const db = readDb()
+    db.timeEntries = (db.timeEntries || []).filter((e) => e.id !== id)
+    writeDb(db)
+    return { ok: true }
+  },
+
   mergeUniversalSync(incoming: Partial<BootstrapData>): BootstrapData {
     const db = readDb()
     const mergeById = <T extends { id: string }>(current: T[], next?: T[]): T[] => {
@@ -530,6 +575,7 @@ export const offlineStore = {
     db.familyItems = mergeById(db.familyItems, incoming.familyItems)
     db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
     db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
+    db.timeEntries = mergeById(db.timeEntries || [], incoming.timeEntries)
 
     if (Array.isArray(incoming.journalEntries)) {
       for (const j of incoming.journalEntries) {

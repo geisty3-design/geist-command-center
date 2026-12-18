@@ -446,7 +446,79 @@ export async function handleApiRequest(req, res) {
         }
       }
 
+      if (Array.isArray(body.timeEntries)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO time_entries (id, date, clinic_id, clock_in_time, clock_out_time, clock_in_epoch_ms, clock_out_epoch_ms, break_minutes, break_start_epoch_ms, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        for (const te of body.timeEntries) {
+          if (!te?.id || !te?.date) continue
+          stmt.run(
+            te.id,
+            te.date,
+            te.clinic_id || 'exeter',
+            te.clock_in_time || '',
+            te.clock_out_time || '',
+            Number(te.clock_in_epoch_ms || 0),
+            Number(te.clock_out_epoch_ms || 0),
+            Number(te.break_minutes || 0),
+            Number(te.break_start_epoch_ms || 0),
+            te.notes || ''
+          )
+        }
+      }
+
       return sendJson(res, 200, getBootstrapData())
+    }
+
+    // POST /api/time-entries — Create or upsert Time Clock punch
+    if (method === 'POST' && pathname === '/api/time-entries') {
+      const body = await readJsonBody(req)
+      const id = body.id || crypto.randomUUID()
+      db.prepare(
+        'INSERT OR REPLACE INTO time_entries (id, date, clinic_id, clock_in_time, clock_out_time, clock_in_epoch_ms, clock_out_epoch_ms, break_minutes, break_start_epoch_ms, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        id,
+        body.date || formatIsoDate(new Date()),
+        body.clinic_id || 'exeter',
+        body.clock_in_time || '',
+        body.clock_out_time || '',
+        Number(body.clock_in_epoch_ms || 0),
+        Number(body.clock_out_epoch_ms || 0),
+        Number(body.break_minutes || 0),
+        Number(body.break_start_epoch_ms || 0),
+        (body.notes || '').trim()
+      )
+      return sendJson(res, 201, db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id))
+    }
+
+    // PUT /api/time-entries/:id — Update Time Clock punch (Break / Clock Out / Edit)
+    if (method === 'PUT' && pathname.startsWith('/api/time-entries/')) {
+      const id = pathname.split('/').pop()
+      const existing = db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id)
+      if (!existing) return sendJson(res, 404, { error: 'Time entry not found' })
+      const body = await readJsonBody(req)
+      db.prepare(
+        'UPDATE time_entries SET date = ?, clinic_id = ?, clock_in_time = ?, clock_out_time = ?, clock_in_epoch_ms = ?, clock_out_epoch_ms = ?, break_minutes = ?, break_start_epoch_ms = ?, notes = ? WHERE id = ?'
+      ).run(
+        body.date ?? existing.date,
+        body.clinic_id ?? existing.clinic_id,
+        body.clock_in_time ?? existing.clock_in_time,
+        body.clock_out_time ?? existing.clock_out_time,
+        body.clock_in_epoch_ms !== undefined ? Number(body.clock_in_epoch_ms) : existing.clock_in_epoch_ms,
+        body.clock_out_epoch_ms !== undefined ? Number(body.clock_out_epoch_ms) : existing.clock_out_epoch_ms,
+        body.break_minutes !== undefined ? Number(body.break_minutes) : existing.break_minutes,
+        body.break_start_epoch_ms !== undefined ? Number(body.break_start_epoch_ms) : existing.break_start_epoch_ms,
+        body.notes !== undefined ? String(body.notes).trim() : existing.notes,
+        id
+      )
+      return sendJson(res, 200, db.prepare('SELECT * FROM time_entries WHERE id = ?').get(id))
+    }
+
+    // DELETE /api/time-entries/:id
+    if (method === 'DELETE' && pathname.startsWith('/api/time-entries/')) {
+      const id = pathname.split('/').pop()
+      db.prepare('DELETE FROM time_entries WHERE id = ?').run(id)
+      return sendJson(res, 200, { ok: true })
     }
 
     return sendJson(res, 404, { error: `API route not found: ${method} ${pathname}` })

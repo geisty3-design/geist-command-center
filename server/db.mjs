@@ -206,6 +206,19 @@ export function getDb() {
       notes TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS time_entries (
+      id TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      clinic_id TEXT NOT NULL DEFAULT 'exeter',
+      clock_in_time TEXT NOT NULL DEFAULT '',
+      clock_out_time TEXT NOT NULL DEFAULT '',
+      clock_in_epoch_ms INTEGER NOT NULL DEFAULT 0,
+      clock_out_epoch_ms INTEGER NOT NULL DEFAULT 0,
+      break_minutes INTEGER NOT NULL DEFAULT 0,
+      break_start_epoch_ms INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT ''
+    );
   `)
 
   seedIfNeeded(db)
@@ -498,6 +511,7 @@ export function getBootstrapData() {
   const journalEntries = db.prepare('SELECT * FROM journal_entries ORDER BY entry_date DESC, mode ASC').all()
   const downtimeGames = db.prepare('SELECT * FROM downtime_games ORDER BY id ASC').all()
   const phillyTeams = db.prepare('SELECT * FROM philly_teams ORDER BY id ASC').all()
+  const timeEntries = db.prepare('SELECT * FROM time_entries ORDER BY date DESC, clock_in_epoch_ms DESC, clock_in_time DESC').all()
 
   return {
     settings,
@@ -514,5 +528,6 @@ export function getBootstrapData() {
     journalEntries,
     downtimeGames,
     phillyTeams,
+    timeEntries,
   }
 }

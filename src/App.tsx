@@ -4,6 +4,7 @@ import {
   Calendar,
   CalendarDays,
   Car,
+  Clock,
   Cloud,
   Compass,
   Database,
@@ -19,6 +20,7 @@ import type { BootstrapData, CouncilEvent, FamilyItem, MbSession, Shift, TabId }
 import { CommandCenterBriefing } from './components/CommandCenterBriefing'
 import { UnifiedCalendarModule } from './components/UnifiedCalendarModule'
 import { WeeklyRhythmModule } from './components/WeeklyRhythmModule'
+import { TimeClockModule } from './components/TimeClockModule'
 import { ClinicCommuteModule } from './components/ClinicCommuteModule'
 import { FamilyHubModule } from './components/FamilyHubModule'
 import { AnchorJournalModule } from './components/AnchorJournalModule'
@@ -27,6 +29,12 @@ import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
 import { GoogleHubModal } from './components/GoogleHubModal'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
+import {
+  formatHhMmSs,
+  isTimeEntryActive,
+  isTimeEntryOnBreak,
+  netWorkedSeconds,
+} from './utils/date'
 import {
   type ConnectedGoogleAccount,
   type WebGmailThreadItem,
@@ -49,6 +57,7 @@ import {
 const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
   { id: 'rhythm', label: 'Command Center & Rhythm', shortLabel: 'HQ', icon: CalendarDays },
   { id: 'calendar', label: 'All-In-One Calendar', shortLabel: 'Calendar', icon: Calendar },
+  { id: 'clock', label: 'Time Clock & Hours', shortLabel: 'Clock', icon: Clock },
   { id: 'commute', label: 'Clinic & Commute', shortLabel: 'Clinic', icon: Car },
   { id: 'family', label: 'Family & Sports Hub', shortLabel: 'Family', icon: Users },
   { id: 'journal', label: 'Anchor Journal', shortLabel: 'Journal', icon: BookOpen },
@@ -353,6 +362,18 @@ export default function App() {
     }
   }
 
+  const activeTimeEntry = useMemo(
+    () => (data?.timeEntries || []).find((e) => isTimeEntryActive(e)) || null,
+    [data?.timeEntries]
+  )
+  const [headerClockNowMs, setHeaderClockNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (!activeTimeEntry) return
+    setHeaderClockNowMs(Date.now())
+    const timer = window.setInterval(() => setHeaderClockNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [activeTimeEntry])
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -393,17 +414,36 @@ export default function App() {
                   Geist Command Center
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v1.9.2
+                  Eagle Patrol · Wood Badge · v2.0.0
                 </span>
               </div>
               <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
-                Birdsboro, PA · Frontier District · Travel CCMA · Hands-Free Autopilot
+                Birdsboro, PA · Frontier District · Travel CCMA · Time Clock &amp; Autopilot
               </p>
             </div>
           </div>
 
           {/* Right Utilities */}
           <div className="flex items-center gap-2">
+            {activeTimeEntry && activeTab !== 'clock' && (
+              <button
+                id="header-active-clock-pill"
+                type="button"
+                onClick={() => setActiveTab('clock')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors ${
+                  isTimeEntryOnBreak(activeTimeEntry)
+                    ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {isTimeEntryOnBreak(activeTimeEntry) ? 'On Break' : 'Clocked In'} ·{' '}
+                  {formatHhMmSs(netWorkedSeconds(activeTimeEntry, headerClockNowMs))}
+                </span>
+              </button>
+            )}
+
             <button
               id="open-google-hub-btn"
               type="button"
@@ -735,6 +775,103 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'clock' && (
+              <TimeClockModule
+                clinics={data.clinics}
+                shifts={data.shifts}
+                timeEntries={data.timeEntries || []}
+                activeVehicleName={
+                  data.vehicles.find((v) => v.id === (data.settings.activeVehicleId || 'kia-2023'))?.name ||
+                  'My 2023 Kia Soul'
+                }
+                onCreateTimeEntry={async (payload) => {
+                  const created = await api.createTimeEntry(payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const next = [created, ...(prev.timeEntries || []).filter((e) => e.id !== created.id)].sort(
+                      (a, b) =>
+                        b.date.localeCompare(a.date) ||
+                        (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+                        b.clock_in_time.localeCompare(a.clock_in_time)
+                    )
+                    const updated = { ...prev, timeEntries: next }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                  return created
+                }}
+                onUpdateTimeEntry={async (id, payload) => {
+                  const saved = await api.updateTimeEntry(id, payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const next = (prev.timeEntries || [])
+                      .map((e) => (e.id === id ? saved : e))
+                      .sort(
+                        (a, b) =>
+                          b.date.localeCompare(a.date) ||
+                          (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+                          b.clock_in_time.localeCompare(a.clock_in_time)
+                      )
+                    const updated = { ...prev, timeEntries: next }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                  return saved
+                }}
+                onDeleteTimeEntry={async (id) => {
+                  await api.deleteTimeEntry(id)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const updated = {
+                      ...prev,
+                      timeEntries: (prev.timeEntries || []).filter((e) => e.id !== id),
+                    }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                }}
+                onAutoApplyShiftMileageOnClockOut={async ({ date, clinic_id, start_time, end_time }) => {
+                  const existingShift = data.shifts.find(
+                    (s) => s.date === date && s.clinic_id === clinic_id
+                  )
+                  if (existingShift) {
+                    if (!existingShift.mileage_applied) {
+                      const { shift, vehicles } = await api.applyShiftMileage(existingShift.id)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              shifts: prev.shifts.map((s) => (s.id === shift.id ? shift : s)),
+                              vehicles,
+                            }
+                          : prev
+                      )
+                    }
+                  } else {
+                    const { shift, vehicles } = await api.createShift({
+                      date,
+                      clinic_id,
+                      start_time,
+                      end_time,
+                      buffer_minutes: 15,
+                      vehicle_id: data.settings.activeVehicleId || 'kia-2023',
+                      apply_mileage: true,
+                      notes: 'Auto-logged from Time Clock',
+                    })
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
+                            vehicles,
+                          }
+                        : prev
+                    )
+                  }
+                }}
+              />
+            )}
+
             {activeTab === 'commute' && (
               <ClinicCommuteModule
                 clinics={data.clinics}
@@ -972,7 +1109,7 @@ export default function App() {
       {/* Grounded Footer */}
       <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <span>Geist Command Center v1.4.0 · Offline-First PWA &amp; SQLite Dashboard</span>
+          <span>Geist Command Center v2.0.0 · Offline-First PWA &amp; SQLite Dashboard</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>

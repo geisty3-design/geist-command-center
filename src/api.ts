@@ -9,6 +9,7 @@ import type {
   ScoutProgress,
   ServiceLog,
   Shift,
+  TimeEntry,
   Vehicle,
 } from './types'
 import { offlineStore } from './offlineStore'
@@ -265,4 +266,26 @@ export const api = {
       () => offlineStore.mergeUniversalSync(incoming),
       { method: 'POST', body: JSON.stringify(incoming) }
     ),
+
+  createTimeEntry: (payload: Omit<TimeEntry, 'id'> & { id?: string }) =>
+    request<TimeEntry>(
+      '/api/time-entries',
+      () => offlineStore.createTimeEntry(payload),
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  updateTimeEntry: (id: string, payload: Partial<TimeEntry>) =>
+    request<TimeEntry>(
+      `/api/time-entries/${id}`,
+      () => offlineStore.updateTimeEntry(id, payload),
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+
+  deleteTimeEntry: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/time-entries/${id}`,
+      () => offlineStore.deleteTimeEntry(id),
+      { method: 'DELETE' }
+    ),
 }
+

@@ -166,3 +166,112 @@ export function computeJournalStreaks(entries: JournalEntry[]): { currentStreak:
 
   return { currentStreak, bestStreak, uniqueDays: uniqueDates.length }
 }
+
+// ============================================================================
+// Dedicated Time Clock & Hours Tracker Math Helpers
+// ============================================================================
+
+export function isTimeEntryActive(entry: { clock_out_epoch_ms: number; clock_out_time: string }): boolean {
+  return (!entry.clock_out_epoch_ms || entry.clock_out_epoch_ms <= 0) && !entry.clock_out_time
+}
+
+export function isTimeEntryOnBreak(entry: {
+  clock_out_epoch_ms: number
+  clock_out_time: string
+  break_start_epoch_ms: number
+}): boolean {
+  return isTimeEntryActive(entry) && entry.break_start_epoch_ms > 0
+}
+
+export function parseDateAndHhMmToEpochMs(dateIso: string, hhMm: string): number {
+  const [y, m, d] = (dateIso || todayIso()).split('-').map(Number)
+  const [hh, mm] = (hhMm || '08:00').split(':').map(Number)
+  return new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0).getTime()
+}
+
+export function totalBreakMinutes(
+  entry: {
+    clock_out_epoch_ms: number
+    clock_out_time: string
+    break_minutes: number
+    break_start_epoch_ms: number
+  },
+  nowEpochMs: number = Date.now()
+): number {
+  const ongoing =
+    isTimeEntryOnBreak(entry) && nowEpochMs > entry.break_start_epoch_ms
+      ? Math.floor((nowEpochMs - entry.break_start_epoch_ms) / 60_000)
+      : 0
+  return Math.max(0, (entry.break_minutes || 0) + ongoing)
+}
+
+export function netWorkedSeconds(
+  entry: {
+    clock_in_time: string
+    clock_out_time: string
+    clock_in_epoch_ms: number
+    clock_out_epoch_ms: number
+    break_minutes: number
+    break_start_epoch_ms: number
+  },
+  nowEpochMs: number = Date.now()
+): number {
+  const breakSec = Math.max(0, entry.break_minutes || 0) * 60
+  if (entry.clock_in_epoch_ms > 0) {
+    const endMs =
+      entry.clock_out_epoch_ms > 0
+        ? entry.clock_out_epoch_ms
+        : entry.break_start_epoch_ms > 0
+          ? entry.break_start_epoch_ms
+          : nowEpochMs
+    const grossSec = Math.max(0, Math.floor((endMs - entry.clock_in_epoch_ms) / 1000))
+    return Math.max(0, grossSec - breakSec)
+  }
+  if (entry.clock_in_time && entry.clock_out_time) {
+    const [sh, sm] = entry.clock_in_time.split(':').map(Number)
+    const [eh, em] = entry.clock_out_time.split(':').map(Number)
+    let mins = eh * 60 + em - (sh * 60 + sm)
+    if (mins < 0) mins += 24 * 60
+    return Math.max(0, mins * 60 - breakSec)
+  }
+  return 0
+}
+
+export function decimalHours(totalSeconds: number): number {
+  return Math.round((Math.max(0, totalSeconds) / 3600) * 100) / 100
+}
+
+export function formatHhMmSs(totalSeconds: number): string {
+  const clean = Math.max(0, Math.floor(totalSeconds))
+  const h = Math.floor(clean / 3600)
+  const m = Math.floor((clean % 3600) / 60)
+  const s = clean % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export function formatHoursMinutes(totalSeconds: number): string {
+  const totalMin = Math.floor((Math.max(0, totalSeconds) + 30) / 60)
+  const h = Math.floor(totalMin / 60)
+  const m = totalMin % 60
+  return `${h}h ${String(m).padStart(2, '0')}m`
+}
+
+export function splitRegularAndOvertimeHours(
+  totalHours: number,
+  weeklyThresholdHours: number = 40
+): { regular: number; overtime: number } {
+  const clean = Math.max(0, totalHours)
+  const regular = Math.round(Math.min(clean, weeklyThresholdHours) * 100) / 100
+  const overtime = Math.round(Math.max(0, clean - weeklyThresholdHours) * 100) / 100
+  return { regular, overtime }
+}
+
+export function mondayOfWeekIso(dateIso: string): string {
+  const base = parseLocalDate(dateIso)
+  const dow = base.getDay()
+  const offset = dow === 0 ? -6 : 1 - dow
+  const mon = new Date(base)
+  mon.setDate(base.getDate() + offset)
+  return toIsoDate(mon)
+}
+
