@@ -7,7 +7,6 @@ import {
   Clock,
   Cloud,
   Compass,
-  Database,
   Gamepad2,
   Moon,
   PanelRightClose,
@@ -86,7 +85,7 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabId>('rhythm')
   const [darkMode, setDarkMode] = useState(false)
-  const [showSidebarWidget, setShowSidebarWidget] = useState(true)
+  const [showSidebarWidget, setShowSidebarWidget] = useState(false)
   const [showSpotlightSearch, setShowSpotlightSearch] = useState(false)
   const [showFamilyPortabilityHub, setShowFamilyPortabilityHub] = useState(false)
   const [vaultUnlocked, setVaultUnlocked] = useState(false)
@@ -470,22 +469,22 @@ export default function App() {
     <div className="min-h-screen flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]/95 backdrop-blur-md">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-[1380px] mx-auto px-5 sm:px-8 py-3.5 flex items-center justify-between gap-4">
           {/* Brand Crest */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-forest-800 text-gold-400 flex items-center justify-center shadow-xs shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-forest-800 text-gold-400 flex items-center justify-center shadow-xs shrink-0">
               <Compass className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <span className="font-display text-base sm:text-lg font-semibold text-[var(--ink-primary)] truncate">
                   Geist Command Center
                 </span>
-                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v2.2.0
+                <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
+                  Eagle Patrol · Wood Badge · v2.2.1
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
+              <p className="text-xs text-[var(--ink-secondary)] truncate hidden sm:block mt-0.5">
                 {activeProfile.isVaultOwner
                   ? 'Birdsboro, PA · Frontier District · Travel CCMA · Family & Future-Phone Ready'
                   : activeProfile.badgeTitle}
@@ -493,14 +492,14 @@ export default function App() {
             </div>
           </div>
 
-          {/* Right Utilities */}
-          <div className="flex items-center gap-2">
+          {/* Right Utilities — Clean & Uncluttered */}
+          <div className="flex items-center gap-2.5">
             {activeProfile.isVaultOwner && activeTimeEntry && activeTab !== 'clock' && (
               <button
                 id="header-active-clock-pill"
                 type="button"
                 onClick={() => setActiveTab('clock')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-mono font-bold transition-colors ${
                   isTimeEntryOnBreak(activeTimeEntry)
                     ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -518,7 +517,7 @@ export default function App() {
               id="open-family-portability-btn"
               type="button"
               onClick={() => setShowFamilyPortabilityHub(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-colors ${
                 activeProfile.id !== 'you'
                   ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
                   : 'border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
@@ -535,7 +534,7 @@ export default function App() {
                 type="button"
                 onClick={() => setShowSpotlightSearch(true)}
                 title="Command Spotlight Search (Ctrl+K / ⌘K)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Search</span>
@@ -549,11 +548,10 @@ export default function App() {
               id="open-google-hub-btn"
               type="button"
               onClick={() => setShowGoogleHub(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium transition-colors"
             >
               <Cloud className="w-3.5 h-3.5 text-gold-300" />
-              <span className="hidden sm:inline">Google Accounts</span>
-              <span className="sm:hidden">Google</span>
+              <span className="hidden sm:inline">Google</span>
               {googleAccounts.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-gold-500 text-forest-950 text-[10px] font-bold">
                   {googleAccounts.length}
@@ -561,20 +559,12 @@ export default function App() {
               )}
             </button>
 
-            <span
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] text-[11px] font-mono text-[var(--ink-secondary)]"
-              title="Persisted locally via SQLite or standalone PWA storage"
-            >
-              <Database className="w-3.5 h-3.5 text-forest-700 dark:text-forest-400" />
-              {api.isStandalonePwaMode() ? 'Offline PWA DB' : 'Local SQLite'}
-            </span>
-
             {activeProfile.isVaultOwner && activeTab !== 'downtime' && (
               <button
                 id="toggle-downtime-sidebar-btn"
                 type="button"
                 onClick={() => setShowSidebarWidget((v) => !v)}
-                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+                className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
               >
                 {showSidebarWidget ? (
                   <>
@@ -584,7 +574,7 @@ export default function App() {
                 ) : (
                   <>
                     <PanelRightOpen className="w-3.5 h-3.5" />
-                    Downtime Locker
+                    Quick Locker
                   </>
                 )}
               </button>
@@ -595,7 +585,7 @@ export default function App() {
               type="button"
               onClick={toggleTheme}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-xl border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+              className="p-2.5 rounded-2xl border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
             >
               {darkMode ? <Sun className="w-4 h-4 text-gold-400" /> : <Moon className="w-4 h-4 text-forest-800" />}
             </button>
@@ -608,7 +598,7 @@ export default function App() {
             aria-label="Primary Command Center Modules"
             className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-card)]"
           >
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto py-1.5">
+            <div className="max-w-[1380px] mx-auto px-5 sm:px-8 flex items-center gap-2 overflow-x-auto py-2.5">
               {visibleNavTabs.map((tab) => {
                 const Icon = tab.icon
                 const isActive = activeTab === tab.id
@@ -619,7 +609,7 @@ export default function App() {
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
                       isActive
                         ? 'bg-forest-800 text-white shadow-xs'
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
@@ -636,14 +626,14 @@ export default function App() {
         )}
       </header>
 
-      {/* Main Content + Collapsible Downtime Sidebar */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+      {/* Main Content + Optional Collapsible Downtime Sidebar */}
+      <div className="flex-1 max-w-[1380px] w-full mx-auto px-5 sm:px-8 py-8 sm:py-10">
         <div
-          className={`grid grid-cols-1 gap-6 ${
+          className={`grid grid-cols-1 gap-8 ${
             showRightSidebar ? 'xl:grid-cols-12' : ''
           }`}
         >
-          <main className={showRightSidebar ? 'xl:col-span-9 min-w-0 space-y-6' : 'min-w-0 space-y-6'}>
+          <main className={showRightSidebar ? 'xl:col-span-9 min-w-0 space-y-8 sm:space-y-9' : 'min-w-0 space-y-8 sm:space-y-9'}>
             {activeProfile.id === 'donna' ? (
               <MomDonnaSimpleSupportView
                 data={data}

@@ -21,6 +21,7 @@ import {
 import type { Clinic, ClinicPlaybook, CredentialItem, ServiceLog, Shift, Vehicle } from '../types'
 import {
   ClinicSitePlaybookAndGearCard,
+  CollapsibleSection,
   CredentialsAndCeuVaultCard,
 } from './FieldPowerPackWidgets'
 import {
@@ -1093,20 +1094,15 @@ export function ClinicCommuteModule({
         </div>
       </section>
 
-      {/* Complete Dermatology Partners Clinic Directory */}
-      <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-            <h2 className="text-lg font-semibold">
-              Dermatology Partners Clinic Directory ({filteredClinics.length} of {clinics.length} Locations)
-            </h2>
-          </div>
-          <span className="text-xs text-[var(--ink-secondary)]">
-            PA ({stateCounts.PA}) · DE ({stateCounts.DE}) · MD ({stateCounts.MD}) — click any office to load into shift logger
-          </span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+      {/* Complete Dermatology Partners Clinic Directory (Collapsible for Calm Layout) */}
+      <CollapsibleSection
+        title={`All ${clinics.length} Dermatology Partners Locations`}
+        subtitle={`PA (${stateCounts.PA}) · DE (${stateCounts.DE}) · MD (${stateCounts.MD}) — click any office to load into shift logger`}
+        badge={`${filteredClinics.length} offices`}
+        icon={<MapPin className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
+        defaultOpen={false}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
           {filteredClinics.map((c) => {
             const st = getClinicState(c)
             const rt = Number((c.one_way_miles * 2).toFixed(1))
@@ -1122,7 +1118,7 @@ export function ClinicCommuteModule({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') setClinicId(c.id)
                 }}
-                className={`cursor-pointer text-left rounded-xl p-3 border transition-all ${
+                className={`cursor-pointer text-left rounded-2xl p-3.5 border transition-all ${
                   c.id === selectedClinic?.id
                     ? 'bg-forest-50 border-forest-700 dark:bg-forest-900/50 dark:border-gold-400'
                     : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
@@ -1150,7 +1146,7 @@ export function ClinicCommuteModule({
                     {c.address}
                   </p>
                 )}
-                <div className="flex items-center justify-between gap-1 mt-1.5">
+                <div className="flex items-center justify-between gap-1 mt-2">
                   <span className="text-[11px] font-mono font-medium text-forest-700 dark:text-gold-300">
                     {reimbOk ? `Car ${rt} mi · Reimb ${rMi} mi` : `Car ${rt} mi · $0.00 Reimb`}
                   </span>
@@ -1173,7 +1169,7 @@ export function ClinicCommuteModule({
             )
           })}
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* Clinic Site Playbook & CCMA/YPT Credentials Vault (Admin / Vault Owner Only) */}
       {(!settings.activeFamilyProfile || settings.activeFamilyProfile === 'you') && (

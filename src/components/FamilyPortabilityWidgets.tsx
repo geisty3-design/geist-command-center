@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import type { BootstrapData, Clinic, FamilyItem, FamilyLane } from '../types'
 import { formatTime12h, isTimeEntryActive, todayIso } from '../utils/date'
+import { CollapsibleSection } from './FieldPowerPackWidgets'
 import {
   type FamilyProfileSpec,
   type HouseholdBinderCardItem,
@@ -877,16 +878,16 @@ export function HouseholdFridgeBinderSection({
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+    <CollapsibleSection
+      title='Shared Household "Fridge Door" Binder'
+      subtitle="2023 & 2016 Kia Soul specs, Birdsboro home notes, troop/band/coach contacts & family emergency info"
+      badge={`${cards.length} cards`}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base sm:text-lg font-semibold">
-            Shared Household &ldquo;Fridge Door&rdquo; Binder
-          </h2>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            2023 &amp; 2016 Kia Soul specs, Birdsboro home notes, troop/band/coach contacts &amp; family emergency info
-          </p>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Synced across Family Hub profiles
+        </p>
         <button
           type="button"
           onClick={() => openEditor()}
@@ -914,7 +915,7 @@ export function HouseholdFridgeBinderSection({
             await onSaveSettings({ householdBinderJson: serializeHouseholdBinderCards(next) })
             setShowForm(false)
           }}
-          className="rounded-xl surface-muted p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          className="rounded-xl surface-muted p-4 grid grid-cols-1 sm:grid-cols-3 gap-3"
         >
           <input
             type="text"
@@ -956,9 +957,9 @@ export function HouseholdFridgeBinderSection({
         </form>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {cards.map((c) => (
-          <div key={c.id} className="rounded-xl surface-muted p-3.5 space-y-1.5">
+          <div key={c.id} className="rounded-2xl surface-muted p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="px-2 py-0.5 rounded-full bg-forest-100 text-forest-800 dark:bg-forest-800/60 dark:text-gold-300 text-[10px] font-bold">
                 {c.category}
@@ -991,7 +992,7 @@ export function HouseholdFridgeBinderSection({
           </div>
         ))}
       </div>
-    </section>
+    </CollapsibleSection>
   )
 }
 

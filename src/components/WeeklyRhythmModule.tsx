@@ -30,7 +30,7 @@ import type {
   Shift,
 } from '../types'
 import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
-import { CopyYptBlueCardButton } from './FieldPowerPackWidgets'
+import { CollapsibleSection, CopyYptBlueCardButton } from './FieldPowerPackWidgets'
 import {
   formatDisplayDate,
   formatTime12h,
@@ -469,17 +469,17 @@ export function WeeklyRhythmModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
             Scouting America · Hawk Mountain Council · Frontier District
           </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
             Weekly Rhythm &amp; Merit Badge Scheduler
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1">
+          <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
             Protect Roundtable, Scouts night, rest, and family time while keeping all 18 Merit Badges organized.
           </p>
         </div>
@@ -488,7 +488,7 @@ export function WeeklyRhythmModule({
             id="week-prev-btn"
             type="button"
             onClick={() => shiftWeek(-7)}
-            className="p-2 rounded-lg surface-card hover:bg-[var(--surface-muted)] transition-colors"
+            className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
             aria-label="Previous week"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -497,7 +497,7 @@ export function WeeklyRhythmModule({
             id="week-today-btn"
             type="button"
             onClick={() => setWeekAnchor(todayIso())}
-            className="px-3 py-1.5 rounded-lg surface-card text-xs font-medium hover:bg-[var(--surface-muted)] transition-colors"
+            className="px-3.5 py-2 rounded-xl surface-card text-xs font-medium hover:bg-[var(--surface-muted)] transition-colors"
           >
             This Week
           </button>
@@ -505,7 +505,7 @@ export function WeeklyRhythmModule({
             id="week-next-btn"
             type="button"
             onClick={() => shiftWeek(7)}
-            className="p-2 rounded-lg surface-card hover:bg-[var(--surface-muted)] transition-colors"
+            className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
             aria-label="Next week"
           >
             <ChevronRight className="w-4 h-4" />
@@ -514,7 +514,7 @@ export function WeeklyRhythmModule({
       </div>
 
       {/* Section 1: Weekly Rhythm Guardrail Calendar */}
-      <section aria-labelledby="weekly-rhythm-heading" className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <section aria-labelledby="weekly-rhythm-heading" className="surface-card rounded-3xl p-6 sm:p-7 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-forest-700 dark:text-gold-400" />
@@ -733,33 +733,23 @@ export function WeeklyRhythmModule({
           )}
         </div>
 
-        {/* Merit Badge Session Booking Form + Upcoming List */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-3 border-t border-[var(--border-subtle)]">
-          <form onSubmit={handleBookSession} className="lg:col-span-7 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                Book Merit Badge Counseling Session
-              </h3>
-              <span className="text-xs text-[var(--ink-secondary)]">
-                Selected: <strong className="text-[var(--ink-primary)]">{selectedDow >= 0 ? WEEKDAY_NAMES[selectedDow] : '—'}</strong>
-                {autoSyncCalendar ? ' · Auto-syncs GCal' : ''}
-              </span>
-            </div>
-
+        {/* Merit Badge Session Booking Drawer + Upcoming List */}
+        <div className="pt-4 border-t border-[var(--border-subtle)] space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Live guardrail indicator for chosen date */}
             {selectedGuardrail && (
               <div
                 id="selected-day-guardrail-banner"
-                className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start gap-2.5 border ${
+                className={`rounded-2xl px-4 py-2.5 text-xs flex items-center gap-2.5 border ${
                   selectedGuardrail.allowed
                     ? 'bg-forest-50 border-forest-200 text-forest-800 dark:bg-forest-900/40 dark:border-forest-700 dark:text-forest-100'
                     : 'bg-amber-50 border-amber-300 text-amber-950 dark:bg-amber-950/40 dark:border-amber-700/60 dark:text-amber-200'
                 }`}
               >
                 {selectedGuardrail.allowed ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-forest-700 dark:text-forest-400" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-forest-700 dark:text-forest-400" />
                 ) : (
-                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400" />
                 )}
                 <div>
                   <span className="font-semibold">{selectedGuardrail.label}: </span>
@@ -768,184 +758,218 @@ export function WeeklyRhythmModule({
               </div>
             )}
 
-            {selectedGuardrail?.allowed && overlappingGoogleEvent && (
-              <div className="rounded-xl px-3.5 py-2.5 text-xs border bg-amber-50 border-amber-300 text-amber-950 dark:bg-amber-950/40 dark:border-amber-700/60 dark:text-amber-200">
-                <strong>Google Calendar Overlap:</strong> Conflicts with{' '}
-                <em>{overlappingGoogleEvent.title}</em> ({overlappingGoogleEvent.timeLabel} on{' '}
-                {overlappingGoogleEvent.accountEmail}).
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label htmlFor="mb-session-date" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Date
-                </label>
-                <input
-                  id="mb-session-date"
-                  type="date"
-                  value={sessionDate}
-                  onChange={(e) => {
-                    setSessionDate(e.target.value)
-                    setBookingFeedback(null)
-                  }}
-                  required
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-              <div>
-                <label htmlFor="mb-session-start" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Start Time
-                </label>
-                <input
-                  id="mb-session-start"
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  required
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-              <div>
-                <label htmlFor="mb-session-end" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  End Time
-                </label>
-                <input
-                  id="mb-session-end"
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label htmlFor="mb-scout-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Scout Name
-                </label>
-                <input
-                  id="mb-scout-name"
-                  type="text"
-                  placeholder="e.g. Ethan M."
-                  value={scoutName}
-                  onChange={(e) => setScoutName(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-              <div>
-                <label htmlFor="mb-badge-select" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Merit Badge
-                </label>
-                <select
-                  id="mb-badge-select"
-                  value={badgeId}
-                  onChange={(e) => setBadgeId(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                >
-                  {meritBadges.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} {b.is_eagle ? '(Eagle)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="mb-format-select" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Session Format
-                </label>
-                <select
-                  id="mb-format-select"
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value as 'Virtual' | 'In-Person')}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                >
-                  <option value="Virtual">Virtual (Parent/Buddy CC’d)</option>
-                  <option value="In-Person">In-Person (Two-Deep / Public)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="mb-location" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Location or Meeting Link
-                </label>
-                <input
-                  id="mb-location"
-                  type="text"
-                  placeholder="Zoom link or Birdsboro meeting room"
-                  value={locationOrLink}
-                  onChange={(e) => setLocationOrLink(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-              <div>
-                <label htmlFor="mb-notes" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-                  Prerequisite Focus
-                </label>
-                <input
-                  id="mb-notes"
-                  type="text"
-                  placeholder="e.g. Check Req 5a kit & blue card"
-                  value={sessionNotes}
-                  onChange={(e) => setSessionNotes(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
-                />
-              </div>
-            </div>
-
-            {bookingFeedback && (
-              <div
-                id="guardrail-booking-feedback"
-                role="alert"
-                className={`rounded-xl px-4 py-3 text-sm border flex items-start gap-2.5 ${
-                  bookingFeedback.type === 'blocked'
-                    ? 'bg-red-50 border-red-300 text-red-900 dark:bg-red-950/45 dark:border-red-800 dark:text-red-200'
-                    : bookingFeedback.type === 'success'
-                      ? 'bg-forest-50 border-forest-300 text-forest-900 dark:bg-forest-900/45 dark:border-forest-700 dark:text-forest-100'
-                      : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/45 dark:border-amber-800 dark:text-amber-200'
+            <details className="w-full group">
+              <summary
+                className={`list-none cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors ${
+                  selectedGuardrail && !selectedGuardrail.allowed
+                    ? 'bg-amber-700 hover:bg-amber-800 text-white'
+                    : 'bg-forest-800 hover:bg-forest-700 text-white'
                 }`}
               >
-                {bookingFeedback.type === 'blocked' ? (
-                  <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                {selectedGuardrail && !selectedGuardrail.allowed ? (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    Test Guardrail ({selectedGuardrail.shortLabel})
+                  </>
                 ) : (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <>
+                    <Plus className="w-4 h-4 text-gold-300" />
+                    Book Merit Badge Session
+                  </>
                 )}
-                <div>
-                  <p className="font-semibold">{bookingFeedback.title}</p>
-                  <p className="text-xs mt-0.5 opacity-95">{bookingFeedback.message}</p>
-                </div>
-              </div>
-            )}
+              </summary>
 
-            <button
-              id="mb-book-submit-btn"
-              type="submit"
-              disabled={submittingSession}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                selectedGuardrail && !selectedGuardrail.allowed
-                  ? 'bg-amber-700 hover:bg-amber-800 text-white'
-                  : 'bg-forest-800 hover:bg-forest-700 text-white'
-              }`}
-            >
-              {selectedGuardrail && !selectedGuardrail.allowed ? (
-                <>
-                  <Lock className="w-4 h-4" />
-                  Attempt Booking (Locked Day)
-                </>
-              ) : (
-                <>
-                  <Plus className="w-4 h-4" />
-                  {autoSyncCalendar ? 'Schedule & Sync to Google Calendar' : 'Schedule Merit Badge Session'}
-                </>
-              )}
-            </button>
-          </form>
+              <form onSubmit={handleBookSession} className="mt-4 rounded-2xl surface-muted p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+                    Book Merit Badge Counseling Session
+                  </h3>
+                  <span className="text-xs text-[var(--ink-secondary)]">
+                    Selected: <strong className="text-[var(--ink-primary)]">{selectedDow >= 0 ? WEEKDAY_NAMES[selectedDow] : '—'}</strong>
+                    {autoSyncCalendar ? ' · Auto-syncs GCal' : ''}
+                  </span>
+                </div>
+
+                {selectedGuardrail?.allowed && overlappingGoogleEvent && (
+                  <div className="rounded-xl px-3.5 py-2.5 text-xs border bg-amber-50 border-amber-300 text-amber-950 dark:bg-amber-950/40 dark:border-amber-700/60 dark:text-amber-200">
+                    <strong>Google Calendar Overlap:</strong> Conflicts with{' '}
+                    <em>{overlappingGoogleEvent.title}</em> ({overlappingGoogleEvent.timeLabel} on{' '}
+                    {overlappingGoogleEvent.accountEmail}).
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label htmlFor="mb-session-date" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Date
+                    </label>
+                    <input
+                      id="mb-session-date"
+                      type="date"
+                      value={sessionDate}
+                      onChange={(e) => {
+                        setSessionDate(e.target.value)
+                        setBookingFeedback(null)
+                      }}
+                      required
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="mb-session-start" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Start Time
+                    </label>
+                    <input
+                      id="mb-session-start"
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="mb-session-end" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      End Time
+                    </label>
+                    <input
+                      id="mb-session-end"
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label htmlFor="mb-scout-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Scout Name
+                    </label>
+                    <input
+                      id="mb-scout-name"
+                      type="text"
+                      placeholder="e.g. Ethan M."
+                      value={scoutName}
+                      onChange={(e) => setScoutName(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="mb-badge-select" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Merit Badge
+                    </label>
+                    <select
+                      id="mb-badge-select"
+                      value={badgeId}
+                      onChange={(e) => setBadgeId(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    >
+                      {meritBadges.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} {b.is_eagle ? '(Eagle)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="mb-format-select" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Session Format
+                    </label>
+                    <select
+                      id="mb-format-select"
+                      value={format}
+                      onChange={(e) => setFormat(e.target.value as 'Virtual' | 'In-Person')}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    >
+                      <option value="Virtual">Virtual (Parent/Buddy CC’d)</option>
+                      <option value="In-Person">In-Person (Two-Deep / Public)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="mb-location" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Location or Meeting Link
+                    </label>
+                    <input
+                      id="mb-location"
+                      type="text"
+                      placeholder="Zoom link or Birdsboro meeting room"
+                      value={locationOrLink}
+                      onChange={(e) => setLocationOrLink(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="mb-notes" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                      Prerequisite Focus
+                    </label>
+                    <input
+                      id="mb-notes"
+                      type="text"
+                      placeholder="e.g. Check Req 5a kit & blue card"
+                      value={sessionNotes}
+                      onChange={(e) => setSessionNotes(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    />
+                  </div>
+                </div>
+
+                {bookingFeedback && (
+                  <div
+                    id="guardrail-booking-feedback"
+                    role="alert"
+                    className={`rounded-xl px-4 py-3 text-sm border flex items-start gap-2.5 ${
+                      bookingFeedback.type === 'blocked'
+                        ? 'bg-red-50 border-red-300 text-red-900 dark:bg-red-950/45 dark:border-red-800 dark:text-red-200'
+                        : bookingFeedback.type === 'success'
+                          ? 'bg-forest-50 border-forest-300 text-forest-900 dark:bg-forest-900/45 dark:border-forest-700 dark:text-forest-100'
+                          : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-950/45 dark:border-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    {bookingFeedback.type === 'blocked' ? (
+                      <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <div>
+                      <p className="font-semibold">{bookingFeedback.title}</p>
+                      <p className="text-xs mt-0.5 opacity-95">{bookingFeedback.message}</p>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  id="mb-book-submit-btn"
+                  type="submit"
+                  disabled={submittingSession}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    selectedGuardrail && !selectedGuardrail.allowed
+                      ? 'bg-amber-700 hover:bg-amber-800 text-white'
+                      : 'bg-forest-800 hover:bg-forest-700 text-white'
+                  }`}
+                >
+                  {selectedGuardrail && !selectedGuardrail.allowed ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      Attempt Booking (Locked Day)
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      {autoSyncCalendar ? 'Schedule & Sync to Google Calendar' : 'Schedule Merit Badge Session'}
+                    </>
+                  )}
+                </button>
+              </form>
+            </details>
+          </div>
 
           {/* Upcoming Booked Sessions */}
-          <div className="lg:col-span-5 space-y-2.5">
+          <div className="space-y-3">
             <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
               Scheduled Counseling Sessions ({mbSessions.length})
             </h3>
@@ -1026,71 +1050,64 @@ export function WeeklyRhythmModule({
         </div>
       </section>
 
-      {/* Section 2: Hawk Mountain Council Event Filter */}
-      <section aria-labelledby="council-events-heading" className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Compass className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-              <h2 id="council-events-heading" className="text-lg font-semibold">
-                Hawk Mountain Council Events
-              </h2>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-              Promotes Frontier District events for your Unit Commissioner &amp; Roundtable roles while quieting outside districts.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
-              <Filter className="w-3.5 h-3.5 ml-1.5 text-[var(--ink-secondary)]" />
-              <button
-                id="council-filter-dim"
-                type="button"
-                onClick={() => onChangeFrontierFilter('dim')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                  frontierFilterMode === 'dim'
-                    ? 'bg-forest-800 text-white'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                Dim Non-Frontier
-              </button>
-              <button
-                id="council-filter-collapse"
-                type="button"
-                onClick={() => onChangeFrontierFilter('collapse')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                  frontierFilterMode === 'collapse'
-                    ? 'bg-forest-800 text-white'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                Collapse Others
-              </button>
-              <button
-                id="council-filter-all"
-                type="button"
-                onClick={() => onChangeFrontierFilter('all')}
-                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                  frontierFilterMode === 'all'
-                    ? 'bg-forest-800 text-white'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                Show All
-              </button>
-            </div>
+      {/* Section 2: Hawk Mountain Council Event Filter (Collapsible) */}
+      <CollapsibleSection
+        id="council-events-section"
+        title="Hawk Mountain Council Events"
+        subtitle="Promotes Frontier District events for your Unit Commissioner & Roundtable roles while quieting outside districts"
+        badge={`${frontierEvents.length} Frontier`}
+        icon={<Compass className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
+        defaultOpen={false}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
+            <Filter className="w-3.5 h-3.5 ml-1.5 text-[var(--ink-secondary)]" />
             <button
-              id="add-council-event-toggle"
+              id="council-filter-dim"
               type="button"
-              onClick={() => setShowAddEventForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-forest-950 text-xs font-semibold transition-colors"
+              onClick={() => onChangeFrontierFilter('dim')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                frontierFilterMode === 'dim'
+                  ? 'bg-forest-800 text-white'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add Event
+              Dim Non-Frontier
+            </button>
+            <button
+              id="council-filter-collapse"
+              type="button"
+              onClick={() => onChangeFrontierFilter('collapse')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                frontierFilterMode === 'collapse'
+                  ? 'bg-forest-800 text-white'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              Collapse Others
+            </button>
+            <button
+              id="council-filter-all"
+              type="button"
+              onClick={() => onChangeFrontierFilter('all')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                frontierFilterMode === 'all'
+                  ? 'bg-forest-800 text-white'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              Show All
             </button>
           </div>
+          <button
+            id="add-council-event-toggle"
+            type="button"
+            onClick={() => setShowAddEventForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-forest-950 text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Event
+          </button>
         </div>
 
         {showAddEventForm && (
@@ -1154,70 +1171,70 @@ export function WeeklyRhythmModule({
         )}
 
         {/* Promoted Frontier District Events */}
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-forest-700 dark:text-gold-400">
             Active Focus — Frontier District ({frontierEvents.length})
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {frontierEvents.map((ev) => {
               const isOnGCal = syncedGeistKeys.has(`council:${ev.id}`)
               return (
-              <div
-                key={ev.id}
-                className="rounded-xl p-3.5 bg-forest-50/90 dark:bg-forest-900/45 border border-forest-200 dark:border-forest-700 flex flex-col justify-between gap-2"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gold-500 text-forest-950">
-                        Frontier
-                      </span>
-                      {ev.role_tag && (
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-forest-800 text-white dark:bg-forest-700">
-                          {ev.role_tag}
+                <div
+                  key={ev.id}
+                  className="rounded-2xl p-4 bg-forest-50/90 dark:bg-forest-900/45 border border-forest-200 dark:border-forest-700 flex flex-col justify-between gap-2.5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gold-500 text-forest-950">
+                          Frontier
                         </span>
-                      )}
-                      {isOnGCal && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-700 text-white">
-                          On GCal
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {onSyncCouncilEventToGoogle && (
+                        {ev.role_tag && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-forest-800 text-white dark:bg-forest-700">
+                            {ev.role_tag}
+                          </span>
+                        )}
+                        {isOnGCal && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-700 text-white">
+                            On GCal
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {onSyncCouncilEventToGoogle && (
+                          <button
+                            type="button"
+                            onClick={() => onSyncCouncilEventToGoogle(ev)}
+                            className="text-forest-800 dark:text-gold-300 hover:bg-forest-100 dark:hover:bg-forest-800 p-1 rounded"
+                            title="Add to Google Calendar"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onSyncCouncilEventToGoogle(ev)}
-                          className="text-forest-800 dark:text-gold-300 hover:bg-forest-100 dark:hover:bg-forest-800 p-1 rounded"
-                          title="Add to Google Calendar"
+                          onClick={() => onDeleteCouncilEvent(ev.id)}
+                          className="text-[var(--ink-secondary)] hover:text-red-600 p-1"
+                          title="Remove event"
                         >
-                          <CalendarPlus className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCouncilEvent(ev.id)}
-                        className="text-[var(--ink-secondary)] hover:text-red-600 p-1"
-                        title="Remove event"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </div>
                     </div>
+                    <h3 className="text-sm font-semibold text-[var(--ink-primary)] mt-2">{ev.title}</h3>
+                    <p className="text-xs text-[var(--ink-secondary)] mt-1">
+                      {formatDisplayDate(ev.date)} {ev.time ? `· ${formatTime12h(ev.time)}` : ''}
+                    </p>
+                    {ev.location && (
+                      <p className="text-xs text-[var(--ink-secondary)]">{ev.location}</p>
+                    )}
                   </div>
-                  <h3 className="text-sm font-semibold text-[var(--ink-primary)] mt-2">{ev.title}</h3>
-                  <p className="text-xs text-[var(--ink-secondary)] mt-1">
-                    {formatDisplayDate(ev.date)} {ev.time ? `· ${formatTime12h(ev.time)}` : ''}
-                  </p>
-                  {ev.location && (
-                    <p className="text-xs text-[var(--ink-secondary)]">{ev.location}</p>
+                  {ev.notes && (
+                    <p className="text-xs text-[var(--ink-secondary)] pt-2 border-t border-forest-200/70 dark:border-forest-700/60">
+                      {ev.notes}
+                    </p>
                   )}
                 </div>
-                {ev.notes && (
-                  <p className="text-xs text-[var(--ink-secondary)] pt-2 border-t border-forest-200/70 dark:border-forest-700/60">
-                    {ev.notes}
-                  </p>
-                )}
-              </div>
               )
             })}
           </div>
@@ -1225,14 +1242,14 @@ export function WeeklyRhythmModule({
 
         {/* Outside Frontier District Events */}
         {otherCouncilEvents.length > 0 && (
-          <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
             {frontierFilterMode === 'collapse' ? (
               <div>
                 <button
                   id="expand-collapsed-council-btn"
                   type="button"
                   onClick={() => setShowCollapsedOthers((v) => !v)}
-                  className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-[var(--surface-muted)] text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
                 >
                   <span>
                     {otherCouncilEvents.length} outside-Frontier council events collapsed to keep your schedule clear
@@ -1240,7 +1257,7 @@ export function WeeklyRhythmModule({
                   {showCollapsedOthers ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </button>
                 {showCollapsedOthers && (
-                  <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2.5 opacity-70">
+                  <div className="mt-2.5 grid grid-cols-1 md:grid-cols-3 gap-3 opacity-70">
                     {otherCouncilEvents.map((ev) => (
                       <div key={ev.id} className="rounded-xl p-3 surface-muted text-xs">
                         <div className="flex items-center justify-between">
@@ -1259,12 +1276,12 @@ export function WeeklyRhythmModule({
                   Other Council Districts ({otherCouncilEvents.length})
                 </p>
                 <div
-                  className={`grid grid-cols-1 md:grid-cols-3 gap-2.5 transition-opacity ${
+                  className={`grid grid-cols-1 md:grid-cols-3 gap-3 transition-opacity ${
                     frontierFilterMode === 'dim' ? 'opacity-50 hover:opacity-85' : 'opacity-100'
                   }`}
                 >
                   {otherCouncilEvents.map((ev) => (
-                    <div key={ev.id} className="rounded-xl p-3 surface-muted flex items-start justify-between gap-2">
+                    <div key={ev.id} className="rounded-xl p-3.5 surface-muted flex items-start justify-between gap-2">
                       <div>
                         <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
                           {ev.district}
@@ -1289,63 +1306,57 @@ export function WeeklyRhythmModule({
             )}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
-      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress */}
-      <section aria-labelledby="merit-badges-heading" className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-              <h2 id="merit-badges-heading" className="text-lg font-semibold">
-                My 18 Merit Badges &amp; Scout Progress
-              </h2>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-              Select any badge to inspect prerequisites and track individual Scouts.
-            </p>
+      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress (Collapsible) */}
+      <CollapsibleSection
+        id="merit-badges-section"
+        title="My 18 Merit Badges & Scout Progress"
+        subtitle="Select any badge to inspect prerequisites and track individual Scouts"
+        badge={`${scoutProgress.length} Scouts`}
+        icon={<Award className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
+        defaultOpen={false}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)]" />
+            <input
+              id="badge-search-input"
+              type="text"
+              placeholder="Filter 18 badges..."
+              value={badgeSearch}
+              onChange={(e) => setBadgeSearch(e.target.value)}
+              className="pl-8 pr-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] text-xs focus:outline-none focus:ring-2 focus:ring-forest-600"
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)]" />
-              <input
-                id="badge-search-input"
-                type="text"
-                placeholder="Filter 18 badges..."
-                value={badgeSearch}
-                onChange={(e) => setBadgeSearch(e.target.value)}
-                className="pl-8 pr-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] text-xs focus:outline-none focus:ring-2 focus:ring-forest-600"
-              />
-            </div>
-            <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
-              {(
-                [
-                  ['all', `All (${meritBadges.length})`],
-                  ['eagle', 'Eagle (6)'],
-                  ['elective', 'Elective (12)'],
-                  ['active', 'Active'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setBadgeFilter(key)}
-                  className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                    badgeFilter === key
-                      ? 'bg-forest-800 text-white'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
+            {(
+              [
+                ['all', `All (${meritBadges.length})`],
+                ['eagle', 'Eagle (6)'],
+                ['elective', 'Elective (12)'],
+                ['active', 'Active'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setBadgeFilter(key)}
+                className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
+                  badgeFilter === key
+                    ? 'bg-forest-800 text-white'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* 18-Badge Grid */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
             {filteredBadges.map((b) => {
               const count = scoutProgress.filter((p) => p.badge_id === b.id).length
               const isSelected = selectedBadge?.id === b.id
@@ -1355,7 +1366,7 @@ export function WeeklyRhythmModule({
                   id={`badge-card-${b.id}`}
                   type="button"
                   onClick={() => setSelectedBadgeId(b.id)}
-                  className={`text-left rounded-xl p-3 border transition-all ${
+                  className={`text-left rounded-2xl p-3.5 border transition-all ${
                     isSelected
                       ? 'bg-forest-800 text-white border-forest-800 shadow-sm'
                       : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
@@ -1393,7 +1404,7 @@ export function WeeklyRhythmModule({
 
           {/* Selected Badge Prerequisites & Scout Tracker */}
           {selectedBadge && (
-            <div className="lg:col-span-5 rounded-2xl surface-muted p-4 space-y-4">
+            <div className="lg:col-span-5 rounded-2xl surface-muted p-5 space-y-4">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-semibold text-[var(--ink-primary)]">
@@ -1437,7 +1448,7 @@ export function WeeklyRhythmModule({
                     {selectedBadgeScouts.map((sp) => (
                       <div
                         key={sp.id}
-                        className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3 space-y-2"
+                        className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div>
@@ -1551,7 +1562,7 @@ export function WeeklyRhythmModule({
             </div>
           )}
         </div>
-      </section>
+      </CollapsibleSection>
     </div>
   )
 }

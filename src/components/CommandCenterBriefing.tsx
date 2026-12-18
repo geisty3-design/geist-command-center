@@ -252,7 +252,7 @@ export function CommandCenterBriefing({
     <section
       id="command-center-hq-briefing"
       aria-label="Command Center HQ Today Briefing"
-      className="rounded-2xl bg-forest-900 text-white border border-gold-500/45 p-4 sm:p-5 shadow-sm space-y-4"
+      className="rounded-3xl bg-forest-900 text-white border border-gold-500/45 p-6 sm:p-8 shadow-sm space-y-6"
     >
       {/* Top Header & Google Calendar Sync Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

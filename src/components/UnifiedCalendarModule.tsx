@@ -407,9 +407,9 @@ export function UnifiedCalendarModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Hands-Free Autopilot Banner */}
-      <section className="rounded-2xl bg-forest-800 text-white p-5 space-y-4 shadow-sm">
+      <section className="rounded-3xl bg-forest-800 text-white p-6 sm:p-7 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-forest-700 flex items-center justify-center text-gold-400">

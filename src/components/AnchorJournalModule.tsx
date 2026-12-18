@@ -128,7 +128,7 @@ export function AnchorJournalModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header + Streak Metrics */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>

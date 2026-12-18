@@ -375,17 +375,17 @@ export function TimeClockModule({
   const weekProgressPct = Math.min(100, Math.round((thisWeekHours / 40) * 100))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
             Travel CCMA · Time Clock &amp; Payroll Hours Tracker
           </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
             Dedicated Time Clock &amp; Hours Log
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1">
+          <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
             1-tap Clock In, Lunch/Break pause, and automatic weekly <strong>40.00 hr</strong> regular vs. overtime tracking.
           </p>
         </div>
@@ -393,41 +393,17 @@ export function TimeClockModule({
           id="open-manual-punch-btn"
           type="button"
           onClick={openNewManualModal}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold self-start sm:self-auto transition-colors"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold self-start sm:self-auto transition-colors"
         >
           <Plus className="w-4 h-4 text-gold-300" />
           Add Manual Punch
         </button>
       </div>
 
-      {/* GPS Clinic Arrival / Departure Radar */}
-      <GpsClinicRadarBanner
-        clinics={clinics}
-        activeEntry={activeEntry}
-        onClockInClinic={async (cid) => {
-          setSelectedClinicId(cid)
-          if (activeEntry) return
-          const ts = Date.now()
-          await onCreateTimeEntry({
-            date: todayIso(),
-            clinic_id: cid,
-            clock_in_time: nowHhMm(),
-            clock_out_time: '',
-            clock_in_epoch_ms: ts,
-            clock_out_epoch_ms: 0,
-            break_minutes: 0,
-            break_start_epoch_ms: 0,
-            notes: punchNotes.trim(),
-          })
-          setPunchNotes('')
-        }}
-        onClockOutActive={() => void handleClockOut()}
-      />
-
       {/* Top Row: Live Time Clock Hero + Weekly / Pay-Period Hours Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Live Time Clock Hero Card */}
-        <section className="lg:col-span-6 rounded-2xl bg-forest-800 text-white p-5 sm:p-6 shadow-md space-y-4">
+        <section className="lg:col-span-6 rounded-3xl bg-forest-800 text-white p-6 sm:p-8 shadow-md space-y-5">
           {!activeEntry ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -641,7 +617,7 @@ export function TimeClockModule({
         </section>
 
         {/* Hours & 40-Hour Overtime Summary Card */}
-        <section className="lg:col-span-6 surface-card rounded-2xl p-5 space-y-4 border-l-4 border-l-gold-500">
+        <section className="lg:col-span-6 surface-card rounded-3xl p-6 sm:p-7 space-y-5 border-l-4 border-l-gold-500">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold">Hours &amp; Overtime Summary</h2>
@@ -762,6 +738,30 @@ export function TimeClockModule({
           )}
         </section>
       </div>
+
+      {/* GPS Clinic Arrival / Departure Radar */}
+      <GpsClinicRadarBanner
+        clinics={clinics}
+        activeEntry={activeEntry}
+        onClockInClinic={async (cid) => {
+          setSelectedClinicId(cid)
+          if (activeEntry) return
+          const ts = Date.now()
+          await onCreateTimeEntry({
+            date: todayIso(),
+            clinic_id: cid,
+            clock_in_time: nowHhMm(),
+            clock_out_time: '',
+            clock_in_epoch_ms: ts,
+            clock_out_epoch_ms: 0,
+            break_minutes: 0,
+            break_start_epoch_ms: 0,
+            notes: punchNotes.trim(),
+          })
+          setPunchNotes('')
+        }}
+        onClockOutActive={() => void handleClockOut()}
+      />
 
       {/* Manual / Edit Punch Form */}
       {showManualForm && (

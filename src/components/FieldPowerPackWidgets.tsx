@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Copy,
   Download,
@@ -55,6 +57,76 @@ import {
   fetchCommuteWeather,
   findNearestClinic,
 } from '../utils/fieldPowerPack'
+
+// ============================================================================
+// 0. REUSABLE PROGRESSIVE-DISCLOSURE COLLAPSIBLE SECTION CARD
+// ============================================================================
+
+export function CollapsibleSection({
+  id,
+  title,
+  subtitle,
+  badge,
+  icon,
+  defaultOpen = false,
+  className = '',
+  children,
+}: {
+  id?: string
+  title: string
+  subtitle?: string
+  badge?: string
+  icon?: ReactNode
+  defaultOpen?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <section id={id} className={`surface-card rounded-3xl overflow-hidden transition-shadow ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full text-left px-6 py-5 flex items-center justify-between gap-4 hover:bg-[var(--surface-muted)]/55 transition-colors"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          {icon && (
+            <div className="w-10 h-10 rounded-2xl bg-[var(--surface-muted)] flex items-center justify-center shrink-0">
+              {icon}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-semibold text-[var(--ink-primary)] truncate">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] mt-0.5 truncate">
+                {subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {badge && (
+            <span className="px-2.5 py-1 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-500/25 dark:text-gold-300 text-xs font-semibold">
+              {badge}
+            </span>
+          )}
+          <span className="w-8 h-8 rounded-full bg-[var(--surface-muted)] flex items-center justify-center text-[var(--ink-secondary)]">
+            {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </div>
+      </button>
+
+      {open && (
+        <div className="px-6 pb-6 pt-4 border-t border-[var(--border-subtle)]/70 space-y-4">
+          {children}
+        </div>
+      )}
+    </section>
+  )
+}
 
 // ============================================================================
 // 1. GLOBAL COMMAND SPOTLIGHT SEARCH MODAL (Ctrl+K / ⌘K)
@@ -303,25 +375,27 @@ export function WeatherAndVoiceBriefingCard({
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-forest-700">
+    <CollapsibleSection
+      title="Birdsboro Commute Weather & Audio Briefing"
+      subtitle={
+        weather
+          ? `Birdsboro ${weather.homeWeather.tempFahrenheit}°F (${weather.homeWeather.conditionLabel}) · Hands-free voice briefing`
+          : 'Live 19508 forecast & hands-free voice briefing'
+      }
+      badge={speaking ? 'Speaking' : weather ? `${weather.homeWeather.tempFahrenheit}°F` : 'Audio'}
+      icon={<Cloud className="w-5 h-5 text-forest-700 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Cloud className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-          <div>
-            <h3 className="text-sm sm:text-base font-semibold">
-              Birdsboro (19508) Commute Weather &amp; Hands-Free Audio Briefing
-            </h3>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              {weather ? `Updated ${weather.fetchedAtLabel} · Live road buffer check` : 'Checking free Open-Meteo commute conditions...'}
-            </p>
-          </div>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          {weather ? `Updated ${weather.fetchedAtLabel} · Live road buffer check` : 'Checking free Open-Meteo commute conditions...'}
+        </p>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={loadWeather}
             disabled={loadingWx}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium hover:bg-[var(--surface-muted)]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium hover:bg-[var(--surface-muted)]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingWx ? 'animate-spin' : ''}`} />
             Refresh
@@ -329,7 +403,7 @@ export function WeatherAndVoiceBriefingCard({
           <button
             type="button"
             onClick={handleToggleVoice}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
               speaking
                 ? 'bg-red-600 hover:bg-red-700 text-white'
                 : 'bg-forest-800 hover:bg-forest-700 text-white'
@@ -342,29 +416,29 @@ export function WeatherAndVoiceBriefingCard({
       </div>
 
       {weather && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl surface-muted p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-2xl surface-muted p-4">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-[var(--ink-secondary)]">
               Birdsboro (19508)
             </p>
-            <p className="text-base font-bold mt-0.5">
+            <p className="text-base font-bold mt-1">
               {weather.homeWeather.tempFahrenheit}°F · {weather.homeWeather.conditionLabel}
             </p>
-            <p className="text-xs text-[var(--ink-secondary)]">Wind {weather.homeWeather.windMph} mph</p>
+            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">Wind {weather.homeWeather.windMph} mph</p>
           </div>
           {weather.clinicWeather && (
-            <div className="rounded-xl surface-muted p-3">
+            <div className="rounded-2xl surface-muted p-4">
               <p className="text-[11px] uppercase tracking-wider font-semibold text-[var(--ink-secondary)]">
                 {weather.clinicWeather.locationLabel}
               </p>
-              <p className="text-base font-bold mt-0.5">
+              <p className="text-base font-bold mt-1">
                 {weather.clinicWeather.tempFahrenheit}°F · {weather.clinicWeather.conditionLabel}
               </p>
-              <p className="text-xs text-[var(--ink-secondary)]">Wind {weather.clinicWeather.windMph} mph</p>
+              <p className="text-xs text-[var(--ink-secondary)] mt-0.5">Wind {weather.clinicWeather.windMph} mph</p>
             </div>
           )}
           <div
-            className={`rounded-xl p-3 ${
+            className={`rounded-2xl p-4 ${
               weather.recommendedExtraBufferMinutes > 0
                 ? 'bg-gold-100 dark:bg-gold-500/20 border border-gold-400'
                 : 'surface-muted'
@@ -377,7 +451,7 @@ export function WeatherAndVoiceBriefingCard({
           </div>
         </div>
       )}
-    </section>
+    </CollapsibleSection>
   )
 }
 
@@ -539,14 +613,17 @@ export function ClinicSitePlaybookAndGearCard({
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+    <CollapsibleSection
+      title={`Site Playbook · ${clinic.name}`}
+      subtitle={`Door/restroom codes, staff parking, provider prefs & shift pack (${checkedSet.size}/${DEFAULT_GEAR.length})`}
+      badge={hasContent ? 'Notes Saved' : `Pack ${checkedSet.size}/${DEFAULT_GEAR.length}`}
+      icon={<Edit3 className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold">Site Playbook · {clinic.name}</h3>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Door/restroom codes, staff parking, provider setup preferences &amp; nearby lunch notes
-          </p>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Door/restroom codes, staff parking, provider setup preferences &amp; nearby lunch notes
+        </p>
         <button
           type="button"
           onClick={() => setEditing((v) => !v)}
@@ -625,39 +702,39 @@ export function ClinicSitePlaybookAndGearCard({
           </div>
         </form>
       ) : hasContent && playbook ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           {playbook.door_codes && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Codes: </span>
               <span className="font-mono font-bold">{playbook.door_codes}</span>
             </div>
           )}
           {playbook.parking_note && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Parking: </span>
               <span>{playbook.parking_note}</span>
             </div>
           )}
           {playbook.provider_prefs && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Providers: </span>
               <span>{playbook.provider_prefs}</span>
             </div>
           )}
           {playbook.wifi_info && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Wi-Fi: </span>
               <span className="font-mono">{playbook.wifi_info}</span>
             </div>
           )}
           {playbook.lunch_spot && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Lunch: </span>
               <span>{playbook.lunch_spot}</span>
             </div>
           )}
           {playbook.notes && (
-            <div className="rounded-xl surface-muted p-2.5">
+            <div className="rounded-xl surface-muted p-3">
               <span className="font-semibold text-[var(--ink-secondary)]">Notes: </span>
               <span>{playbook.notes}</span>
             </div>
@@ -670,8 +747,8 @@ export function ClinicSitePlaybookAndGearCard({
       )}
 
       {onSaveSettings && (
-        <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold mr-1">
               Shift Pack ({checkedSet.size}/{DEFAULT_GEAR.length}):
             </span>
@@ -682,7 +759,7 @@ export function ClinicSitePlaybookAndGearCard({
                   key={g}
                   type="button"
                   onClick={() => toggleGear(g)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                     done
                       ? 'bg-forest-800 text-white'
                       : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -705,7 +782,7 @@ export function ClinicSitePlaybookAndGearCard({
           )}
         </div>
       )}
-    </section>
+    </CollapsibleSection>
   )
 }
 
@@ -747,17 +824,17 @@ export function CredentialsAndCeuVaultCard({
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+    <CollapsibleSection
+      title="CCMA, BLS & Scouting YPT Renewal Vault"
+      subtitle="Certification expirations, Youth Protection countdowns & continuing education (CEU) credits"
+      badge={`${credentials.length} tracked`}
+      icon={<Shield className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Shield className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-          <div>
-            <h2 className="text-lg font-semibold">CCMA, BLS &amp; Scouting YPT Renewal Vault</h2>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Certification expirations, Youth Protection countdowns &amp; continuing education (CEU) credits
-            </p>
-          </div>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Track renewal dates, member IDs, and CEU progress
+        </p>
         <button
           type="button"
           onClick={() => openEditor()}
@@ -786,7 +863,7 @@ export function CredentialsAndCeuVaultCard({
             })
             setShowForm(false)
           }}
-          className="rounded-xl surface-muted p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+          className="rounded-xl surface-muted p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
         >
           <input
             type="text"
@@ -860,7 +937,7 @@ export function CredentialsAndCeuVaultCard({
         </form>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {credentials.map((cred) => {
           const ev = evaluateCredentialExpiration(cred.expiration_date)
           const pillStyle =
@@ -877,7 +954,7 @@ export function CredentialsAndCeuVaultCard({
               : 0
 
           return (
-            <div key={cred.id} className="rounded-xl surface-muted p-3.5 space-y-2">
+            <div key={cred.id} className="rounded-2xl surface-muted p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="text-sm font-semibold text-[var(--ink-primary)]">{cred.title}</span>
@@ -950,7 +1027,7 @@ export function CredentialsAndCeuVaultCard({
           )
         })}
       </div>
-    </section>
+    </CollapsibleSection>
   )
 }
 
@@ -1024,16 +1101,21 @@ export function PaycheckAndCsvExportCard({
   const wages = estimateGrossPay(scopedRegularHours, scopedOvertimeHours, savedRate, savedMult)
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+    <CollapsibleSection
+      title="Paycheck Audit & CSV Exports"
+      subtitle={
+        savedRate > 0
+          ? `Rate ${formatUsd(savedRate)}/hr · OT ${savedMult}x + Tax-Free Mileage Reimbursement`
+          : 'Optional private hourly rate estimator & 1-click spreadsheet CSV downloads'
+      }
+      badge={formatUsd(savedRate > 0 ? wages.totalPay + reimbDollars : reimbDollars)}
+      icon={<Download className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold">Paycheck &amp; Mileage Audit + CSV Exports</h3>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            {savedRate > 0
-              ? `Rate ${formatUsd(savedRate)}/hr · OT ${savedMult}x + Tax-Free Mileage Reimbursement`
-              : 'Optional private hourly rate estimator & 1-click spreadsheet CSV downloads'}
-          </p>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Private on-device wage estimator and spreadsheet exports
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {onSaveSettings && (
             <button
@@ -1083,7 +1165,7 @@ export function PaycheckAndCsvExportCard({
             })
             setEditingRate(false)
           }}
-          className="flex flex-wrap items-end gap-3 rounded-xl surface-muted p-3"
+          className="flex flex-wrap items-end gap-3 rounded-xl surface-muted p-3.5"
         >
           <div>
             <label className="block text-xs text-[var(--ink-secondary)] mb-1">Hourly Rate ($/hr)</label>
@@ -1116,40 +1198,40 @@ export function PaycheckAndCsvExportCard({
         </form>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {savedRate > 0 && (
-          <div className="rounded-xl surface-muted p-3">
+          <div className="rounded-2xl surface-muted p-4">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-[var(--ink-secondary)]">
               Est. Gross Wages
             </p>
-            <p className="text-xl font-mono font-bold mt-0.5">{formatUsd(wages.totalPay)}</p>
+            <p className="text-xl font-mono font-bold mt-1">{formatUsd(wages.totalPay)}</p>
             <p className="text-xs text-[var(--ink-secondary)]">
               Reg {formatUsd(wages.regularPay)} + OT {formatUsd(wages.overtimePay)}
             </p>
           </div>
         )}
-        <div className="rounded-xl surface-muted p-3">
+        <div className="rounded-2xl surface-muted p-4">
           <p className="text-[11px] uppercase tracking-wider font-semibold text-[var(--ink-secondary)]">
             Period Mileage Reimbursement
           </p>
-          <p className="text-xl font-mono font-bold mt-0.5">{formatUsd(reimbDollars)}</p>
+          <p className="text-xl font-mono font-bold mt-1">{formatUsd(reimbDollars)}</p>
           <p className="text-xs text-[var(--ink-secondary)]">
             {matchingShifts.length} shift(s) · 5 home offices $0.00
           </p>
         </div>
         {savedRate > 0 && (
-          <div className="rounded-xl bg-forest-800 text-white p-3">
+          <div className="rounded-2xl bg-forest-800 text-white p-4">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-gold-300">
               Combined Gross + Mileage
             </p>
-            <p className="text-xl font-mono font-bold mt-0.5">
+            <p className="text-xl font-mono font-bold mt-1">
               {formatUsd(wages.totalPay + reimbDollars)}
             </p>
             <p className="text-xs text-forest-100/80">Audit estimate before tax withholding</p>
           </div>
         )}
       </div>
-    </section>
+    </CollapsibleSection>
   )
 }
 
@@ -1207,17 +1289,17 @@ export function FrontierCommissionerCard({
   const [notes, setNotes] = useState('')
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
+    <CollapsibleSection
+      title="Frontier District Unit Commissioner Log"
+      subtitle="Hawk Mountain Council unit visits, health check-ins & Wednesday Roundtable follow-ups"
+      badge={`${logs.length} logs`}
+      icon={<Shield className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Shield className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-          <div>
-            <h2 className="text-lg font-semibold">Frontier District Unit Commissioner Log</h2>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Hawk Mountain Council unit visits, health check-ins &amp; Wednesday Roundtable follow-ups
-            </p>
-          </div>
-        </div>
+        <p className="text-xs text-[var(--ink-secondary)]">
+          Frontier District unit touchpoints &amp; Key-3 notes
+        </p>
         <button
           type="button"
           onClick={() => setShowAdd((v) => !v)}
@@ -1244,7 +1326,7 @@ export function FrontierCommissionerCard({
             setNotes('')
             setShowAdd(false)
           }}
-          className="rounded-xl surface-muted p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"
+          className="rounded-xl surface-muted p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
         >
           <input
             type="text"
@@ -1302,9 +1384,9 @@ export function FrontierCommissionerCard({
           No Frontier District unit touchpoints logged yet — click Log Unit Touchpoint after a unit visit, Key-3 call, or Roundtable.
         </p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {logs.map((l) => (
-            <div key={l.id} className="rounded-xl surface-muted p-3 flex items-start justify-between gap-2">
+            <div key={l.id} className="rounded-2xl surface-muted p-4 flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold">{l.unit_name}</span>
@@ -1328,7 +1410,7 @@ export function FrontierCommissionerCard({
           ))}
         </div>
       )}
-    </section>
+    </CollapsibleSection>
   )
 }
 
@@ -1372,19 +1454,14 @@ export function BicyflAndDiamondSidelineCard({
   const [oppRuns, setOppRuns] = useState(0)
 
   return (
-    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-3 border-l-4 border-l-gold-500">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Trophy className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-          <div>
-            <h2 className="text-base sm:text-lg font-semibold">
-              Offline Sideline Scoreboard &amp; Pitch Counter
-            </h2>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              BICYFL football scorekeeping + Chase baseball &amp; Aubree softball sideline counter
-            </p>
-          </div>
-        </div>
+    <CollapsibleSection
+      title="Offline Sideline Scoreboard & Pitch Counter"
+      subtitle="BICYFL football scorekeeping + Chase baseball & Aubree softball sideline counter"
+      badge="Scorekeeper"
+      icon={<Trophy className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
+      defaultOpen={false}
+    >
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
           <button
             type="button"
@@ -1409,8 +1486,8 @@ export function BicyflAndDiamondSidelineCard({
 
       {mode === 'bicyfl' ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-xl surface-muted p-3 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-2xl surface-muted p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
@@ -1441,7 +1518,7 @@ export function BicyflAndDiamondSidelineCard({
               </div>
             </div>
 
-            <div className="rounded-xl surface-muted p-3 space-y-2">
+            <div className="rounded-2xl surface-muted p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
@@ -1537,8 +1614,8 @@ export function BicyflAndDiamondSidelineCard({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-xl surface-muted p-3 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-2xl surface-muted p-4 space-y-2">
               <p className="text-xs font-mono font-semibold">
                 Inning {inning} · Us {ourRuns} – {oppRuns} Opp
               </p>
@@ -1567,7 +1644,7 @@ export function BicyflAndDiamondSidelineCard({
               </div>
             </div>
 
-            <div className="rounded-xl surface-muted p-3 space-y-2">
+            <div className="rounded-2xl surface-muted p-4 space-y-2">
               <p className="text-xs font-mono font-semibold">
                 Pitches: {pitches} · B {balls} / S {strikes} / O {outs}
               </p>
@@ -1641,6 +1718,6 @@ export function BicyflAndDiamondSidelineCard({
       {savedBanner && (
         <p className="text-xs font-semibold text-forest-700 dark:text-gold-300">{savedBanner}</p>
       )}
-    </section>
+    </CollapsibleSection>
   )
 }

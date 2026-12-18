@@ -57,27 +57,27 @@ export function DowntimeLockerModule({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
           Off-Duty Recharge · Gaming &amp; Philly Sports
         </p>
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
           Downtime Locker
         </h1>
-        <p className="text-sm text-[var(--ink-secondary)] mt-1">
+        <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
           Keep track of your College Football 26 dynasty, Madden 26 franchise, and live auto-updating Philly team scoreboards.
         </p>
       </div>
 
       {/* Dynasty & Franchise Section */}
-      <section className="space-y-3">
+      <section className="space-y-4">
         <div className="flex items-center gap-2">
           <Gamepad2 className="w-4 h-4 text-forest-700 dark:text-gold-400" />
           <h2 className="text-lg font-semibold">Dynasty &amp; Franchise Log</h2>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {games.map((g) => {
             const draft = gameEdits[g.id] || {}
             const teamName = draft.team_name ?? g.team_name
@@ -86,7 +86,7 @@ export function DowntimeLockerModule({
             const notes = draft.notes ?? g.notes
 
             return (
-              <div key={g.id} id={`downtime-game-${g.id}`} className="surface-card rounded-2xl p-5 space-y-3.5">
+              <div key={g.id} id={`downtime-game-${g.id}`} className="surface-card rounded-3xl p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
