@@ -899,8 +899,10 @@ export function exportUniversalSyncObject(data: BootstrapData) {
   }
 }
 
-async function findDriveSyncFileId(accessToken: string): Promise<string | null> {
-  const q = encodeURIComponent(`name='${SYNC_FILENAME}' and trashed=false`)
+export const FAMILY_SYNC_FILENAME = 'geist-family-shared.json'
+
+async function findDriveFileIdByName(accessToken: string, filename: string): Promise<string | null> {
+  const q = encodeURIComponent(`name='${filename}' and trashed=false`)
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name,modifiedTime)&pageSize=1`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -910,15 +912,16 @@ async function findDriveSyncFileId(accessToken: string): Promise<string | null> 
   return data.files?.[0]?.id || null
 }
 
-export async function uploadUniversalSyncToDrive(
+async function uploadNamedJsonToDrive(
   account: ConnectedGoogleAccount,
-  data: BootstrapData
+  filename: string,
+  payloadObj: unknown
 ): Promise<void> {
   if (!isAccountTokenActive(account)) {
     throw new Error(`Re-authorize ${account.email} first.`)
   }
-  const jsonPayload = JSON.stringify(exportUniversalSyncObject(data), null, 2)
-  const existingId = await findDriveSyncFileId(account.accessToken)
+  const jsonPayload = JSON.stringify(payloadObj, null, 2)
+  const existingId = await findDriveFileIdByName(account.accessToken, filename)
 
   if (existingId) {
     const res = await fetch(
@@ -937,7 +940,7 @@ export async function uploadUniversalSyncToDrive(
   }
 
   const boundary = `geist_pwa_${Date.now()}`
-  const metadata = JSON.stringify({ name: SYNC_FILENAME, mimeType: 'application/json' })
+  const metadata = JSON.stringify({ name: filename, mimeType: 'application/json' })
   const multipart = [
     `--${boundary}`,
     'Content-Type: application/json; charset=UTF-8',
@@ -961,21 +964,48 @@ export async function uploadUniversalSyncToDrive(
   if (!res.ok) throw new Error(`Drive upload failed (HTTP ${res.status})`)
 }
 
-export async function downloadUniversalSyncFromDrive(
-  account: ConnectedGoogleAccount
+async function downloadNamedJsonFromDrive(
+  account: ConnectedGoogleAccount,
+  filename: string
 ): Promise<Partial<BootstrapData>> {
   if (!isAccountTokenActive(account)) {
     throw new Error(`Re-authorize ${account.email} first.`)
   }
-  const fileId = await findDriveSyncFileId(account.accessToken)
+  const fileId = await findDriveFileIdByName(account.accessToken, filename)
   if (!fileId) {
-    throw new Error(`No ${SYNC_FILENAME} backup found yet in ${account.email}'s Google Drive.`)
+    throw new Error(`No ${filename} found yet in ${account.email}'s Google Drive.`)
   }
   const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
     headers: { Authorization: `Bearer ${account.accessToken}` },
   })
   if (!res.ok) throw new Error(`Drive download failed (HTTP ${res.status})`)
   return (await res.json()) as Partial<BootstrapData>
+}
+
+export async function uploadUniversalSyncToDrive(
+  account: ConnectedGoogleAccount,
+  data: BootstrapData
+): Promise<void> {
+  await uploadNamedJsonToDrive(account, SYNC_FILENAME, exportUniversalSyncObject(data))
+}
+
+export async function downloadUniversalSyncFromDrive(
+  account: ConnectedGoogleAccount
+): Promise<Partial<BootstrapData>> {
+  return downloadNamedJsonFromDrive(account, SYNC_FILENAME)
+}
+
+export async function uploadFamilySharedSyncToDrive(
+  account: ConnectedGoogleAccount,
+  familyPayloadObj: unknown
+): Promise<void> {
+  await uploadNamedJsonToDrive(account, FAMILY_SYNC_FILENAME, familyPayloadObj)
+}
+
+export async function downloadFamilySharedSyncFromDrive(
+  account: ConnectedGoogleAccount
+): Promise<Partial<BootstrapData>> {
+  return downloadNamedJsonFromDrive(account, FAMILY_SYNC_FILENAME)
 }
 
 // 3. Google Tasks disabled per v1.8.0 (sync strictly Calendar, Drive, and Gmail only)

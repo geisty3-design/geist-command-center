@@ -1175,24 +1175,27 @@ export function ClinicCommuteModule({
         </div>
       </section>
 
-      {/* Clinic Site Playbook & Night-Before Shift Pack Checklist */}
-      {selectedClinic && onSavePlaybook && (
-        <ClinicSitePlaybookAndGearCard
-          clinic={selectedClinic}
-          playbook={clinicPlaybooks.find((p) => p.clinic_id === selectedClinic.id)}
-          settings={settings}
-          onSavePlaybook={onSavePlaybook}
-          onSaveSettings={onSaveSettings}
-        />
-      )}
+      {/* Clinic Site Playbook & CCMA/YPT Credentials Vault (Admin / Vault Owner Only) */}
+      {(!settings.activeFamilyProfile || settings.activeFamilyProfile === 'you') && (
+        <>
+          {selectedClinic && onSavePlaybook && (
+            <ClinicSitePlaybookAndGearCard
+              clinic={selectedClinic}
+              playbook={clinicPlaybooks.find((p) => p.clinic_id === selectedClinic.id)}
+              settings={settings}
+              onSavePlaybook={onSavePlaybook}
+              onSaveSettings={onSaveSettings}
+            />
+          )}
 
-      {/* CCMA, BLS & Scouting America YPT Renewal + CEU Vault */}
-      {onSaveCredential && onDeleteCredential && (
-        <CredentialsAndCeuVaultCard
-          credentials={credentials}
-          onSaveCredential={onSaveCredential}
-          onDeleteCredential={onDeleteCredential}
-        />
+          {onSaveCredential && onDeleteCredential && (
+            <CredentialsAndCeuVaultCard
+              credentials={credentials}
+              onSaveCredential={onSaveCredential}
+              onDeleteCredential={onDeleteCredential}
+            />
+          )}
+        </>
       )}
     </div>
   )

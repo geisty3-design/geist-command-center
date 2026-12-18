@@ -24,6 +24,15 @@ import {
   GlobalCommandSearchModal,
   WeatherAndVoiceBriefingCard,
 } from './components/FieldPowerPackWidgets'
+import {
+  FamilyPortabilityCenterModal,
+  MomDonnaSimpleSupportView,
+  PrivateVaultPinGateCard,
+} from './components/FamilyPortabilityWidgets'
+import {
+  exportFamilySharedSyncObject,
+  resolveFamilyProfile,
+} from './utils/familyPortability'
 import { UnifiedCalendarModule } from './components/UnifiedCalendarModule'
 import { WeeklyRhythmModule } from './components/WeeklyRhythmModule'
 import { TimeClockModule } from './components/TimeClockModule'
@@ -57,6 +66,7 @@ import {
   syncSingleFamilyItemToGoogle,
   syncSingleMbSessionToGoogle,
   syncSingleShiftToGoogle,
+  uploadFamilySharedSyncToDrive,
   uploadUniversalSyncToDrive,
 } from './utils/googleMultiAccount'
 
@@ -78,6 +88,8 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false)
   const [showSidebarWidget, setShowSidebarWidget] = useState(true)
   const [showSpotlightSearch, setShowSpotlightSearch] = useState(false)
+  const [showFamilyPortabilityHub, setShowFamilyPortabilityHub] = useState(false)
+  const [vaultUnlocked, setVaultUnlocked] = useState(false)
   const [phillySyncing, setPhillySyncing] = useState(false)
   const [phillySyncStatus, setPhillySyncStatus] = useState(
     'Offline cache ready — auto-syncs live ESPN scores when online'
@@ -128,7 +140,13 @@ export default function App() {
       }
       driveBackupTimerRef.current = window.setTimeout(async () => {
         try {
-          await uploadUniversalSyncToDrive(driveAcc, snap)
+          const prof = resolveFamilyProfile(snap.settings.activeFamilyProfile)
+          if (prof.isVaultOwner) {
+            await uploadUniversalSyncToDrive(driveAcc, snap)
+          }
+          if (snap.settings.familySharedSyncEnabled !== 'false') {
+            await uploadFamilySharedSyncToDrive(driveAcc, exportFamilySharedSyncObject(snap))
+          }
           const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
           setGoogleStatus(`Auto-saved backup to ${driveAcc.email} Google Drive at ${stamp}`)
         } catch {
@@ -266,14 +284,25 @@ export default function App() {
       .bootstrap()
       .then(async (res) => {
         if (!active) return
-        setData(res)
-        dataRef.current = res
-        const savedTheme = res.settings.theme || localStorage.getItem('geist-theme') || 'light'
+        let initialData = res
+        const urlProfile = new URLSearchParams(window.location.search).get('profile')
+        if (urlProfile) {
+          const matched = resolveFamilyProfile(urlProfile)
+          const saved = await api.saveSettings({
+            activeFamilyProfile: matched.id,
+            ...(matched.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
+          })
+          initialData = { ...res, settings: saved.settings }
+        }
+        setData(initialData)
+        dataRef.current = initialData
+        setVaultUnlocked(!initialData.settings.vaultPin)
+        const savedTheme = initialData.settings.theme || localStorage.getItem('geist-theme') || 'light'
         const isDark = savedTheme === 'dark'
         setDarkMode(isDark)
         document.documentElement.classList.toggle('dark', isDark)
-        void syncPhillyLive(res.phillyTeams, true)
-        const autoRes = await runWebAutopilotCycle(res, googleEvents, googleGmail)
+        void syncPhillyLive(initialData.phillyTeams, true)
+        const autoRes = await runWebAutopilotCycle(initialData, googleEvents, googleGmail)
         if (active && autoRes.changed && autoRes.refreshedData) {
           setData(autoRes.refreshedData)
         }
@@ -392,6 +421,26 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [activeTimeEntry])
 
+  const activeProfile = useMemo(
+    () => resolveFamilyProfile(data?.settings.activeFamilyProfile),
+    [data?.settings.activeFamilyProfile]
+  )
+  const visibleNavTabs = useMemo(
+    () =>
+      NAV_TABS.filter((t) => activeProfile.allowedTabs.includes(t.id)).map((t) =>
+        t.id === 'commute' && !activeProfile.isVaultOwner
+          ? { ...t, label: 'Kia Soul Garage', shortLabel: 'Garage' }
+          : t
+      ),
+    [activeProfile]
+  )
+
+  useEffect(() => {
+    if (!activeProfile.allowedTabs.includes(activeTab)) {
+      setActiveTab(activeProfile.allowedTabs[0] || 'family')
+    }
+  }, [activeProfile, activeTab])
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -414,7 +463,8 @@ export default function App() {
     )
   }
 
-  const showRightSidebar = showSidebarWidget && activeTab !== 'downtime'
+  const showRightSidebar =
+    activeProfile.isVaultOwner && showSidebarWidget && activeTab !== 'downtime'
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -432,18 +482,20 @@ export default function App() {
                   Geist Command Center
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v2.1.0
+                  Eagle Patrol · Wood Badge · v2.2.0
                 </span>
               </div>
               <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
-                Birdsboro, PA · Frontier District · Travel CCMA · Time Clock, Radar &amp; Autopilot
+                {activeProfile.isVaultOwner
+                  ? 'Birdsboro, PA · Frontier District · Travel CCMA · Family & Future-Phone Ready'
+                  : activeProfile.badgeTitle}
               </p>
             </div>
           </div>
 
           {/* Right Utilities */}
           <div className="flex items-center gap-2">
-            {activeTimeEntry && activeTab !== 'clock' && (
+            {activeProfile.isVaultOwner && activeTimeEntry && activeTab !== 'clock' && (
               <button
                 id="header-active-clock-pill"
                 type="button"
@@ -463,18 +515,35 @@ export default function App() {
             )}
 
             <button
-              id="open-spotlight-search-btn"
+              id="open-family-portability-btn"
               type="button"
-              onClick={() => setShowSpotlightSearch(true)}
-              title="Command Spotlight Search (Ctrl+K / ⌘K)"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+              onClick={() => setShowFamilyPortabilityHub(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeProfile.id !== 'you'
+                  ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
+                  : 'border border-[var(--border-subtle)] text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
+              }`}
+              title="Switch Family Profile, QR Beam to New Phone, Shared Family Sync & Private Vault"
             >
-              <Search className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Search</span>
-              <span className="hidden lg:inline px-1.5 py-0.2 rounded bg-[var(--surface-muted)] font-mono text-[10px]">
-                ⌘K
-              </span>
+              <Users className="w-3.5 h-3.5" />
+              <span>{activeProfile.shortLabel}</span>
             </button>
+
+            {activeProfile.isVaultOwner && (
+              <button
+                id="open-spotlight-search-btn"
+                type="button"
+                onClick={() => setShowSpotlightSearch(true)}
+                title="Command Spotlight Search (Ctrl+K / ⌘K)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Search</span>
+                <span className="hidden lg:inline px-1.5 py-0.2 rounded bg-[var(--surface-muted)] font-mono text-[10px]">
+                  ⌘K
+                </span>
+              </button>
+            )}
 
             <button
               id="open-google-hub-btn"
@@ -500,7 +569,7 @@ export default function App() {
               {api.isStandalonePwaMode() ? 'Offline PWA DB' : 'Local SQLite'}
             </span>
 
-            {activeTab !== 'downtime' && (
+            {activeProfile.isVaultOwner && activeTab !== 'downtime' && (
               <button
                 id="toggle-downtime-sidebar-btn"
                 type="button"
@@ -533,36 +602,38 @@ export default function App() {
           </div>
         </div>
 
-        {/* 6-Tab Navigation Bar */}
-        <nav
-          aria-label="Primary Command Center Modules"
-          className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-card)]"
-        >
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto py-1.5">
-            {NAV_TABS.map((tab) => {
-              const Icon = tab.icon
-              const isActive = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  id={`tab-${tab.id}`}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
-                    isActive
-                      ? 'bg-forest-800 text-white shadow-xs'
-                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
-                  <span className="hidden sm:inline">{tab.label}</span>
-                  <span className="sm:hidden">{tab.shortLabel}</span>
-                </button>
-              )
-            })}
-          </div>
-        </nav>
+        {/* Role-Filtered Navigation Bar */}
+        {visibleNavTabs.length > 1 && (
+          <nav
+            aria-label="Primary Command Center Modules"
+            className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-card)]"
+          >
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto py-1.5">
+              {visibleNavTabs.map((tab) => {
+                const Icon = tab.icon
+                const isActive = activeTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    id={`tab-${tab.id}`}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
+                      isActive
+                        ? 'bg-forest-800 text-white shadow-xs'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
+                    <span className="hidden sm:inline">{tab.label}</span>
+                    <span className="sm:hidden">{tab.shortLabel}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+        )}
       </header>
 
       {/* Main Content + Collapsible Downtime Sidebar */}
@@ -573,7 +644,37 @@ export default function App() {
           }`}
         >
           <main className={showRightSidebar ? 'xl:col-span-9 min-w-0 space-y-6' : 'min-w-0 space-y-6'}>
-            {activeTab === 'rhythm' && (
+            {activeProfile.id === 'donna' ? (
+              <MomDonnaSimpleSupportView
+                data={data}
+                onCreateDonnaItem={async (payload) => {
+                  const created = await api.createFamilyItem(payload)
+                  setData((prev) =>
+                    prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                  )
+                  scheduleAutoDriveBackup()
+                }}
+                onToggleItem={async (item) => {
+                  const updated = await api.updateFamilyItem(item.id, { completed: !item.completed })
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          familyItems: prev.familyItems.map((f) => (f.id === item.id ? updated : f)),
+                        }
+                      : prev
+                  )
+                  scheduleAutoDriveBackup()
+                }}
+                onSaveSettings={async (patch) => {
+                  const res = await api.saveSettings(patch)
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                  scheduleAutoDriveBackup()
+                }}
+              />
+            ) : null}
+
+            {activeProfile.id !== 'donna' && activeTab === 'rhythm' && (
               <>
                 <CommandCenterBriefing
                   data={data}
@@ -1081,10 +1182,17 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'family' && (
+            {activeProfile.id !== 'donna' && activeTab === 'family' && (
               <FamilyHubModule
                 items={data.familyItems}
                 settings={data.settings}
+                bootstrapData={data}
+                activeProfile={activeProfile}
+                onOpenGarage={async () => {
+                  const res = await api.saveSettings({ activeVehicleId: 'kia-2016' })
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                  setActiveTab('commute')
+                }}
                 syncedGeistKeys={syncedGeistKeys}
                 onSyncItemToGoogle={handleManualSyncFamilyItem}
                 onCreateItem={async (payload) => {
@@ -1092,6 +1200,7 @@ export default function App() {
                   setData((prev) =>
                     prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
                   )
+                  scheduleAutoDriveBackup()
                   if (autoSyncCalendar && created.due_date) {
                     const syncRes = await syncSingleFamilyItemToGoogle(googleAccounts, created, false)
                     if (syncRes.syncedVia === 'oauth') {
@@ -1114,12 +1223,14 @@ export default function App() {
                         }
                       : prev
                   )
+                  scheduleAutoDriveBackup()
                 }}
                 onDeleteItem={async (id) => {
                   await api.deleteFamilyItem(id)
                   setData((prev) =>
                     prev ? { ...prev, familyItems: prev.familyItems.filter((f) => f.id !== id) } : prev
                   )
+                  scheduleAutoDriveBackup()
                   if (await deleteCalendarEventBySyncKey(googleAccounts, `family:${id}`)) {
                     await refreshAllGoogleServices()
                   }
@@ -1127,40 +1238,50 @@ export default function App() {
                 onSaveSettings={async (patch) => {
                   const res = await api.saveSettings(patch)
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                  scheduleAutoDriveBackup()
                 }}
               />
             )}
 
-            {activeTab === 'journal' && (
-              <AnchorJournalModule
-                entries={data.journalEntries}
-                onSaveEntry={async (payload) => {
-                  const saved = await api.saveJournalEntry(payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const exists = prev.journalEntries.some((e) => e.id === saved.id)
-                    const nextEntries = exists
-                      ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
-                      : [saved, ...prev.journalEntries]
-                    nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
-                    return { ...prev, journalEntries: nextEntries }
-                  })
-                }}
-                onDeleteEntry={async (id) => {
-                  await api.deleteJournalEntry(id)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          journalEntries: prev.journalEntries.filter((e) => e.id !== id),
-                        }
-                      : prev
-                  )
-                }}
-              />
+            {activeProfile.id !== 'donna' && activeTab === 'journal' && (
+              data.settings.vaultPin && !vaultUnlocked ? (
+                <PrivateVaultPinGateCard
+                  savedPin={data.settings.vaultPin}
+                  onUnlocked={() => setVaultUnlocked(true)}
+                />
+              ) : (
+                <AnchorJournalModule
+                  entries={data.journalEntries}
+                  onSaveEntry={async (payload) => {
+                    const saved = await api.saveJournalEntry(payload)
+                    setData((prev) => {
+                      if (!prev) return prev
+                      const exists = prev.journalEntries.some((e) => e.id === saved.id)
+                      const nextEntries = exists
+                        ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
+                        : [saved, ...prev.journalEntries]
+                      nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                      return { ...prev, journalEntries: nextEntries }
+                    })
+                    scheduleAutoDriveBackup()
+                  }}
+                  onDeleteEntry={async (id) => {
+                    await api.deleteJournalEntry(id)
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            journalEntries: prev.journalEntries.filter((e) => e.id !== id),
+                          }
+                        : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+              )
             )}
 
-            {activeTab === 'downtime' && (
+            {activeProfile.id !== 'donna' && activeTab === 'downtime' && (
               <DowntimeLockerModule
                 games={data.downtimeGames}
                 teams={data.phillyTeams}
@@ -1232,10 +1353,36 @@ export default function App() {
       {/* Grounded Footer */}
       <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <span>Geist Command Center v2.1.0 · Offline-First PWA &amp; SQLite Dashboard</span>
+          <span>Geist Command Center v2.2.0 · Offline-First Family &amp; Future-Phone PWA</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
+
+      {showFamilyPortabilityHub && (
+        <FamilyPortabilityCenterModal
+          data={data}
+          googleAccounts={googleAccounts}
+          activeProfile={activeProfile}
+          vaultUnlocked={vaultUnlocked}
+          onSelectProfile={async (prof) => {
+            const res = await api.saveSettings({
+              activeFamilyProfile: prof.id,
+              ...(prof.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
+            })
+            setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+          }}
+          onSetVaultUnlocked={setVaultUnlocked}
+          onSaveSettings={async (patch) => {
+            const res = await api.saveSettings(patch)
+            setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+          }}
+          onImportSyncPayload={async (incoming) => {
+            const merged = await api.importUniversalSync(incoming)
+            setData(merged)
+          }}
+          onClose={() => setShowFamilyPortabilityHub(false)}
+        />
+      )}
 
       {showSpotlightSearch && (
         <GlobalCommandSearchModal

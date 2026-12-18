@@ -19,6 +19,7 @@ import {
   GpsClinicRadarBanner,
   PaycheckAndCsvExportCard,
 } from './FieldPowerPackWidgets'
+import { HeadingHomeEtaBanner } from './FamilyPortabilityWidgets'
 import {
   decimalHours,
   formatDisplayDate,
@@ -621,6 +622,20 @@ export function TimeClockModule({
                 <Square className="w-4 h-4 fill-current" />
                 Clock Out &amp; Save Shift
               </button>
+
+              {activeEntry.clinic_id !== 'admin' && (
+                <HeadingHomeEtaBanner
+                  clinic={clinicById[activeEntry.clinic_id]}
+                  savedPhone={settings.alyssaPhone || ''}
+                  onSavePhone={
+                    onSaveSettings
+                      ? async (phone) => {
+                          await onSaveSettings({ alyssaPhone: phone })
+                        }
+                      : undefined
+                  }
+                />
+              )}
             </>
           )}
         </section>

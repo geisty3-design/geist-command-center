@@ -13,13 +13,28 @@ import {
   Users,
   Sparkles,
 } from 'lucide-react'
-import type { FamilyItem, FamilyLane } from '../types'
+import type { BootstrapData, FamilyItem, FamilyLane } from '../types'
 import { daysBetween, formatDisplayDate, todayIso } from '../utils/date'
 import { BicyflAndDiamondSidelineCard } from './FieldPowerPackWidgets'
+import {
+  AlyssaCoCaptainBanner,
+  HouseholdFridgeBinderSection,
+  YouthAdvancementCard,
+} from './FamilyPortabilityWidgets'
+import {
+  type FamilyProfileSpec,
+  AUBREE_STAR_TO_EAGLE_MILESTONES,
+  CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES,
+  FAMILY_PROFILES,
+  toggleDoneMilestoneId,
+} from '../utils/familyPortability'
 
 interface FamilyHubModuleProps {
   items: FamilyItem[]
   settings: Record<string, string>
+  bootstrapData?: BootstrapData
+  activeProfile?: FamilyProfileSpec
+  onOpenGarage?: () => void
   syncedGeistKeys?: Set<string>
   onSyncItemToGoogle?: (item: FamilyItem) => void
   onCreateItem: (payload: {
@@ -98,6 +113,9 @@ const LANES: LaneMeta[] = [
 export function FamilyHubModule({
   items,
   settings,
+  bootstrapData,
+  activeProfile = FAMILY_PROFILES[0],
+  onOpenGarage,
   syncedGeistKeys,
   onSyncItemToGoogle,
   onCreateItem,
@@ -105,7 +123,13 @@ export function FamilyHubModule({
   onDeleteItem,
   onSaveSettings,
 }: FamilyHubModuleProps) {
-  const [activeLaneFilter, setActiveLaneFilter] = useState<'all' | FamilyLane>('all')
+  const [activeLaneFilter, setActiveLaneFilter] = useState<'all' | FamilyLane>(() =>
+    activeProfile.id === 'aubree'
+      ? 'aubree'
+      : activeProfile.id === 'chase'
+        ? 'chase'
+        : 'all'
+  )
   const [newLane, setNewLane] = useState<FamilyLane>('alyssa')
   const [newType, setNewType] = useState<FamilyItem['item_type']>('task')
   const [newTitle, setNewTitle] = useState('')
@@ -161,7 +185,9 @@ export function FamilyHubModule({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Home Base · Scouting · Youth Athletics · Family Support
+            {activeProfile.id === 'you'
+              ? 'Home Base · Scouting · Youth Athletics · Family Support'
+              : activeProfile.badgeTitle}
           </p>
           <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
             Family, Sports &amp; Support Hub
@@ -171,39 +197,84 @@ export function FamilyHubModule({
           </p>
         </div>
 
-        {/* Danny Catch-Up Quick Banner */}
-        <div
-          id="danny-catchup-banner"
-          className={`rounded-2xl px-4 py-3 border flex items-center gap-3 self-start sm:self-auto ${
-            dannyDue
-              ? 'bg-amber-50 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700/60'
-              : 'surface-card'
-          }`}
-        >
-          <div className="p-2 rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
-            <PhoneCall className="w-4 h-4" />
-          </div>
-          <div className="text-xs">
-            <p className="font-semibold text-[var(--ink-primary)]">
-              Brother Danny (SC):{' '}
-              <span className="font-mono">
-                {daysSinceDanny === 0 ? 'Caught up today' : `${daysSinceDanny}d since last call`}
-              </span>
-            </p>
-            <p className="text-[var(--ink-secondary)]">
-              {dannyDue ? 'Good time to call or text him.' : `Next check-in target in ${Math.max(0, dannyCadence - daysSinceDanny)}d.`}
-            </p>
-          </div>
-          <button
-            id="log-danny-catchup-btn"
-            type="button"
-            onClick={handleLogDannyCatchup}
-            className="px-2.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium shrink-0"
+        {/* Danny Catch-Up Quick Banner (Admin & Alyssa Co-Captain) */}
+        {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+          <div
+            id="danny-catchup-banner"
+            className={`rounded-2xl px-4 py-3 border flex items-center gap-3 self-start sm:self-auto ${
+              dannyDue
+                ? 'bg-amber-50 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700/60'
+                : 'surface-card'
+            }`}
           >
-            Log Catch-Up
-          </button>
-        </div>
+            <div className="p-2 rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
+              <PhoneCall className="w-4 h-4" />
+            </div>
+            <div className="text-xs">
+              <p className="font-semibold text-[var(--ink-primary)]">
+                Brother Danny (SC):{' '}
+                <span className="font-mono">
+                  {daysSinceDanny === 0 ? 'Caught up today' : `${daysSinceDanny}d since last call`}
+                </span>
+              </p>
+              <p className="text-[var(--ink-secondary)]">
+                {dannyDue
+                  ? 'Good time to call or text him.'
+                  : `Next check-in target in ${Math.max(0, dannyCadence - daysSinceDanny)}d.`}
+              </p>
+            </div>
+            <button
+              id="log-danny-catchup-btn"
+              type="button"
+              onClick={handleLogDannyCatchup}
+              className="px-2.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium shrink-0"
+            >
+              Log Catch-Up
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Alyssa Co-Captain Hero Card */}
+      {activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (
+        <AlyssaCoCaptainBanner data={bootstrapData} onOpenGarage={onOpenGarage} />
+      )}
+
+      {/* Aubree Star -> Life -> Eagle Advancement Tracker */}
+      {(activeProfile.id === 'aubree' || activeLaneFilter === 'aubree') && (
+        <YouthAdvancementCard
+          title="Aubree · Star → Life → Eagle Scout Tracker"
+          subtitle="Scouting America Life Rank requirements & Eagle Service Project milestones"
+          milestones={AUBREE_STAR_TO_EAGLE_MILESTONES}
+          donePipe={settings.aubreeAdvancementDonePipe}
+          onToggleMilestone={async (id) => {
+            await onSaveSettings({
+              aubreeAdvancementDonePipe: toggleDoneMilestoneId(
+                settings.aubreeAdvancementDonePipe,
+                id
+              ),
+            })
+          }}
+        />
+      )}
+
+      {/* Chase Trail-to-First-Class Scout Rank Tracker */}
+      {(activeProfile.id === 'chase' || activeLaneFilter === 'chase') && (
+        <YouthAdvancementCard
+          title="Chase · Trail to First Class Scout Tracker"
+          subtitle="Scouting America Scout, Tenderfoot, Second Class & First Class skills"
+          milestones={CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES}
+          donePipe={settings.chaseAdvancementDonePipe}
+          onToggleMilestone={async (id) => {
+            await onSaveSettings({
+              chaseAdvancementDonePipe: toggleDoneMilestoneId(
+                settings.chaseAdvancementDonePipe,
+                id
+              ),
+            })
+          }}
+        />
+      )}
 
       {/* Built-in Offline BICYFL Football Scorekeeper & Chase/Aubree Sideline Counter */}
       <BicyflAndDiamondSidelineCard onSaveToFamilyLane={onCreateItem} />
@@ -532,6 +603,9 @@ export function FamilyHubModule({
           )
         })}
       </div>
+
+      {/* Shared Household & Emergency "Fridge Door" Binder */}
+      <HouseholdFridgeBinderSection settings={settings} onSaveSettings={onSaveSettings} />
     </div>
   )
 }

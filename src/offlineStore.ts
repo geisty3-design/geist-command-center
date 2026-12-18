@@ -693,8 +693,11 @@ export const offlineStore = {
     return { ok: true }
   },
 
-  mergeUniversalSync(incoming: Partial<BootstrapData>): BootstrapData {
+  mergeUniversalSync(
+    incoming: Partial<BootstrapData> & { syncScope?: string }
+  ): BootstrapData {
     const db = readDb()
+    const isFamilyOnly = incoming.syncScope === 'family_shared'
     const mergeById = <T extends { id: string }>(current: T[], next?: T[]): T[] => {
       if (!Array.isArray(next) || next.length === 0) return current
       const map = new Map<string, T>()
@@ -703,39 +706,66 @@ export const offlineStore = {
       return Array.from(map.values())
     }
 
-    if (incoming.settings) db.settings = { ...db.settings, ...incoming.settings }
-    db.mbSessions = mergeById(db.mbSessions, incoming.mbSessions)
-    db.scoutProgress = mergeById(db.scoutProgress, incoming.scoutProgress)
-    db.councilEvents = mergeById(db.councilEvents, incoming.councilEvents)
+    if (incoming.settings) {
+      const localProfile = db.settings.activeFamilyProfile
+      if (isFamilyOnly) {
+        const allowed = [
+          'aubreeAdvancementDonePipe',
+          'chaseAdvancementDonePipe',
+          'householdBinderJson',
+          'dannyLastContact',
+          'dannyCadenceDays',
+          'dannyNotes',
+        ]
+        for (const k of allowed) {
+          if (incoming.settings[k] !== undefined) db.settings[k] = incoming.settings[k]
+        }
+      } else {
+        db.settings = { ...db.settings, ...incoming.settings }
+      }
+      if (localProfile) db.settings.activeFamilyProfile = localProfile
+    }
+
     db.shifts = mergeById(db.shifts, incoming.shifts)
     db.vehicles = mergeById(db.vehicles, incoming.vehicles)
     db.serviceLogs = mergeById(db.serviceLogs, incoming.serviceLogs)
     db.familyItems = mergeById(db.familyItems, incoming.familyItems)
-    db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
-    db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
-    db.timeEntries = mergeById(db.timeEntries || [], incoming.timeEntries)
-    db.credentials = mergeById(db.credentials || [], incoming.credentials)
-    db.commissionerLogs = mergeById(db.commissionerLogs || [], incoming.commissionerLogs)
 
-    if (Array.isArray(incoming.clinicPlaybooks) && incoming.clinicPlaybooks.length > 0) {
-      const pbMap = new Map<string, ClinicPlaybook>()
-      for (const p of db.clinicPlaybooks || []) pbMap.set(p.clinic_id, p)
-      for (const p of incoming.clinicPlaybooks) {
-        if (p?.clinic_id) {
-          pbMap.set(p.clinic_id, { ...(pbMap.get(p.clinic_id) || ({} as ClinicPlaybook)), ...p })
+    if (!isFamilyOnly) {
+      db.mbSessions = mergeById(db.mbSessions, incoming.mbSessions)
+      db.scoutProgress = mergeById(db.scoutProgress, incoming.scoutProgress)
+      db.councilEvents = mergeById(db.councilEvents, incoming.councilEvents)
+      db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
+      db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
+      db.timeEntries = mergeById(db.timeEntries || [], incoming.timeEntries)
+      db.credentials = mergeById(db.credentials || [], incoming.credentials)
+      db.commissionerLogs = mergeById(db.commissionerLogs || [], incoming.commissionerLogs)
+
+      if (Array.isArray(incoming.clinicPlaybooks) && incoming.clinicPlaybooks.length > 0) {
+        const pbMap = new Map<string, ClinicPlaybook>()
+        for (const p of db.clinicPlaybooks || []) pbMap.set(p.clinic_id, p)
+        for (const p of incoming.clinicPlaybooks) {
+          if (p?.clinic_id) {
+            pbMap.set(p.clinic_id, { ...(pbMap.get(p.clinic_id) || ({} as ClinicPlaybook)), ...p })
+          }
         }
+        db.clinicPlaybooks = Array.from(pbMap.values())
       }
-      db.clinicPlaybooks = Array.from(pbMap.values())
-    }
 
-    if (Array.isArray(incoming.journalEntries)) {
-      for (const j of incoming.journalEntries) {
-        if (!j?.entry_date || !j?.mode) continue
-        const idx = db.journalEntries.findIndex(
-          (x) => x.entry_date === j.entry_date && x.mode === j.mode
-        )
-        if (idx >= 0) db.journalEntries[idx] = { ...db.journalEntries[idx], ...j }
-        else db.journalEntries.unshift({ ...j, id: j.id || uid(), updated_at: j.updated_at || new Date().toISOString() })
+      if (Array.isArray(incoming.journalEntries)) {
+        for (const j of incoming.journalEntries) {
+          if (!j?.entry_date || !j?.mode) continue
+          const idx = db.journalEntries.findIndex(
+            (x) => x.entry_date === j.entry_date && x.mode === j.mode
+          )
+          if (idx >= 0) db.journalEntries[idx] = { ...db.journalEntries[idx], ...j }
+          else
+            db.journalEntries.unshift({
+              ...j,
+              id: j.id || uid(),
+              updated_at: j.updated_at || new Date().toISOString(),
+            })
+        }
       }
     }
 
