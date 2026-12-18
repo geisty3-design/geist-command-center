@@ -729,6 +729,17 @@ export function ClinicCommuteModule({
               </button>
             </div>
           </form>
+
+          {/* 1-Click Batch Week Shift Planner */}
+          <BatchWeekPlanner
+            clinics={clinics}
+            shifts={shifts}
+            defaultStart={startTime}
+            defaultEnd={endTime}
+            bufferMin={bufferMin}
+            vehicleId={activeVehicle?.id || activeVehicleId}
+            onCreateShift={onCreateShift}
+          />
         </section>
 
         {/* Vehicle Maintenance Card (Receives 100% of Car Miles) */}
@@ -1121,6 +1132,176 @@ export function ClinicCommuteModule({
           })}
         </div>
       </section>
+    </div>
+  )
+}
+
+function BatchWeekPlanner({
+  clinics,
+  shifts,
+  defaultStart,
+  defaultEnd,
+  bufferMin,
+  vehicleId,
+  onCreateShift,
+}: {
+  clinics: Clinic[]
+  shifts: Shift[]
+  defaultStart: string
+  defaultEnd: string
+  bufferMin: number
+  vehicleId: string
+  onCreateShift: ClinicCommuteModuleProps['onCreateShift']
+}) {
+  const [open, setOpen] = useState(false)
+  const [weekOffset, setWeekOffset] = useState<0 | 1>(0)
+  const [batchStart, setBatchStart] = useState(defaultStart)
+  const [batchEnd, setBatchEnd] = useState(defaultEnd)
+  const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState('')
+
+  const weekDates = useMemo(() => {
+    const now = new Date()
+    const dow = now.getDay() // 0 Sun..6 Sat
+    const diffToMon = dow === 0 ? -6 : 1 - dow
+    const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon + weekOffset * 7)
+    const days: { iso: string; label: string }[] = []
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+      days.push({ iso, label })
+    }
+    return days
+  }, [weekOffset])
+
+  const [picks, setPicks] = useState<Record<string, string>>({})
+
+  const handleBatchSave = async () => {
+    const entries = weekDates
+      .map((d) => ({
+        iso: d.iso,
+        cid: picks[d.iso] ?? (shifts.find((s) => s.date === d.iso)?.clinic_id || 'off'),
+      }))
+      .filter((x) => x.cid !== 'off' && !shifts.some((s) => s.date === x.iso && s.clinic_id === x.cid))
+
+    if (entries.length === 0) {
+      setStatus('Assign one or more new Mon–Sat clinics above first.')
+      return
+    }
+    setSaving(true)
+    try {
+      for (const item of entries) {
+        await onCreateShift({
+          date: item.iso,
+          clinic_id: item.cid,
+          start_time: batchStart,
+          end_time: batchEnd,
+          buffer_minutes: bufferMin,
+          vehicle_id: vehicleId,
+          apply_mileage: false,
+          notes: 'Batch week schedule',
+        })
+      }
+      setStatus(`Scheduled & synced ${entries.length} shift(s) for the week!`)
+      setOpen(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--surface-muted)] hover:bg-forest-800 hover:text-white text-xs font-semibold transition-colors"
+        >
+          <CalendarPlus className="w-3.5 h-3.5" />
+          {open ? 'Hide 1-Click Batch Week Planner' : '1-Click Batch Log Whole Week (Mon–Sat)'}
+        </button>
+        {status && <span className="text-xs text-forest-700 dark:text-gold-300 font-medium">{status}</span>}
+      </div>
+
+      {open && (
+        <div className="rounded-xl surface-muted p-3.5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[var(--ink-primary)]">
+              Assign Mon–Sat clinics once — auto-calculates all Leave-By times &amp; syncs Google Calendar
+            </span>
+            <div className="inline-flex p-0.5 rounded-lg bg-[var(--surface-card)] border border-[var(--border-subtle)]">
+              <button
+                type="button"
+                onClick={() => setWeekOffset(0)}
+                className={`px-2.5 py-1 rounded-md font-semibold ${weekOffset === 0 ? 'bg-forest-800 text-white' : ''}`}
+              >
+                This Week
+              </button>
+              <button
+                type="button"
+                onClick={() => setWeekOffset(1)}
+                className={`px-2.5 py-1 rounded-md font-semibold ${weekOffset === 1 ? 'bg-forest-800 text-white' : ''}`}
+              >
+                Next Week
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {weekDates.map((d) => {
+              const existing = shifts.find((s) => s.date === d.iso)
+              const val = picks[d.iso] ?? (existing?.clinic_id || 'off')
+              return (
+                <div key={d.iso} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-card)] p-2 border border-[var(--border-subtle)]">
+                  <span className="font-mono font-semibold shrink-0">{d.label}</span>
+                  <select
+                    value={val}
+                    onChange={(e) => setPicks((prev) => ({ ...prev, [d.iso]: e.target.value }))}
+                    className="min-w-0 flex-1 rounded border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2 py-1 text-xs"
+                  >
+                    <option value="off">Off / No Shift</option>
+                    {clinics.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <label className="font-medium">Hours:</label>
+              <input
+                type="time"
+                value={batchStart}
+                onChange={(e) => setBatchStart(e.target.value)}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1"
+              />
+              <span>to</span>
+              <input
+                type="time"
+                value={batchEnd}
+                onChange={(e) => setBatchEnd(e.target.value)}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleBatchSave}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white font-semibold"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {saving ? 'Scheduling Week...' : 'Save & Auto-Sync Entire Week'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

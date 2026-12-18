@@ -162,4 +162,4 @@ export interface BootstrapData {
   phillyTeams: PhillyTeam[]
 }
 
-export type TabId = 'rhythm' | 'commute' | 'family' | 'journal' | 'downtime'
+export type TabId = 'rhythm' | 'calendar' | 'commute' | 'family' | 'journal' | 'downtime'
