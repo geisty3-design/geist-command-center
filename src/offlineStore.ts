@@ -1,6 +1,9 @@
 import type {
   BootstrapData,
+  ClinicPlaybook,
+  CommissionerLog,
   CouncilEvent,
+  CredentialItem,
   DowntimeGame,
   FamilyItem,
   GuardrailRule,
@@ -13,7 +16,7 @@ import type {
   TimeEntry,
   Vehicle,
 } from './types'
-import { computeLeaveByLocal, getDayOfWeek, toIsoDate } from './utils/date'
+import { computeLeaveByLocal, getDayOfWeek, toIsoDate, todayIso } from './utils/date'
 
 const OFFLINE_DB_KEY = 'geist_command_center_pwa_db_v1'
 
@@ -104,8 +107,58 @@ function createInitialData(): BootstrapData {
       { id: 'flyers', name: 'Flyers', league: 'NHL', record: '—', last_score: 'Tap Live Sync', next_game: 'Upcoming', notes: 'Flyers notes & lineup watch.', updated_at: nowIso },
     ],
     timeEntries: [],
+    clinicPlaybooks: [],
+    credentials: DEFAULT_CREDENTIALS,
+    commissionerLogs: [],
   }
 }
+
+export const DEFAULT_CREDENTIALS: CredentialItem[] = [
+  {
+    id: 'cred-ccma',
+    title: 'CCMA Certification (NHA)',
+    category: 'Clinical',
+    credential_number: '',
+    expiration_date: '',
+    ceu_earned: 0,
+    ceu_target: 10,
+    reference_url: '',
+    notes: 'Track renewal date & 10.0 continuing education (CEU) credits per 2-year cycle.',
+  },
+  {
+    id: 'cred-bls',
+    title: 'BLS / CPR Healthcare Provider',
+    category: 'Clinical',
+    credential_number: '',
+    expiration_date: '',
+    ceu_earned: 0,
+    ceu_target: 0,
+    reference_url: '',
+    notes: '2-year CPR / AED renewal card.',
+  },
+  {
+    id: 'cred-ypt',
+    title: 'Scouting America Youth Protection (YPT)',
+    category: 'Scouting',
+    credential_number: '',
+    expiration_date: '',
+    ceu_earned: 0,
+    ceu_target: 0,
+    reference_url: '',
+    notes: 'Required current YPT for Merit Badge Counselor & Frontier District Unit Commissioner.',
+  },
+  {
+    id: 'cred-pa-clearances',
+    title: 'PA Child Abuse & State Clearances',
+    category: 'Scouting',
+    credential_number: '',
+    expiration_date: '',
+    ceu_earned: 0,
+    ceu_target: 0,
+    reference_url: '',
+    notes: 'PA volunteer / clinical background clearances.',
+  },
+]
 
 export const ALL_CLINICS = [
   // Pennsylvania (40 Clinics)
@@ -177,6 +230,12 @@ function readDb(): BootstrapData {
       // Always refresh full 51-location clinic directory while preserving all user shifts & logs
       parsed.clinics = ALL_CLINICS
       parsed.timeEntries = Array.isArray(parsed.timeEntries) ? parsed.timeEntries : []
+      parsed.clinicPlaybooks = Array.isArray(parsed.clinicPlaybooks) ? parsed.clinicPlaybooks : []
+      parsed.credentials =
+        Array.isArray(parsed.credentials) && parsed.credentials.length > 0
+          ? parsed.credentials
+          : DEFAULT_CREDENTIALS
+      parsed.commissionerLogs = Array.isArray(parsed.commissionerLogs) ? parsed.commissionerLogs : []
       if (parsed.settings?.purgedDemoUnknownNames_v180 !== 'true') {
         parsed.scoutProgress = (parsed.scoutProgress || []).filter(
           (p) => !UNKNOWN_DEMO_NAMES.has(p.scout_name) && p.troop !== 'Troop 595G'
@@ -555,6 +614,85 @@ export const offlineStore = {
     return { ok: true }
   },
 
+  saveClinicPlaybook(
+    clinicId: string,
+    payload: Omit<ClinicPlaybook, 'clinic_id' | 'updated_at_ms'>
+  ): ClinicPlaybook {
+    const db = readDb()
+    const item: ClinicPlaybook = {
+      clinic_id: clinicId,
+      door_codes: (payload.door_codes || '').trim(),
+      parking_note: (payload.parking_note || '').trim(),
+      provider_prefs: (payload.provider_prefs || '').trim(),
+      wifi_info: (payload.wifi_info || '').trim(),
+      lunch_spot: (payload.lunch_spot || '').trim(),
+      notes: (payload.notes || '').trim(),
+      updated_at_ms: Date.now(),
+    }
+    const list = db.clinicPlaybooks || []
+    const idx = list.findIndex((p) => p.clinic_id === clinicId)
+    if (idx >= 0) list[idx] = item
+    else list.push(item)
+    db.clinicPlaybooks = [...list]
+    writeDb(db)
+    return item
+  },
+
+  saveCredential(payload: Omit<CredentialItem, 'id'> & { id?: string }): CredentialItem {
+    const db = readDb()
+    const item: CredentialItem = {
+      id: payload.id || uid(),
+      title: (payload.title || '').trim(),
+      category: payload.category || 'Clinical',
+      credential_number: (payload.credential_number || '').trim(),
+      expiration_date: payload.expiration_date || '',
+      ceu_earned: Number(payload.ceu_earned) || 0,
+      ceu_target: Number(payload.ceu_target) || 0,
+      reference_url: (payload.reference_url || '').trim(),
+      notes: (payload.notes || '').trim(),
+    }
+    const list = db.credentials || []
+    const idx = list.findIndex((c) => c.id === item.id)
+    if (idx >= 0) list[idx] = item
+    else list.push(item)
+    db.credentials = [...list]
+    writeDb(db)
+    return item
+  },
+
+  deleteCredential(id: string) {
+    const db = readDb()
+    db.credentials = (db.credentials || []).filter((c) => c.id !== id)
+    writeDb(db)
+    return { ok: true }
+  },
+
+  saveCommissionerLog(payload: Omit<CommissionerLog, 'id'> & { id?: string }): CommissionerLog {
+    const db = readDb()
+    const item: CommissionerLog = {
+      id: payload.id || uid(),
+      unit_name: (payload.unit_name || '').trim(),
+      contact_date: payload.contact_date || todayIso(),
+      touchpoint_type: payload.touchpoint_type || 'Unit Visit',
+      health_status: payload.health_status || 'Strong',
+      notes: (payload.notes || '').trim(),
+    }
+    const list = db.commissionerLogs || []
+    const idx = list.findIndex((l) => l.id === item.id)
+    if (idx >= 0) list[idx] = item
+    else list.unshift(item)
+    db.commissionerLogs = [...list].sort((a, b) => b.contact_date.localeCompare(a.contact_date))
+    writeDb(db)
+    return item
+  },
+
+  deleteCommissionerLog(id: string) {
+    const db = readDb()
+    db.commissionerLogs = (db.commissionerLogs || []).filter((l) => l.id !== id)
+    writeDb(db)
+    return { ok: true }
+  },
+
   mergeUniversalSync(incoming: Partial<BootstrapData>): BootstrapData {
     const db = readDb()
     const mergeById = <T extends { id: string }>(current: T[], next?: T[]): T[] => {
@@ -576,6 +714,19 @@ export const offlineStore = {
     db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
     db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
     db.timeEntries = mergeById(db.timeEntries || [], incoming.timeEntries)
+    db.credentials = mergeById(db.credentials || [], incoming.credentials)
+    db.commissionerLogs = mergeById(db.commissionerLogs || [], incoming.commissionerLogs)
+
+    if (Array.isArray(incoming.clinicPlaybooks) && incoming.clinicPlaybooks.length > 0) {
+      const pbMap = new Map<string, ClinicPlaybook>()
+      for (const p of db.clinicPlaybooks || []) pbMap.set(p.clinic_id, p)
+      for (const p of incoming.clinicPlaybooks) {
+        if (p?.clinic_id) {
+          pbMap.set(p.clinic_id, { ...(pbMap.get(p.clinic_id) || ({} as ClinicPlaybook)), ...p })
+        }
+      }
+      db.clinicPlaybooks = Array.from(pbMap.values())
+    }
 
     if (Array.isArray(incoming.journalEntries)) {
       for (const j of incoming.journalEntries) {

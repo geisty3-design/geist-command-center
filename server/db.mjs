@@ -219,9 +219,49 @@ export function getDb() {
       break_start_epoch_ms INTEGER NOT NULL DEFAULT 0,
       notes TEXT NOT NULL DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS clinic_playbooks (
+      clinic_id TEXT PRIMARY KEY,
+      door_codes TEXT NOT NULL DEFAULT '',
+      parking_note TEXT NOT NULL DEFAULT '',
+      provider_prefs TEXT NOT NULL DEFAULT '',
+      wifi_info TEXT NOT NULL DEFAULT '',
+      lunch_spot TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      updated_at_ms INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS credentials_vault (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Clinical',
+      credential_number TEXT NOT NULL DEFAULT '',
+      expiration_date TEXT NOT NULL DEFAULT '',
+      ceu_earned REAL NOT NULL DEFAULT 0,
+      ceu_target REAL NOT NULL DEFAULT 0,
+      reference_url TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS commissioner_logs (
+      id TEXT PRIMARY KEY,
+      unit_name TEXT NOT NULL,
+      contact_date TEXT NOT NULL,
+      touchpoint_type TEXT NOT NULL DEFAULT 'Unit Visit',
+      health_status TEXT NOT NULL DEFAULT 'Strong',
+      notes TEXT NOT NULL DEFAULT ''
+    );
   `)
 
   seedIfNeeded(db)
+  const credStmt = db.prepare(
+    'INSERT OR IGNORE INTO credentials_vault (id, title, category, credential_number, expiration_date, ceu_earned, ceu_target, reference_url, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  )
+  credStmt.run('cred-ccma', 'CCMA Certification (NHA)', 'Clinical', '', '', 0, 10, '', 'Track renewal date & 10.0 continuing education (CEU) credits per 2-year cycle.')
+  credStmt.run('cred-bls', 'BLS / CPR Healthcare Provider', 'Clinical', '', '', 0, 0, '', '2-year CPR / AED renewal card.')
+  credStmt.run('cred-ypt', 'Scouting America Youth Protection (YPT)', 'Scouting', '', '', 0, 0, '', 'Required current YPT for Merit Badge Counselor & Frontier District Unit Commissioner.')
+  credStmt.run('cred-pa-clearances', 'PA Child Abuse & State Clearances', 'Scouting', '', '', 0, 0, '', 'PA volunteer / clinical background clearances.')
+
   dbInstance = db
   return db
 }
@@ -512,6 +552,9 @@ export function getBootstrapData() {
   const downtimeGames = db.prepare('SELECT * FROM downtime_games ORDER BY id ASC').all()
   const phillyTeams = db.prepare('SELECT * FROM philly_teams ORDER BY id ASC').all()
   const timeEntries = db.prepare('SELECT * FROM time_entries ORDER BY date DESC, clock_in_epoch_ms DESC, clock_in_time DESC').all()
+  const clinicPlaybooks = db.prepare('SELECT * FROM clinic_playbooks').all()
+  const credentials = db.prepare('SELECT * FROM credentials_vault ORDER BY category ASC, title ASC').all()
+  const commissionerLogs = db.prepare('SELECT * FROM commissioner_logs ORDER BY contact_date DESC, id DESC').all()
 
   return {
     settings,
@@ -529,5 +572,8 @@ export function getBootstrapData() {
     downtimeGames,
     phillyTeams,
     timeEntries,
+    clinicPlaybooks,
+    credentials,
+    commissionerLogs,
   }
 }

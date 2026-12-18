@@ -467,6 +467,36 @@ export async function handleApiRequest(req, res) {
         }
       }
 
+      if (Array.isArray(body.clinicPlaybooks)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO clinic_playbooks (clinic_id, door_codes, parking_note, provider_prefs, wifi_info, lunch_spot, notes, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        for (const pb of body.clinicPlaybooks) {
+          if (!pb?.clinic_id) continue
+          stmt.run(pb.clinic_id, pb.door_codes || '', pb.parking_note || '', pb.provider_prefs || '', pb.wifi_info || '', pb.lunch_spot || '', pb.notes || '', Number(pb.updated_at_ms || Date.now()))
+        }
+      }
+
+      if (Array.isArray(body.credentials)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO credentials_vault (id, title, category, credential_number, expiration_date, ceu_earned, ceu_target, reference_url, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        for (const c of body.credentials) {
+          if (!c?.id || !c?.title) continue
+          stmt.run(c.id, c.title, c.category || 'Clinical', c.credential_number || '', c.expiration_date || '', Number(c.ceu_earned || 0), Number(c.ceu_target || 0), c.reference_url || '', c.notes || '')
+        }
+      }
+
+      if (Array.isArray(body.commissionerLogs)) {
+        const stmt = db.prepare(
+          'INSERT OR REPLACE INTO commissioner_logs (id, unit_name, contact_date, touchpoint_type, health_status, notes) VALUES (?, ?, ?, ?, ?, ?)'
+        )
+        for (const l of body.commissionerLogs) {
+          if (!l?.id || !l?.unit_name) continue
+          stmt.run(l.id, l.unit_name, l.contact_date || '', l.touchpoint_type || 'Unit Visit', l.health_status || 'Strong', l.notes || '')
+        }
+      }
+
       return sendJson(res, 200, getBootstrapData())
     }
 
@@ -518,6 +548,77 @@ export async function handleApiRequest(req, res) {
     if (method === 'DELETE' && pathname.startsWith('/api/time-entries/')) {
       const id = pathname.split('/').pop()
       db.prepare('DELETE FROM time_entries WHERE id = ?').run(id)
+      return sendJson(res, 200, { ok: true })
+    }
+
+    // PUT /api/clinic-playbooks/:clinicId
+    if (method === 'PUT' && pathname.startsWith('/api/clinic-playbooks/')) {
+      const clinicId = pathname.split('/').pop()
+      const body = await readJsonBody(req)
+      const nowMs = Date.now()
+      db.prepare(
+        'INSERT OR REPLACE INTO clinic_playbooks (clinic_id, door_codes, parking_note, provider_prefs, wifi_info, lunch_spot, notes, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        clinicId,
+        String(body.door_codes || '').trim(),
+        String(body.parking_note || '').trim(),
+        String(body.provider_prefs || '').trim(),
+        String(body.wifi_info || '').trim(),
+        String(body.lunch_spot || '').trim(),
+        String(body.notes || '').trim(),
+        nowMs
+      )
+      return sendJson(res, 200, db.prepare('SELECT * FROM clinic_playbooks WHERE clinic_id = ?').get(clinicId))
+    }
+
+    // POST /api/credentials
+    if (method === 'POST' && pathname === '/api/credentials') {
+      const body = await readJsonBody(req)
+      const id = body.id || crypto.randomUUID()
+      db.prepare(
+        'INSERT OR REPLACE INTO credentials_vault (id, title, category, credential_number, expiration_date, ceu_earned, ceu_target, reference_url, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        id,
+        String(body.title || '').trim(),
+        body.category === 'Scouting' ? 'Scouting' : 'Clinical',
+        String(body.credential_number || '').trim(),
+        String(body.expiration_date || '').trim(),
+        Math.max(0, Number(body.ceu_earned || 0)),
+        Math.max(0, Number(body.ceu_target || 0)),
+        String(body.reference_url || '').trim(),
+        String(body.notes || '').trim()
+      )
+      return sendJson(res, 201, db.prepare('SELECT * FROM credentials_vault WHERE id = ?').get(id))
+    }
+
+    // DELETE /api/credentials/:id
+    if (method === 'DELETE' && pathname.startsWith('/api/credentials/')) {
+      const id = pathname.split('/').pop()
+      db.prepare('DELETE FROM credentials_vault WHERE id = ?').run(id)
+      return sendJson(res, 200, { ok: true })
+    }
+
+    // POST /api/commissioner-logs
+    if (method === 'POST' && pathname === '/api/commissioner-logs') {
+      const body = await readJsonBody(req)
+      const id = body.id || crypto.randomUUID()
+      db.prepare(
+        'INSERT OR REPLACE INTO commissioner_logs (id, unit_name, contact_date, touchpoint_type, health_status, notes) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(
+        id,
+        String(body.unit_name || '').trim(),
+        String(body.contact_date || formatIsoDate(new Date())).trim(),
+        String(body.touchpoint_type || 'Unit Visit').trim(),
+        String(body.health_status || 'Strong').trim(),
+        String(body.notes || '').trim()
+      )
+      return sendJson(res, 201, db.prepare('SELECT * FROM commissioner_logs WHERE id = ?').get(id))
+    }
+
+    // DELETE /api/commissioner-logs/:id
+    if (method === 'DELETE' && pathname.startsWith('/api/commissioner-logs/')) {
+      const id = pathname.split('/').pop()
+      db.prepare('DELETE FROM commissioner_logs WHERE id = ?').run(id)
       return sendJson(res, 200, { ok: true })
     }
 

@@ -1,6 +1,9 @@
 import type {
   BootstrapData,
+  ClinicPlaybook,
+  CommissionerLog,
   CouncilEvent,
+  CredentialItem,
   DowntimeGame,
   FamilyItem,
   JournalEntry,
@@ -285,6 +288,44 @@ export const api = {
     request<{ ok: boolean }>(
       `/api/time-entries/${id}`,
       () => offlineStore.deleteTimeEntry(id),
+      { method: 'DELETE' }
+    ),
+
+  saveClinicPlaybook: (
+    clinicId: string,
+    payload: Omit<ClinicPlaybook, 'clinic_id' | 'updated_at_ms'>
+  ) =>
+    request<ClinicPlaybook>(
+      `/api/clinic-playbooks/${clinicId}`,
+      () => offlineStore.saveClinicPlaybook(clinicId, payload),
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+
+  saveCredential: (payload: Omit<CredentialItem, 'id'> & { id?: string }) =>
+    request<CredentialItem>(
+      '/api/credentials',
+      () => offlineStore.saveCredential(payload),
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  deleteCredential: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/credentials/${id}`,
+      () => offlineStore.deleteCredential(id),
+      { method: 'DELETE' }
+    ),
+
+  saveCommissionerLog: (payload: Omit<CommissionerLog, 'id'> & { id?: string }) =>
+    request<CommissionerLog>(
+      '/api/commissioner-logs',
+      () => offlineStore.saveCommissionerLog(payload),
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  deleteCommissionerLog: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/commissioner-logs/${id}`,
+      () => offlineStore.deleteCommissionerLog(id),
       { method: 'DELETE' }
     ),
 }

@@ -30,6 +30,7 @@ import type {
   Shift,
 } from '../types'
 import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
+import { CopyYptBlueCardButton } from './FieldPowerPackWidgets'
 import {
   formatDisplayDate,
   formatTime12h,
@@ -1504,6 +1505,9 @@ export function WeeklyRhythmModule({
                         {sp.notes && (
                           <p className="text-[11px] text-[var(--ink-secondary)] italic">{sp.notes}</p>
                         )}
+                        <div className="pt-1">
+                          <CopyYptBlueCardButton progress={sp} badge={selectedBadge} />
+                        </div>
                       </div>
                     ))}
                   </div>

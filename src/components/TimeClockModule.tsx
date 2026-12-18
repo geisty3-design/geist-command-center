@@ -13,7 +13,12 @@ import {
   Square,
   Trash2,
 } from 'lucide-react'
-import type { Clinic, Shift, TimeEntry } from '../types'
+import type { Clinic, ClinicPlaybook, Shift, TimeEntry } from '../types'
+import {
+  ClinicSitePlaybookAndGearCard,
+  GpsClinicRadarBanner,
+  PaycheckAndCsvExportCard,
+} from './FieldPowerPackWidgets'
 import {
   decimalHours,
   formatDisplayDate,
@@ -36,10 +41,17 @@ interface TimeClockModuleProps {
   clinics: Clinic[]
   shifts: Shift[]
   timeEntries: TimeEntry[]
+  clinicPlaybooks?: ClinicPlaybook[]
+  settings?: Record<string, string>
   activeVehicleName?: string
   onCreateTimeEntry: (payload: Omit<TimeEntry, 'id'> & { id?: string }) => Promise<TimeEntry>
   onUpdateTimeEntry: (id: string, payload: Partial<TimeEntry>) => Promise<TimeEntry>
   onDeleteTimeEntry: (id: string) => Promise<void>
+  onSavePlaybook?: (
+    clinicId: string,
+    payload: Omit<ClinicPlaybook, 'clinic_id' | 'updated_at_ms'>
+  ) => Promise<void>
+  onSaveSettings?: (patch: Record<string, string>) => Promise<void>
   onAutoApplyShiftMileageOnClockOut?: (params: {
     date: string
     clinic_id: string
@@ -52,10 +64,14 @@ export function TimeClockModule({
   clinics,
   shifts,
   timeEntries,
+  clinicPlaybooks = [],
+  settings = {},
   activeVehicleName = 'My 2023 Kia Soul',
   onCreateTimeEntry,
   onUpdateTimeEntry,
   onDeleteTimeEntry,
+  onSavePlaybook,
+  onSaveSettings,
   onAutoApplyShiftMileageOnClockOut,
 }: TimeClockModuleProps) {
   const today = todayIso()
@@ -382,6 +398,30 @@ export function TimeClockModule({
           Add Manual Punch
         </button>
       </div>
+
+      {/* GPS Clinic Arrival / Departure Radar */}
+      <GpsClinicRadarBanner
+        clinics={clinics}
+        activeEntry={activeEntry}
+        onClockInClinic={async (cid) => {
+          setSelectedClinicId(cid)
+          if (activeEntry) return
+          const ts = Date.now()
+          await onCreateTimeEntry({
+            date: todayIso(),
+            clinic_id: cid,
+            clock_in_time: nowHhMm(),
+            clock_out_time: '',
+            clock_in_epoch_ms: ts,
+            clock_out_epoch_ms: 0,
+            break_minutes: 0,
+            break_start_epoch_ms: 0,
+            notes: punchNotes.trim(),
+          })
+          setPunchNotes('')
+        }}
+        onClockOutActive={() => void handleClockOut()}
+      />
 
       {/* Top Row: Live Time Clock Hero + Weekly / Pay-Period Hours Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -939,6 +979,43 @@ export function TimeClockModule({
           </div>
         )}
       </section>
+
+      {/* Active / Selected Clinic Site Playbook & Night-Before Shift Pack */}
+      {onSavePlaybook && (() => {
+        const focusClinicId = activeEntry?.clinic_id || selectedClinicId
+        const focusClinic = focusClinicId && focusClinicId !== 'admin' ? clinicById[focusClinicId] : undefined
+        if (!focusClinic) return null
+        return (
+          <ClinicSitePlaybookAndGearCard
+            clinic={focusClinic}
+            playbook={clinicPlaybooks.find((p) => p.clinic_id === focusClinic.id)}
+            settings={settings}
+            onSavePlaybook={onSavePlaybook}
+            onSaveSettings={onSaveSettings}
+          />
+        )
+      })()}
+
+      {/* Paycheck & Mileage Expense Audit + 1-Tap CSV Export */}
+      <PaycheckAndCsvExportCard
+        scopedEntries={scopedEntries}
+        scopedRegularHours={scopedRegularHours}
+        scopedOvertimeHours={scopedOvertimeHours}
+        shifts={shifts}
+        clinics={clinics}
+        settings={settings}
+        scopeStartIso={
+          scope === 'week'
+            ? mondayIso
+            : scope === 'pay14'
+              ? pay14StartIso
+              : scope === 'month'
+                ? `${currentMonthPrefix}-01`
+                : undefined
+        }
+        scopeEndIso={scope === 'week' ? sundayIso : scope === 'pay14' ? today : undefined}
+        onSaveSettings={onSaveSettings}
+      />
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { FamilyItem, FamilyLane } from '../types'
 import { daysBetween, formatDisplayDate, todayIso } from '../utils/date'
+import { BicyflAndDiamondSidelineCard } from './FieldPowerPackWidgets'
 
 interface FamilyHubModuleProps {
   items: FamilyItem[]
@@ -203,6 +204,9 @@ export function FamilyHubModule({
           </button>
         </div>
       </div>
+
+      {/* Built-in Offline BICYFL Football Scorekeeper & Chase/Aubree Sideline Counter */}
+      <BicyflAndDiamondSidelineCard onSaveToFamilyLane={onCreateItem} />
 
       {/* Diamond Scorekeeper Connected App Banner */}
       <div

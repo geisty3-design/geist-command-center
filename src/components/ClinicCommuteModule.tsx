@@ -18,7 +18,11 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react'
-import type { Clinic, ServiceLog, Shift, Vehicle } from '../types'
+import type { Clinic, ClinicPlaybook, CredentialItem, ServiceLog, Shift, Vehicle } from '../types'
+import {
+  ClinicSitePlaybookAndGearCard,
+  CredentialsAndCeuVaultCard,
+} from './FieldPowerPackWidgets'
 import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
@@ -50,8 +54,16 @@ interface ClinicCommuteModuleProps {
   vehicles: Vehicle[]
   serviceLogs: ServiceLog[]
   activeVehicleId: string
+  clinicPlaybooks?: ClinicPlaybook[]
+  credentials?: CredentialItem[]
   settings?: Record<string, string>
   onSaveSettings?: (patch: Record<string, string>) => Promise<void>
+  onSavePlaybook?: (
+    clinicId: string,
+    payload: Omit<ClinicPlaybook, 'clinic_id' | 'updated_at_ms'>
+  ) => Promise<void>
+  onSaveCredential?: (payload: Omit<CredentialItem, 'id'> & { id?: string }) => Promise<void>
+  onDeleteCredential?: (id: string) => Promise<void>
   syncedGeistKeys?: Set<string>
   onSyncShiftToGoogle?: (shift: Shift) => void
   onSelectVehicle: (vehicleId: string) => Promise<void>
@@ -83,8 +95,13 @@ export function ClinicCommuteModule({
   vehicles,
   serviceLogs,
   activeVehicleId,
+  clinicPlaybooks = [],
+  credentials = [],
   settings = {},
   onSaveSettings,
+  onSavePlaybook,
+  onSaveCredential,
+  onDeleteCredential,
   syncedGeistKeys,
   onSyncShiftToGoogle,
   onSelectVehicle,
@@ -1157,6 +1174,26 @@ export function ClinicCommuteModule({
           })}
         </div>
       </section>
+
+      {/* Clinic Site Playbook & Night-Before Shift Pack Checklist */}
+      {selectedClinic && onSavePlaybook && (
+        <ClinicSitePlaybookAndGearCard
+          clinic={selectedClinic}
+          playbook={clinicPlaybooks.find((p) => p.clinic_id === selectedClinic.id)}
+          settings={settings}
+          onSavePlaybook={onSavePlaybook}
+          onSaveSettings={onSaveSettings}
+        />
+      )}
+
+      {/* CCMA, BLS & Scouting America YPT Renewal + CEU Vault */}
+      {onSaveCredential && onDeleteCredential && (
+        <CredentialsAndCeuVaultCard
+          credentials={credentials}
+          onSaveCredential={onSaveCredential}
+          onDeleteCredential={onDeleteCredential}
+        />
+      )}
     </div>
   )
 }

@@ -12,12 +12,18 @@ import {
   Moon,
   PanelRightClose,
   PanelRightOpen,
+  Search,
   Sun,
   Users,
 } from 'lucide-react'
 import { api } from './api'
 import type { BootstrapData, CouncilEvent, FamilyItem, MbSession, Shift, TabId } from './types'
 import { CommandCenterBriefing } from './components/CommandCenterBriefing'
+import {
+  FrontierCommissionerCard,
+  GlobalCommandSearchModal,
+  WeatherAndVoiceBriefingCard,
+} from './components/FieldPowerPackWidgets'
 import { UnifiedCalendarModule } from './components/UnifiedCalendarModule'
 import { WeeklyRhythmModule } from './components/WeeklyRhythmModule'
 import { TimeClockModule } from './components/TimeClockModule'
@@ -71,10 +77,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('rhythm')
   const [darkMode, setDarkMode] = useState(false)
   const [showSidebarWidget, setShowSidebarWidget] = useState(true)
+  const [showSpotlightSearch, setShowSpotlightSearch] = useState(false)
   const [phillySyncing, setPhillySyncing] = useState(false)
   const [phillySyncStatus, setPhillySyncStatus] = useState(
     'Offline cache ready — auto-syncs live ESPN scores when online'
   )
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setShowSpotlightSearch((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   // Persistent Command Center Google Services State (stays live across all tabs!)
   const [showGoogleHub, setShowGoogleHub] = useState(false)
@@ -414,11 +432,11 @@ export default function App() {
                   Geist Command Center
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v2.0.0
+                  Eagle Patrol · Wood Badge · v2.1.0
                 </span>
               </div>
               <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">
-                Birdsboro, PA · Frontier District · Travel CCMA · Time Clock &amp; Autopilot
+                Birdsboro, PA · Frontier District · Travel CCMA · Time Clock, Radar &amp; Autopilot
               </p>
             </div>
           </div>
@@ -443,6 +461,20 @@ export default function App() {
                 </span>
               </button>
             )}
+
+            <button
+              id="open-spotlight-search-btn"
+              type="button"
+              onClick={() => setShowSpotlightSearch(true)}
+              title="Command Spotlight Search (Ctrl+K / ⌘K)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Search</span>
+              <span className="hidden lg:inline px-1.5 py-0.2 rounded bg-[var(--surface-muted)] font-mono text-[10px]">
+                ⌘K
+              </span>
+            </button>
 
             <button
               id="open-google-hub-btn"
@@ -564,6 +596,8 @@ export default function App() {
                   onSyncFamilyItem={handleManualSyncFamilyItem}
                 />
 
+                <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />
+
                 <WeeklyRhythmModule
                   guardrails={data.guardrails}
                   meritBadges={data.meritBadges}
@@ -682,6 +716,35 @@ export default function App() {
                     }
                   }}
                 />
+
+                <FrontierCommissionerCard
+                  logs={data.commissionerLogs || []}
+                  onSaveLog={async (payload) => {
+                    const saved = await api.saveCommissionerLog(payload)
+                    setData((prev) => {
+                      if (!prev) return prev
+                      const next = [
+                        saved,
+                        ...(prev.commissionerLogs || []).filter((l) => l.id !== saved.id),
+                      ].sort((a, b) => b.contact_date.localeCompare(a.contact_date))
+                      const updated = { ...prev, commissionerLogs: next }
+                      scheduleAutoDriveBackup(updated)
+                      return updated
+                    })
+                  }}
+                  onDeleteLog={async (id) => {
+                    await api.deleteCommissionerLog(id)
+                    setData((prev) => {
+                      if (!prev) return prev
+                      const updated = {
+                        ...prev,
+                        commissionerLogs: (prev.commissionerLogs || []).filter((l) => l.id !== id),
+                      }
+                      scheduleAutoDriveBackup(updated)
+                      return updated
+                    })
+                  }}
+                />
               </>
             )}
 
@@ -780,10 +843,29 @@ export default function App() {
                 clinics={data.clinics}
                 shifts={data.shifts}
                 timeEntries={data.timeEntries || []}
+                clinicPlaybooks={data.clinicPlaybooks || []}
+                settings={data.settings}
                 activeVehicleName={
                   data.vehicles.find((v) => v.id === (data.settings.activeVehicleId || 'kia-2023'))?.name ||
                   'My 2023 Kia Soul'
                 }
+                onSaveSettings={async (patch) => {
+                  const res = await api.saveSettings(patch)
+                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
+                onSavePlaybook={async (clinicId, payload) => {
+                  const saved = await api.saveClinicPlaybook(clinicId, payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const next = [
+                      saved,
+                      ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                    ]
+                    const updated = { ...prev, clinicPlaybooks: next }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                }}
                 onCreateTimeEntry={async (payload) => {
                   const created = await api.createTimeEntry(payload)
                   setData((prev) => {
@@ -879,10 +961,51 @@ export default function App() {
                 vehicles={data.vehicles}
                 serviceLogs={data.serviceLogs}
                 activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                clinicPlaybooks={data.clinicPlaybooks || []}
+                credentials={data.credentials || []}
                 settings={data.settings}
                 onSaveSettings={async (patch) => {
                   const res = await api.saveSettings(patch)
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                }}
+                onSavePlaybook={async (clinicId, payload) => {
+                  const saved = await api.saveClinicPlaybook(clinicId, payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const next = [
+                      saved,
+                      ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                    ]
+                    const updated = { ...prev, clinicPlaybooks: next }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                }}
+                onSaveCredential={async (payload) => {
+                  const saved = await api.saveCredential(payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const list = prev.credentials || []
+                    const exists = list.some((c) => c.id === saved.id)
+                    const next = exists
+                      ? list.map((c) => (c.id === saved.id ? saved : c))
+                      : [...list, saved]
+                    const updated = { ...prev, credentials: next }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                }}
+                onDeleteCredential={async (id) => {
+                  await api.deleteCredential(id)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const updated = {
+                      ...prev,
+                      credentials: (prev.credentials || []).filter((c) => c.id !== id),
+                    }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
                 }}
                 syncedGeistKeys={syncedGeistKeys}
                 onSyncShiftToGoogle={handleManualSyncShift}
@@ -1109,10 +1232,19 @@ export default function App() {
       {/* Grounded Footer */}
       <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <span>Geist Command Center v2.0.0 · Offline-First PWA &amp; SQLite Dashboard</span>
+          <span>Geist Command Center v2.1.0 · Offline-First PWA &amp; SQLite Dashboard</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
+
+      {showSpotlightSearch && (
+        <GlobalCommandSearchModal
+          data={data}
+          googleEvents={googleEvents}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+          onClose={() => setShowSpotlightSearch(false)}
+        />
+      )}
 
       {showGoogleHub && (
         <GoogleHubModal

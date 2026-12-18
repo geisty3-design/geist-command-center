@@ -158,6 +158,38 @@ export interface TimeEntry {
   notes: string
 }
 
+export interface ClinicPlaybook {
+  clinic_id: string
+  door_codes: string
+  parking_note: string
+  provider_prefs: string
+  wifi_info: string
+  lunch_spot: string
+  notes: string
+  updated_at_ms: number
+}
+
+export interface CredentialItem {
+  id: string
+  title: string
+  category: 'Clinical' | 'Scouting'
+  credential_number: string
+  expiration_date: string
+  ceu_earned: number
+  ceu_target: number
+  reference_url: string
+  notes: string
+}
+
+export interface CommissionerLog {
+  id: string
+  unit_name: string
+  contact_date: string
+  touchpoint_type: string
+  health_status: string
+  notes: string
+}
+
 export interface BootstrapData {
   settings: Record<string, string>
   guardrails: Record<number, GuardrailRule>
@@ -174,7 +206,11 @@ export interface BootstrapData {
   downtimeGames: DowntimeGame[]
   phillyTeams: PhillyTeam[]
   timeEntries: TimeEntry[]
+  clinicPlaybooks: ClinicPlaybook[]
+  credentials: CredentialItem[]
+  commissionerLogs: CommissionerLog[]
 }
 
 export type TabId = 'rhythm' | 'calendar' | 'clock' | 'commute' | 'family' | 'journal' | 'downtime'
+
 
