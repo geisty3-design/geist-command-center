@@ -164,10 +164,15 @@ export function WeeklyRhythmModule({
     () => Object.fromEntries(clinics.map((c) => [c.id, c])),
     [clinics]
   )
-  const externalGoogleEvents = useMemo(
-    () => googleEvents.filter((ev) => !ev.geistSyncKey),
-    [googleEvents]
-  )
+  const externalGoogleEvents = useMemo(() => {
+    const activeLocalKeys = new Set<string>([
+      ...shifts.map((s) => `shift:${s.id}`),
+      ...mbSessions.map((m) => `mb:${m.id}`),
+      ...councilEvents.map((c) => `council:${c.id}`),
+      ...familyItems.map((f) => `family:${f.id}`),
+    ])
+    return googleEvents.filter((ev) => !ev.geistSyncKey || !activeLocalKeys.has(ev.geistSyncKey))
+  }, [googleEvents, shifts, mbSessions, councilEvents, familyItems])
 
   const selectedDayAgenda = useMemo(() => {
     const items: {

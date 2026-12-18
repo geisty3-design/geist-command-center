@@ -84,19 +84,40 @@ export function computeLeaveByLocal(startTime: string, driveMinutes: number, buf
 export const DEFAULT_DEDUCTION_MILES = 6.9
 export const DEFAULT_RATE_PER_MILE = 0.76
 
+export const NON_REIMBURSABLE_CLINIC_IDS = new Set([
+  'pottstown',
+  'douglassville',
+  'exeter',
+  'wyomissing',
+  'west-lawn',
+])
+
+export function isClinicReimbursable(clinicIdOrName?: string): boolean {
+  if (!clinicIdOrName) return true
+  const norm = clinicIdOrName.trim().toLowerCase()
+  if (NON_REIMBURSABLE_CLINIC_IDS.has(norm)) return false
+  return !['pottstown', 'douglassville', 'exeter', 'wyomissing', 'west lawn', 'west-lawn'].some(
+    (prefix) => norm.startsWith(prefix) || norm === prefix
+  )
+}
+
 export function computeReimbursableMiles(
   roundTripMiles: number,
-  deductionMiles: number = DEFAULT_DEDUCTION_MILES
+  deductionMiles: number = DEFAULT_DEDUCTION_MILES,
+  clinicId?: string
 ): number {
+  if (!isClinicReimbursable(clinicId)) return 0
   return Math.max(0, Math.round((roundTripMiles - deductionMiles) * 10) / 10)
 }
 
 export function computeReimbursementDollars(
   roundTripMiles: number,
   deductionMiles: number = DEFAULT_DEDUCTION_MILES,
-  ratePerMile: number = DEFAULT_RATE_PER_MILE
+  ratePerMile: number = DEFAULT_RATE_PER_MILE,
+  clinicId?: string
 ): number {
-  return Math.round(computeReimbursableMiles(roundTripMiles, deductionMiles) * ratePerMile * 100) / 100
+  if (!isClinicReimbursable(clinicId)) return 0
+  return Math.round(computeReimbursableMiles(roundTripMiles, deductionMiles, clinicId) * ratePerMile * 100) / 100
 }
 
 export function formatUsd(amount: number): string {

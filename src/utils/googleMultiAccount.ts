@@ -297,34 +297,56 @@ export function buildGoogleCalendarTemplateUrl(params: {
   return `https://calendar.google.com/calendar/render?${q.toString()}`
 }
 
-// 1. Multi-Account Google Calendar (Reads User's Own Primary Calendars Only from -35d to +90d)
+// 1. Multi-Account Google Calendar (Reads ALL Visible Calendars & ALL Non-Cancelled Events from -90d to +365d)
 export async function fetchMultiAccountCalendarEvents(
   accounts: ConnectedGoogleAccount[]
 ): Promise<WebGoogleCalendarEvent[]> {
   const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
   if (active.length === 0) return []
 
-  const timeMin = encodeURIComponent(new Date(Date.now() - 35 * 24 * 3600_000).toISOString())
-  const timeMax = encodeURIComponent(new Date(Date.now() + 90 * 24 * 3600_000).toISOString())
+  const timeMin = encodeURIComponent(new Date(Date.now() - 90 * 24 * 3600_000).toISOString())
+  const timeMax = encodeURIComponent(new Date(Date.now() + 365 * 24 * 3600_000).toISOString())
 
   const lists = await Promise.all(
     active.map(async (acc) => {
       try {
-        // Strictly pull the signed-in user's own primary calendar so shared calendars / unknown people's names never leak in
-        const calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
+        // Pull every visible calendar in the user's Google Calendar sidebar (primary, secondary, shared, family, sports, work, holiday, subscribed)
+        let calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
+        try {
+          const listRes = await fetch(
+            'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250&showHidden=false&showDeleted=false',
+            { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+          )
+          if (listRes.ok) {
+            const listJson = await listRes.json()
+            const rawCals: Record<string, unknown>[] = Array.isArray(listJson.items) ? listJson.items : []
+            const discovered = rawCals
+              .filter((c) => !c.deleted && !c.hidden && c.selected !== false && String(c.id || '').trim().length > 0)
+              .slice(0, 50)
+              .map((c) => ({
+                id: String(c.id),
+                summary: String(c.summaryOverride || c.summary || acc.roleLabel).trim() || acc.roleLabel,
+              }))
+            if (discovered.length > 0) {
+              calTargets = discovered
+            }
+          }
+        } catch {
+          // Fall back to primary calendar if calendarList fails
+        }
 
         const perCal = await Promise.all(
           calTargets.map(async (cal) => {
             const encCalId = encodeURIComponent(cal.id)
             const res = await fetch(
-              `https://www.googleapis.com/calendar/v3/calendars/${encCalId}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${timeMin}&timeMax=${timeMax}`,
+              `https://www.googleapis.com/calendar/v3/calendars/${encCalId}/events?singleEvents=true&orderBy=startTime&maxResults=500&timeMin=${timeMin}&timeMax=${timeMax}`,
               { headers: { Authorization: `Bearer ${acc.accessToken}` } }
             )
             if (!res.ok) return []
             const data = await res.json()
             const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
             return items
-              .filter((ev) => ev.status !== 'cancelled' && String(ev.summary || '').trim().length > 0)
+              .filter((ev) => ev.status !== 'cancelled')
               .map((ev): WebGoogleCalendarEvent => {
                 const start = (ev.start || {}) as Record<string, string>
                 const end = (ev.end || {}) as Record<string, string>
@@ -341,6 +363,7 @@ export async function fetchMultiAccountCalendarEvents(
                 const desc = String(ev.description || '')
                 const extProps = (ev.extendedProperties as { private?: Record<string, string> } | undefined)?.private
                 const geistSyncKey = extProps?.geistSyncKey || extractGeistSyncKey(desc)
+                const cleanSummary = String(ev.summary || '').trim() || cal.summary || '(Calendar Event)'
 
                 return {
                   id: `${acc.email}-${cal.id}-${String(ev.id)}`,
@@ -349,7 +372,7 @@ export async function fetchMultiAccountCalendarEvents(
                   calendarName: cal.summary,
                   accountEmail: acc.email,
                   roleLabel: acc.roleLabel,
-                  title: String(ev.summary).trim(),
+                  title: cleanSummary,
                   dateIso,
                   timeLabel,
                   endTimeLabel,
@@ -375,7 +398,7 @@ export async function fetchMultiAccountCalendarEvents(
     .flat()
     .sort((a, b) => a.startMs - b.startMs)
     .filter((ev) => {
-      const dedupe = `${ev.accountEmail}|${ev.title}|${ev.dateIso}|${ev.timeLabel}`
+      const dedupe = `${ev.accountEmail}|${ev.calendarId}|${ev.rawEventId || ev.title}|${ev.dateIso}|${ev.timeLabel}`
       if (seen.has(dedupe)) return false
       seen.add(dedupe)
       return true

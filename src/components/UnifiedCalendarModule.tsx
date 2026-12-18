@@ -21,6 +21,7 @@ import {
   formatTime12h,
   formatUsd,
   getDayOfWeek,
+  isClinicReimbursable,
   todayIso,
 } from '../utils/date'
 import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
@@ -147,9 +148,16 @@ export function UnifiedCalendarModule({
       map[iso].push(entry)
     }
 
-    // 1. Google Calendar Events
+    const activeLocalKeys = new Set<string>([
+      ...data.shifts.map((s) => `shift:${s.id}`),
+      ...data.mbSessions.map((m) => `mb:${m.id}`),
+      ...data.councilEvents.map((c) => `council:${c.id}`),
+      ...data.familyItems.map((f) => `family:${f.id}`),
+    ])
+
+    // 1. Google Calendar Events (every event from every calendar; only skip in 'all' view if the exact local item is already rendered below)
     for (const ev of googleEvents) {
-      if (ev.geistSyncKey) continue
+      if (categoryFilter !== 'gcal' && ev.geistSyncKey && activeLocalKeys.has(ev.geistSyncKey)) continue
       const d = new Date(ev.startMs)
       const hhmm = ev.allDay
         ? '00:00'
@@ -171,7 +179,9 @@ export function UnifiedCalendarModule({
     // 2. Dermatology Partners Clinic Shifts
     for (const sh of data.shifts) {
       const c = clinicById[sh.clinic_id]
-      const payout = formatUsd(computeReimbursementDollars(sh.round_trip_miles, deductionMiles, ratePerMile))
+      const reimbLabel = isClinicReimbursable(sh.clinic_id)
+        ? `Net Reimb ${formatUsd(computeReimbursementDollars(sh.round_trip_miles, deductionMiles, ratePerMile, sh.clinic_id))}`
+        : '$0.00 Reimb (Home Office Rule)'
       push(sh.date, {
         id: `shift-${sh.id}`,
         sortKey: sh.start_time,
@@ -181,7 +191,7 @@ export function UnifiedCalendarModule({
         dotClass: 'bg-sky-600',
         barClass: 'bg-sky-600',
         title: `Derm Partners — ${c?.name || sh.clinic_id}`,
-        subtitle: `${sh.round_trip_miles} mi RT · Net Reimb ${payout} · ${
+        subtitle: `${sh.round_trip_miles} mi RT · ${reimbLabel} · ${
           sh.mileage_applied ? 'Mileage Applied' : 'Auto-Applies After Shift'
         }`,
       })

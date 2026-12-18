@@ -393,7 +393,7 @@ export default function App() {
                   Geist Command Center
                 </span>
                 <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v1.9.0
+                  Eagle Patrol · Wood Badge · v1.9.2
                 </span>
               </div>
               <p className="text-[11px] text-[var(--ink-secondary)] truncate hidden sm:block">

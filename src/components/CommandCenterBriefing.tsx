@@ -104,9 +104,15 @@ export function CommandCenterBriefing({
   // Merge Today's real Google Calendar events + Clinic Shifts + Merit Badges + Frontier Events + Family items
   const todayAgenda = useMemo(() => {
     const rows: BriefingAgendaItem[] = []
+    const activeLocalKeys = new Set<string>([
+      ...data.shifts.map((s) => `shift:${s.id}`),
+      ...data.mbSessions.map((m) => `mb:${m.id}`),
+      ...data.councilEvents.map((c) => `council:${c.id}`),
+      ...data.familyItems.map((f) => `family:${f.id}`),
+    ])
 
     googleEvents
-      .filter((ev) => ev.dateIso === today && !ev.geistSyncKey)
+      .filter((ev) => ev.dateIso === today && (!ev.geistSyncKey || !activeLocalKeys.has(ev.geistSyncKey)))
       .forEach((ev) => {
         const d = new Date(ev.startMs)
         const hhmm = ev.allDay

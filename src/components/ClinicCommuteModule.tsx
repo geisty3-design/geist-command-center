@@ -28,6 +28,7 @@ import {
   formatDisplayDate,
   formatTime12h,
   formatUsd,
+  isClinicReimbursable,
   todayIso,
 } from '../utils/date'
 
@@ -158,9 +159,10 @@ export function ClinicCommuteModule({
   }, [clinics, stateFilter, clinicSearch])
 
   const selectedClinic = clinicById[clinicId] || filteredClinics[0] || clinics[0]
+  const selectedIsReimbursable = selectedClinic ? isClinicReimbursable(selectedClinic.id) : true
   const previewRoundTrip = selectedClinic ? Number((selectedClinic.one_way_miles * 2).toFixed(1)) : 0
-  const previewReimbMiles = computeReimbursableMiles(previewRoundTrip, deductionMiles)
-  const previewReimbDollars = computeReimbursementDollars(previewRoundTrip, deductionMiles, ratePerMile)
+  const previewReimbMiles = computeReimbursableMiles(previewRoundTrip, deductionMiles, selectedClinic?.id)
+  const previewReimbDollars = computeReimbursementDollars(previewRoundTrip, deductionMiles, ratePerMile, selectedClinic?.id)
   const previewLeaveBy = selectedClinic
     ? computeLeaveByLocal(startTime, selectedClinic.est_drive_minutes, bufferMin)
     : ''
@@ -179,7 +181,7 @@ export function ClinicCommuteModule({
     () =>
       Number(
         scopedShifts
-          .reduce((sum, s) => sum + computeReimbursableMiles(s.round_trip_miles, deductionMiles), 0)
+          .reduce((sum, s) => sum + computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id), 0)
           .toFixed(1)
       ),
     [scopedShifts, deductionMiles]
@@ -189,7 +191,7 @@ export function ClinicCommuteModule({
       Number(
         scopedShifts
           .reduce(
-            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile),
+            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id),
             0
           )
           .toFixed(2)
@@ -206,7 +208,7 @@ export function ClinicCommuteModule({
       Number(
         shifts
           .reduce(
-            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile),
+            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id),
             0
           )
           .toFixed(2)
@@ -288,14 +290,17 @@ export function ClinicCommuteModule({
   const handleCopyExpenseReport = async () => {
     const lines = [
       `Dermatology Partners Mileage Reimbursement (${reimbScope === 'month' ? currentMonthPrefix : 'All Logged Shifts'})`,
-      `Origin: Birdsboro, PA 19508 | Base Deduction: -${deductionMiles} mi RT | Rate: ${formatUsd(ratePerMile)}/mi`,
+      `Origin: Birdsboro, PA 19508 | Base Deduction: -${deductionMiles} mi RT | Rate: ${formatUsd(ratePerMile)}/mi | Excluded Home Offices ($0): Pottstown, Douglassville, Exeter, Wyomissing, West Lawn`,
       '------------------------------------------------------------',
       ...[...scopedShifts]
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((s) => {
           const cName = clinicById[s.clinic_id]?.name || s.clinic_id
-          const rMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles)
-          const usd = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile))
+          if (!isClinicReimbursable(s.clinic_id)) {
+            return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT | Home Office Rule (No Reimb) | $0.00`
+          }
+          const rMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id)
+          const usd = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id))
           return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT - ${deductionMiles} = ${rMi} reimb mi | ${usd}`
         }),
       '------------------------------------------------------------',
@@ -318,8 +323,9 @@ export function ClinicCommuteModule({
             Travel CCMA Clinic &amp; Commute Tracker
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-1">
-            Full driven miles go to your Kia Soul odometer; reimbursable mileage automatically deducts{' '}
-            <strong>{deductionMiles} mi RT</strong> at <strong>{formatUsd(ratePerMile)}/mi</strong>.
+            Full driven miles go to your Kia Soul odometer; Pottstown, Douglassville, Exeter, Wyomissing &amp; West Lawn are{' '}
+            <strong>$0.00</strong> non-reimbursable, while all other offices pay <strong>{formatUsd(ratePerMile)}/mi</strong> after{' '}
+            <strong>-{deductionMiles} mi RT</strong>.
           </p>
         </div>
 
@@ -527,13 +533,17 @@ export function ClinicCommuteModule({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-gold-300">Reimb (-{deductionMiles})</p>
+                  <p className="text-[11px] uppercase tracking-wider text-gold-300">
+                    {selectedIsReimbursable ? `Reimb (-${deductionMiles})` : 'Reimb (Excluded)'}
+                  </p>
                   <p id="commute-preview-reimb-miles" className="text-lg sm:text-xl font-mono font-semibold text-gold-300 mt-0.5">
-                    {previewReimbMiles} mi
+                    {selectedIsReimbursable ? `${previewReimbMiles} mi` : 'No Reimb'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wider text-gold-300">Payout ({formatUsd(ratePerMile)})</p>
+                  <p className="text-[11px] uppercase tracking-wider text-gold-300">
+                    {selectedIsReimbursable ? `Payout (${formatUsd(ratePerMile)})` : 'Home Office Rule'}
+                  </p>
                   <p id="commute-preview-payout" className="text-lg sm:text-xl font-mono font-bold text-gold-300 mt-0.5">
                     {formatUsd(previewReimbDollars)}
                   </p>
@@ -543,6 +553,7 @@ export function ClinicCommuteModule({
                 <div className="min-w-0">
                   <p className="font-semibold text-white">
                     {selectedClinic.name} · {getClinicState(selectedClinic)} (~{selectedClinic.est_drive_minutes}m 1-way)
+                    {!selectedIsReimbursable && ' · $0.00 Reimb (Full Miles to Car)'}
                   </p>
                   <p className="text-forest-100/85 truncate">{selectedClinic.address}</p>
                   <p className="text-gold-300 text-[11px]">{selectedClinic.route_note}</p>
@@ -629,10 +640,13 @@ export function ClinicCommuteModule({
                 >
                   {(filteredClinics.length > 0 ? filteredClinics : clinics).map((c) => {
                     const rt = Number((c.one_way_miles * 2).toFixed(1))
-                    const pay = formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile))
+                    const reimbOk = isClinicReimbursable(c.id)
+                    const pay = reimbOk
+                      ? `Reimb ${formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile, c.id))}`
+                      : 'No Reimb ($0.00)'
                     return (
                       <option key={c.id} value={c.id}>
-                        {c.name} (Car {rt} mi · Reimb {pay})
+                        {c.name} (Car {rt} mi · {pay})
                       </option>
                     )
                   })}
@@ -725,7 +739,7 @@ export function ClinicCommuteModule({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-sm font-medium transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                Log Clinic Shift ({formatUsd(previewReimbDollars)})
+                Log Clinic Shift ({selectedIsReimbursable ? formatUsd(previewReimbDollars) : '$0.00 No Reimb'})
               </button>
             </div>
           </form>
@@ -969,8 +983,9 @@ export function ClinicCommuteModule({
                 const clinic = clinicById[s.clinic_id]
                 const veh = vehicles.find((v) => v.id === s.vehicle_id)
                 const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
-                const reimbMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles)
-                const payout = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile))
+                const reimbOk = isClinicReimbursable(s.clinic_id)
+                const reimbMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id)
+                const payout = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id))
                 return (
                   <tr key={s.id} className="hover:bg-[var(--surface-muted)]/50 transition-colors">
                     <td className="py-3 pr-3 font-medium whitespace-nowrap">
@@ -982,6 +997,11 @@ export function ClinicCommuteModule({
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-[var(--ink-primary)]">{clinic?.name || s.clinic_id}</span>
+                        {!reimbOk && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)] text-[10px] font-semibold">
+                            No Reimb
+                          </span>
+                        )}
                         {isOnGCal && (
                           <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
                             On GCal
@@ -997,7 +1017,7 @@ export function ClinicCommuteModule({
                       {s.round_trip_miles} mi
                     </td>
                     <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-forest-700 dark:text-gold-300 font-medium">
-                      {reimbMi} mi
+                      {reimbOk ? `${reimbMi} mi` : '0 mi (Home)'}
                     </td>
                     <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-600/30 dark:text-gold-200">
@@ -1073,8 +1093,9 @@ export function ClinicCommuteModule({
           {filteredClinics.map((c) => {
             const st = getClinicState(c)
             const rt = Number((c.one_way_miles * 2).toFixed(1))
-            const rMi = computeReimbursableMiles(rt, deductionMiles)
-            const rUsd = formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile))
+            const reimbOk = isClinicReimbursable(c.id)
+            const rMi = computeReimbursableMiles(rt, deductionMiles, c.id)
+            const rUsd = formatUsd(computeReimbursementDollars(rt, deductionMiles, ratePerMile, c.id))
             return (
               <div
                 key={c.id}
@@ -1095,8 +1116,12 @@ export function ClinicCommuteModule({
                     {c.name}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-gold-500 text-forest-950">
-                      {rUsd}
+                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                      reimbOk
+                        ? 'bg-gold-500 text-forest-950'
+                        : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                    }`}>
+                      {reimbOk ? rUsd : 'No Reimb'}
                     </span>
                     <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-forest-100 text-forest-800 dark:bg-forest-800 dark:text-gold-300">
                       {st}
@@ -1110,7 +1135,7 @@ export function ClinicCommuteModule({
                 )}
                 <div className="flex items-center justify-between gap-1 mt-1.5">
                   <span className="text-[11px] font-mono font-medium text-forest-700 dark:text-gold-300">
-                    Car {rt} mi · Reimb {rMi} mi
+                    {reimbOk ? `Car ${rt} mi · Reimb ${rMi} mi` : `Car ${rt} mi · $0.00 Reimb`}
                   </span>
                   <a
                     href={getDirectionsUrl(c)}
