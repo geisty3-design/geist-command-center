@@ -14,13 +14,19 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { BootstrapData, FamilyItem, FamilyLane } from '../types'
-import { daysBetween, formatDisplayDate, todayIso } from '../utils/date'
+import { formatDisplayDate, todayIso } from '../utils/date'
 import { BicyflAndDiamondSidelineCard, CollapsibleSection } from './FieldPowerPackWidgets'
 import {
   AlyssaCoCaptainBanner,
   HouseholdFridgeBinderSection,
   YouthAdvancementCard,
 } from './FamilyPortabilityWidgets'
+import {
+  CorridorAndDannyWebDeck,
+  CourtOfHonorPhotographicWebWall,
+  FrostedPill,
+  PhotographicWebHero,
+} from './Wave4PhotographicSuite'
 import {
   type FamilyProfileSpec,
   AUBREE_STAR_TO_EAGLE_MILESTONES,
@@ -140,8 +146,6 @@ export function FamilyHubModule({
   const dannyLastContact = settings.dannyLastContact || todayIso()
   const dannyCadence = Number(settings.dannyCadenceDays || 7)
   const [dannyNoteDraft, setDannyNoteDraft] = useState(settings.dannyNotes || '')
-  const daysSinceDanny = daysBetween(dannyLastContact, todayIso())
-  const dannyDue = daysSinceDanny >= dannyCadence
 
   const visibleLanes = useMemo(
     () => (activeLaneFilter === 'all' ? LANES : LANES.filter((l) => l.id === activeLaneFilter)),
@@ -183,64 +187,51 @@ export function FamilyHubModule({
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
+      {/* Photographic Twilight Stadium Hero */}
+      <PhotographicWebHero photoSrc="./media/photo_family_stadium.jpg" minHeightClass="min-h-[195px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FrostedPill>
             {activeProfile.id === 'you'
-              ? 'Home Base · Scouting · Youth Athletics · Family Support'
-              : activeProfile.badgeTitle}
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
-            Family, Sports &amp; Support Hub
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
-            Color-coded schedule lanes and practical checklists for everyone counting on you this week.
-          </p>
+              ? 'HOME BASE · SCOUTING · SIDELINES'
+              : activeProfile.badgeTitle.toUpperCase()}
+          </FrostedPill>
+          <FrostedPill gold={false}>
+            {items.filter((i) => !i.completed).length} Open
+          </FrostedPill>
         </div>
 
-        {/* Danny Catch-Up Quick Banner (Admin & Alyssa Co-Captain) */}
-        {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-          <div
-            id="danny-catchup-banner"
-            className={`rounded-2xl px-4 py-3.5 border flex items-center gap-3.5 self-start sm:self-auto ${
-              dannyDue
-                ? 'bg-amber-50 border-amber-300 dark:bg-amber-950/40 dark:border-amber-700/60'
-                : 'surface-card'
-            }`}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-2xl sm:text-4xl font-extrabold">Family Hub</h1>
+          <button
+            type="button"
+            onClick={() => setShowAddForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-gold-500 hover:bg-gold-400 text-forest-950 text-xs font-extrabold shadow"
           >
-            <div className="p-2.5 rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
-              <PhoneCall className="w-4 h-4" />
-            </div>
-            <div className="text-xs">
-              <p className="font-semibold text-[var(--ink-primary)]">
-                Brother Danny (SC):{' '}
-                <span className="font-mono">
-                  {daysSinceDanny === 0 ? 'Caught up today' : `${daysSinceDanny}d since last call`}
-                </span>
-              </p>
-              <p className="text-[var(--ink-secondary)] mt-0.5">
-                {dannyDue
-                  ? 'Good time to call or text him.'
-                  : `Next check-in target in ${Math.max(0, dannyCadence - daysSinceDanny)}d.`}
-              </p>
-            </div>
-            <button
-              id="log-danny-catchup-btn"
-              type="button"
-              onClick={handleLogDannyCatchup}
-              className="px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium shrink-0"
-            >
-              Log Catch-Up
-            </button>
-          </div>
-        )}
-      </div>
+            <Plus className="w-4 h-4" />
+            Add Item
+          </button>
+        </div>
+      </PhotographicWebHero>
 
       {/* Alyssa Co-Captain Hero Card */}
       {activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (
         <AlyssaCoCaptainBanner data={bootstrapData} onOpenGarage={onOpenGarage} />
       )}
+
+      {/* Wave 4.2: Danny (South Carolina) Radial Ring + Mom (Donna) Route-422/222 Corridor Pairing */}
+      {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <CorridorAndDannyWebDeck
+          items={items}
+          shifts={bootstrapData?.shifts || []}
+          clinics={bootstrapData?.clinics || []}
+          settings={settings}
+          onToggleItem={onToggleItem}
+          onLogDannyCatchup={handleLogDannyCatchup}
+        />
+      )}
+
+      {/* Wave 4.3: Court-of-Honor & Eagle Trail Photographic Trophy Wall */}
+      {bootstrapData && <CourtOfHonorPhotographicWebWall data={bootstrapData} />}
 
       {/* Lane Filter Bar + "+ Add Task / Plan" Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-3">

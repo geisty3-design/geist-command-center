@@ -43,6 +43,7 @@ import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
 import { GoogleHubModal } from './components/GoogleHubModal'
 import { FloatingUndoToast } from './components/VisualCraftCharts'
 import { Wave2ProModal } from './components/Wave2ProModal'
+import { WeekAheadReadinessBanner } from './components/Wave4PhotographicSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -779,6 +780,15 @@ export default function App() {
                   onSyncShift={handleManualSyncShift}
                   onSyncCouncilEvent={handleManualSyncCouncilEvent}
                   onSyncFamilyItem={handleManualSyncFamilyItem}
+                />
+
+                <WeekAheadReadinessBanner
+                  data={data}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
                 />
 
                 <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />

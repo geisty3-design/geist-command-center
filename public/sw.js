@@ -1,5 +1,18 @@
-const CACHE_NAME = 'geist-command-center-pwa-v2.6.0';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'geist-command-center-pwa-v2.7.0';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './favicon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './media/photo_hawk_mountain.jpg',
+  './media/photo_clinic_pavilion.jpg',
+  './media/photo_kia_soul.jpg',
+  './media/photo_family_stadium.jpg',
+  './media/photo_campfire_lake.jpg',
+  './media/photo_trail_compass.jpg',
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

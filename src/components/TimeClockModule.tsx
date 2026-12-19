@@ -380,24 +380,21 @@ export function TimeClockModule({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Travel CCMA · Time Clock &amp; Payroll Hours Tracker
+          <p className="text-xs font-bold uppercase tracking-wider text-gold-600 dark:text-gold-400">
+            Travel CCMA · Time &amp; Payroll
           </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
-            Dedicated Time Clock &amp; Hours Log
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--ink-primary)] mt-1">
+            Time Clock
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
-            1-tap Clock In, Lunch/Break pause, and automatic weekly <strong>40.00 hr</strong> regular vs. overtime tracking.
-          </p>
         </div>
         <button
           id="open-manual-punch-btn"
           type="button"
           onClick={openNewManualModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold self-start sm:self-auto transition-colors"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-forest-800 hover:bg-forest-700 text-white text-xs font-bold self-start sm:self-auto transition-colors"
         >
           <Plus className="w-4 h-4 text-gold-300" />
-          Add Manual Punch
+          Manual Punch
         </button>
       </div>
 
@@ -410,12 +407,23 @@ export function TimeClockModule({
 
       {/* Top Row: Live Time Clock Hero + Weekly / Pay-Period Hours Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Live Time Clock Hero Card */}
-        <section className="lg:col-span-6 rounded-3xl bg-forest-800 text-white p-6 sm:p-8 shadow-md space-y-5">
+        {/* Live Time Clock Photographic Hero Card */}
+        <section className="lg:col-span-6 relative overflow-hidden rounded-3xl bg-[#081610] text-white p-6 sm:p-8 shadow-lg border border-white/15">
+          <img
+            src="./media/photo_clinic_pavilion.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-[#07130E]/35 via-[#0A1B14]/70 to-[#07140E]/93"
+          />
+          <div className="relative z-10 space-y-5">
           {!activeEntry ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-md bg-black/45 border border-white/20 text-xs font-bold">
                   Off the Clock
                 </span>
                 {todayScheduledShift && (
@@ -622,6 +630,7 @@ export function TimeClockModule({
               )}
             </>
           )}
+          </div>
         </section>
 
         {/* Hours & 40-Hour Overtime Summary Card */}

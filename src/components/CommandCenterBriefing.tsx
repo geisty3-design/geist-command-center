@@ -252,32 +252,43 @@ export function CommandCenterBriefing({
     <section
       id="command-center-hq-briefing"
       aria-label="Command Center HQ Today Briefing"
-      className="rounded-3xl bg-forest-900 text-white border border-gold-500/45 p-6 sm:p-8 shadow-sm space-y-6"
+      className="relative overflow-hidden rounded-3xl bg-[#07140E] text-white border border-white/15 p-6 sm:p-8 shadow-lg"
     >
+      <img
+        src="./media/photo_hawk_mountain.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-b from-[#07130E]/38 via-[#0A1B14]/70 to-[#07140E]/94"
+      />
+      <div className="relative z-10 space-y-6">
       {/* Top Header & Google Calendar Sync Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
-            Command Center HQ · {formatDisplayDate(today)}
-          </p>
-          <h2 className="font-display text-xl sm:text-2xl font-semibold mt-0.5">
-            {todayRule?.label || 'Today’s Command Briefing'}
+          <span className="inline-flex items-center px-3 py-1 rounded-full backdrop-blur-md bg-black/45 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-gold-300">
+            Birdsboro · {formatDisplayDate(today)}
+          </span>
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-2">
+            {todayRule?.label || 'Today'}
           </h2>
-          <p className="text-xs text-forest-100/85 mt-0.5">{googleStatus}</p>
+          <span className="sr-only">{googleStatus}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onToggleAutoSync}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
               autoSyncCalendar
                 ? 'bg-gold-500 text-forest-950 hover:bg-gold-400'
-                : 'bg-white/12 text-white hover:bg-white/20'
+                : 'backdrop-blur-md bg-black/45 border border-white/20 text-white hover:bg-black/65'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            Auto-Add to Google Cal: {autoSyncCalendar ? 'ON' : 'OFF'}
+            Auto-Sync GCal: {autoSyncCalendar ? 'ON' : 'OFF'}
           </button>
 
           {activeOAuthCount > 0 ? (
@@ -286,16 +297,16 @@ export function CommandCenterBriefing({
                 type="button"
                 onClick={onSyncAllToGoogleCalendar}
                 disabled={googleSyncing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/14 hover:bg-white/22 text-gold-300 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full backdrop-blur-md bg-black/45 border border-white/20 hover:bg-black/65 text-gold-300 text-xs font-bold transition-colors"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                Sync All to GCal
+                Sync Now
               </button>
               <button
                 type="button"
                 onClick={onRefreshGoogle}
                 disabled={googleSyncing}
-                className="p-2 rounded-xl bg-white/12 hover:bg-white/20 text-gold-300"
+                className="p-2 rounded-full backdrop-blur-md bg-black/45 border border-white/20 hover:bg-black/65 text-gold-300"
                 title="Refresh Google Calendar, Tasks & Gmail"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${googleSyncing ? 'animate-spin' : ''}`} />
@@ -305,31 +316,31 @@ export function CommandCenterBriefing({
             <button
               type="button"
               onClick={onOpenGoogleHub}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-gold-300 border border-gold-400/50 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full backdrop-blur-md bg-black/45 hover:bg-black/65 text-gold-300 border border-gold-400/50 text-xs font-bold transition-colors"
             >
               <Cloud className="w-3.5 h-3.5" />
-              Connect Google Calendars &amp; Services
+              Connect Google
             </button>
           )}
         </div>
       </div>
 
       {/* Today's Unified Schedule Feed */}
-      <div className="rounded-xl bg-white/8 border border-white/12 p-3.5 space-y-2.5">
+      <div className="rounded-2xl backdrop-blur-md bg-black/45 border border-white/15 p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-300">
-            Today’s Unified Calendar ({todayAgenda.length})
+          <span className="text-[11px] font-bold uppercase tracking-wider text-gold-300">
+            Today · {todayAgenda.length} Events
           </span>
-          <span className="text-[11px] text-forest-100/80">
+          <span className="text-[11px] text-forest-100/80 tabular-nums">
             {googleEvents.length > 0
-              ? `${googleEvents.length} live Google Calendar events merged`
-              : 'Local + Google Calendar ready'}
+              ? `${googleEvents.length} GCal synced`
+              : 'Local + GCal'}
           </span>
         </div>
 
         {todayAgenda.length === 0 ? (
           <p className="text-xs text-forest-100/85">
-            No scheduled events on {formatDisplayDate(today)} — {todayRule?.reason}
+            Clear schedule today
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -457,6 +468,7 @@ export function CommandCenterBriefing({
             {googleGmail[0]?.subject || 'Calendar · Drive · Gmail'}
           </p>
         </button>
+      </div>
       </div>
     </section>
   )

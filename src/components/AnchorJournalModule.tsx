@@ -4,6 +4,7 @@ import {
   Check,
   Flame,
   Moon,
+  Mic,
   Save,
   Search,
   Sun,
@@ -13,6 +14,11 @@ import {
 import type { JournalEntry } from '../types'
 import { computeJournalStreaks, formatDisplayDate, todayIso } from '../utils/date'
 import { ThirtyDayAnchorHeatmap } from './VisualCraftCharts'
+import {
+  FrostedPill,
+  PhotographicWebHero,
+  VoiceToJournalWebModal,
+} from './Wave4PhotographicSuite'
 
 export const MORNING_PROMPTS = [
   'What am I grateful for today?',
@@ -57,6 +63,7 @@ export function AnchorJournalModule({
 
   const [searchQuery, setSearchQuery] = useState('')
   const [archiveModeFilter, setArchiveModeFilter] = useState<'all' | 'morning' | 'evening'>('all')
+  const [showVoiceModal, setShowVoiceModal] = useState(false)
 
   const existingEntry = useMemo(
     () => entries.find((e) => e.entry_date === selectedDate && e.mode === mode),
@@ -130,45 +137,53 @@ export function AnchorJournalModule({
 
   return (
     <div className="space-y-8">
-      {/* Header + Streak Metrics */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Distraction-Free Daily Reflection
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
-            Morning &amp; Evening Anchor Journal
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1">
-            Start the day grounded and close it with clarity. Saved locally to SQLite.
-          </p>
+      {/* Twilight Campfire Lake Photographic Hero + Streak & Audio Anchor */}
+      <PhotographicWebHero photoSrc="./media/photo_campfire_lake.jpg" minHeightClass="min-h-[205px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FrostedPill>
+            <Flame className="w-3.5 h-3.5 text-gold-400" />
+            <span id="journal-current-streak">{streaks.currentStreak}d Streak</span> · Best {streaks.bestStreak}d
+          </FrostedPill>
+          <FrostedPill gold={false}>
+            <span id="journal-total-entries">{entries.length}</span> Saved
+          </FrostedPill>
         </div>
 
-        {/* Streak Counters */}
-        <div className="flex items-center gap-2.5 self-start md:self-auto">
-          <div className="surface-card rounded-xl px-3.5 py-2 flex items-center gap-2.5">
-            <Flame className="w-4 h-4 text-gold-500" />
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                Current Streak
-              </p>
-              <p id="journal-current-streak" className="text-base font-mono font-semibold leading-tight">
-                {streaks.currentStreak} {streaks.currentStreak === 1 ? 'day' : 'days'}
-              </p>
-            </div>
-          </div>
-          <div className="surface-card rounded-xl px-3.5 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">Best Streak</p>
-            <p className="text-base font-mono font-semibold leading-tight">{streaks.bestStreak}d</p>
-          </div>
-          <div className="surface-card rounded-xl px-3.5 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">Entries</p>
-            <p id="journal-total-entries" className="text-base font-mono font-semibold leading-tight">
-              {entries.length}
-            </p>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <h1 className="text-2xl sm:text-4xl font-extrabold">Anchor Journal</h1>
+          <button
+            type="button"
+            onClick={() => setShowVoiceModal(true)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gold-500 hover:bg-gold-400 text-forest-950 text-xs font-extrabold shadow-lg self-start sm:self-auto"
+          >
+            <Mic className="w-4 h-4" />
+            Hands-Free Audio Anchor ({mode === 'morning' ? 'Morning' : 'Evening'})
+          </button>
         </div>
-      </div>
+      </PhotographicWebHero>
+
+      {showVoiceModal && (
+        <VoiceToJournalWebModal
+          mode={mode}
+          prompts={[...prompts]}
+          existingAnswers={answers}
+          onSaveAnswers={async (next) => {
+            setAnswers(next)
+            await onSaveEntry({
+              entry_date: selectedDate,
+              mode,
+              prompt_1: next[0],
+              prompt_2: next[1],
+              prompt_3: next[2],
+              prompt_4: next[3],
+              prompt_5: next[4],
+            })
+            setSavedToast(true)
+            setTimeout(() => setSavedToast(false), 2400)
+          }}
+          onClose={() => setShowVoiceModal(false)}
+        />
+      )}
 
       {/* 30-Day Reflection Rhythm Heatmap */}
       <ThirtyDayAnchorHeatmap

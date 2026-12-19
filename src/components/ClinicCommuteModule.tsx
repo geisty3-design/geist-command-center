@@ -332,62 +332,64 @@ export function ClinicCommuteModule({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Dermatology Partners ({clinics.length} Clinics · PA / DE / MD) · Departing Birdsboro, PA (19508)
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-0.5">
-            Travel CCMA Clinic &amp; Commute Tracker
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)] mt-1">
-            Full driven miles go to your Kia Soul odometer; Pottstown, Douglassville, Exeter, Wyomissing &amp; West Lawn are{' '}
-            <strong>$0.00</strong> non-reimbursable, while all other offices pay <strong>{formatUsd(ratePerMile)}/mi</strong> after{' '}
-            <strong>-{deductionMiles} mi RT</strong>.
-          </p>
-        </div>
-
-        {/* Vehicle Switcher Pill */}
+      {/* Photographic 2023 Kia Soul Fleet & Commute Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-[#07140E] text-white border border-white/15 p-6 sm:p-8 shadow-lg">
+        <img
+          src="./media/photo_kia_soul.jpg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+        />
         <div
-          id="vehicle-toggle-group"
-          className="inline-flex p-1 rounded-xl surface-card self-start sm:self-auto"
-        >
-          {vehicles.map((v) => (
-            <button
-              key={v.id}
-              id={`vehicle-toggle-${v.id}`}
-              type="button"
-              onClick={() => onSelectVehicle(v.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                v.id === activeVehicle?.id
-                  ? 'bg-forest-800 text-white shadow-xs'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <Car className="w-3.5 h-3.5" />
-              {v.name}
-            </button>
-          ))}
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#07140E]/92 via-[#0A1D15]/70 to-[#07140E]/42"
+        />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center px-3 py-1 rounded-full backdrop-blur-md bg-black/45 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-gold-300">
+              {clinics.length} Offices · PA / DE / MD · Birdsboro 19508
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
+              Clinics &amp; Kia Soul Fleet
+            </h1>
+          </div>
+
+          {/* Vehicle Switcher Pill */}
+          <div
+            id="vehicle-toggle-group"
+            className="inline-flex p-1 rounded-full backdrop-blur-md bg-black/48 border border-white/20 self-start sm:self-auto"
+          >
+            {vehicles.map((v) => (
+              <button
+                key={v.id}
+                id={`vehicle-toggle-${v.id}`}
+                type="button"
+                onClick={() => onSelectVehicle(v.id)}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  v.id === activeVehicle?.id
+                    ? 'bg-gold-500 text-forest-950 shadow'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                <Car className="w-3.5 h-3.5" />
+                {v.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Mileage Reimbursement & Expense Report Summary Card */}
       <section
         id="mileage-reimbursement-tracker"
-        className="surface-card rounded-2xl p-4 sm:p-5 space-y-4 border-l-4 border-l-gold-500"
+        className="surface-card rounded-3xl p-4 sm:p-5 space-y-4 border-l-4 border-l-gold-500"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <DollarSign className="w-4 h-4 text-gold-600 dark:text-gold-400" />
-              <h2 className="text-lg font-semibold">
-                Mileage Reimbursement &amp; Payout Tracker
-              </h2>
-            </div>
-            <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-              Deducts {deductionMiles} mi per round-trip shift for expense reimbursement ({formatUsd(ratePerMile)}/mi) while keeping 100% of driven miles on your Kia Soul.
-            </p>
+          <div className="flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-gold-600 dark:text-gold-400" />
+            <h2 className="text-lg font-extrabold">
+              Mileage &amp; Payout
+            </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

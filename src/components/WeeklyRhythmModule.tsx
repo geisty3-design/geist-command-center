@@ -15,7 +15,6 @@ import {
   Search,
   ShieldAlert,
   Trash2,
-  Users,
   Video,
   MapPin,
 } from 'lucide-react'
@@ -31,6 +30,7 @@ import type {
 } from '../types'
 import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
 import { CollapsibleSection, CopyYptBlueCardButton } from './FieldPowerPackWidgets'
+import { VisualMeritBadgeWebMedallion } from './Wave4PhotographicSuite'
 import {
   formatDisplayDate,
   formatTime12h,
@@ -1308,14 +1308,13 @@ export function WeeklyRhythmModule({
         )}
       </CollapsibleSection>
 
-      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress (Collapsible) */}
+      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress (Embroidered Patch Medallions) */}
       <CollapsibleSection
         id="merit-badges-section"
-        title="My 18 Merit Badges & Scout Progress"
-        subtitle="Select any badge to inspect prerequisites and track individual Scouts"
+        title="18 Merit Badges"
         badge={`${scoutProgress.length} Scouts`}
         icon={<Award className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
-        defaultOpen={false}
+        defaultOpen={true}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative">
@@ -1355,49 +1354,19 @@ export function WeeklyRhythmModule({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* 18-Badge Grid */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
+          {/* 18-Badge Embroidered Patch Medallion Grid */}
+          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[540px] overflow-y-auto pr-1">
             {filteredBadges.map((b) => {
               const count = scoutProgress.filter((p) => p.badge_id === b.id).length
               const isSelected = selectedBadge?.id === b.id
               return (
-                <button
+                <VisualMeritBadgeWebMedallion
                   key={b.id}
-                  id={`badge-card-${b.id}`}
-                  type="button"
+                  badge={b}
+                  scoutCount={count}
+                  selected={isSelected}
                   onClick={() => setSelectedBadgeId(b.id)}
-                  className={`text-left rounded-2xl p-3.5 border transition-all ${
-                    isSelected
-                      ? 'bg-forest-800 text-white border-forest-800 shadow-sm'
-                      : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-forest-600'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-semibold leading-snug">{b.name}</span>
-                    {b.is_eagle && (
-                      <span
-                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 ${
-                          isSelected
-                            ? 'bg-gold-400 text-forest-950'
-                            : 'bg-gold-100 text-gold-700 dark:bg-gold-700/30 dark:text-gold-300'
-                        }`}
-                      >
-                        Eagle
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={`mt-1.5 flex items-center justify-between text-[11px] ${
-                      isSelected ? 'text-forest-100/90' : 'text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    <span>{b.category}</span>
-                    <span className="inline-flex items-center gap-1 font-mono">
-                      <Users className="w-3 h-3" />
-                      {count}
-                    </span>
-                  </div>
-                </button>
+                />
               )
             })}
           </div>
