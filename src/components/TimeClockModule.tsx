@@ -20,6 +20,7 @@ import {
   PaycheckAndCsvExportCard,
 } from './FieldPowerPackWidgets'
 import { HeadingHomeEtaBanner } from './FamilyPortabilityWidgets'
+import { FourteenDayHoursChart } from './VisualCraftCharts'
 import {
   decimalHours,
   formatDisplayDate,
@@ -399,6 +400,13 @@ export function TimeClockModule({
           Add Manual Punch
         </button>
       </div>
+
+      {/* 14-Day Pay-Period Sparkline & 40h Radial Target Ring */}
+      <FourteenDayHoursChart
+        entries={timeEntries}
+        thisWeekHours={thisWeekHours}
+        nowMs={nowMs}
+      />
 
       {/* Top Row: Live Time Clock Hero + Weekly / Pay-Period Hours Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

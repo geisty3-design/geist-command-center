@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { JournalEntry } from '../types'
 import { computeJournalStreaks, formatDisplayDate, todayIso } from '../utils/date'
+import { ThirtyDayAnchorHeatmap } from './VisualCraftCharts'
 
 export const MORNING_PROMPTS = [
   'What am I grateful for today?',
@@ -168,6 +169,13 @@ export function AnchorJournalModule({
           </div>
         </div>
       </div>
+
+      {/* 30-Day Reflection Rhythm Heatmap */}
+      <ThirtyDayAnchorHeatmap
+        entries={entries}
+        selectedDate={selectedDate}
+        onSelectDate={(iso) => setSelectedDate(iso)}
+      />
 
       {/* Main Split: Distraction-Free Editor + Searchable Archive */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

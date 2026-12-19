@@ -24,6 +24,7 @@ import {
   CollapsibleSection,
   CredentialsAndCeuVaultCard,
 } from './FieldPowerPackWidgets'
+import { VehicleHealthGaugesCard } from './VisualCraftCharts'
 import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
@@ -824,6 +825,13 @@ export function ClinicCommuteModule({
                 </button>
               </form>
             </div>
+
+            <VehicleHealthGaugesCard
+              vehicle={activeVehicle}
+              shifts={shifts}
+              clinics={clinics}
+              deductionMiles={deductionMiles}
+            />
 
             {/* Oil Interval Progress */}
             <div className="space-y-1.5">

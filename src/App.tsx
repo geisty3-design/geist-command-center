@@ -41,6 +41,7 @@ import { AnchorJournalModule } from './components/AnchorJournalModule'
 import { DowntimeLockerModule } from './components/DowntimeLockerModule'
 import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
 import { GoogleHubModal } from './components/GoogleHubModal'
+import { FloatingUndoToast } from './components/VisualCraftCharts'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -70,14 +71,24 @@ import {
 } from './utils/googleMultiAccount'
 
 const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
-  { id: 'rhythm', label: 'Command Center & Rhythm', shortLabel: 'HQ', icon: CalendarDays },
-  { id: 'calendar', label: 'All-In-One Calendar', shortLabel: 'Calendar', icon: Calendar },
-  { id: 'clock', label: 'Time Clock & Hours', shortLabel: 'Clock', icon: Clock },
-  { id: 'commute', label: 'Clinic & Commute', shortLabel: 'Clinic', icon: Car },
-  { id: 'family', label: 'Family & Sports Hub', shortLabel: 'Family', icon: Users },
-  { id: 'journal', label: 'Anchor Journal', shortLabel: 'Journal', icon: BookOpen },
-  { id: 'downtime', label: 'Downtime Locker', shortLabel: 'Locker', icon: Gamepad2 },
+  { id: 'rhythm', label: 'Today', shortLabel: 'Today', icon: CalendarDays },
+  { id: 'clock', label: 'Clock', shortLabel: 'Clock', icon: Clock },
+  { id: 'commute', label: 'Clinics', shortLabel: 'Clinics', icon: Car },
+  { id: 'family', label: 'Family', shortLabel: 'Family', icon: Users },
+  { id: 'journal', label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
 ]
+
+function buildContextualGreeting(): string {
+  const now = new Date()
+  const hr = now.getHours()
+  const part = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening'
+  const dayStr = now.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+  return `${part} · ${dayStr}`
+}
 
 export default function App() {
   const [data, setData] = useState<BootstrapData | null>(null)
@@ -93,6 +104,21 @@ export default function App() {
   const [phillySyncStatus, setPhillySyncStatus] = useState(
     'Offline cache ready — auto-syncs live ESPN scores when online'
   )
+  const [undoState, setUndoState] = useState<{
+    message: string
+    restore: () => Promise<void>
+  } | null>(null)
+  const undoTimerRef = useRef<number | null>(null)
+
+  const queueUndo = useCallback((message: string, restore: () => Promise<void>) => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current)
+    }
+    setUndoState({ message, restore })
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoState(null)
+    }, 6500)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -480,13 +506,13 @@ export default function App() {
                 <span className="font-display text-base sm:text-lg font-semibold text-[var(--ink-primary)] truncate">
                   Geist Command Center
                 </span>
-                <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-gold-100 text-gold-700 dark:bg-gold-700/25 dark:text-gold-300">
-                  Eagle Patrol · Wood Badge · v2.2.1
+                <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-forest-50 text-forest-800 dark:bg-forest-800/60 dark:text-gold-300">
+                  {buildContextualGreeting()}
                 </span>
               </div>
               <p className="text-xs text-[var(--ink-secondary)] truncate hidden sm:block mt-0.5">
                 {activeProfile.isVaultOwner
-                  ? 'Birdsboro, PA · Frontier District · Travel CCMA · Family & Future-Phone Ready'
+                  ? 'Birdsboro, PA · Frontier District · Travel CCMA'
                   : activeProfile.badgeTitle}
               </p>
             </div>
@@ -499,7 +525,7 @@ export default function App() {
                 id="header-active-clock-pill"
                 type="button"
                 onClick={() => setActiveTab('clock')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-mono font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs tabular-nums font-bold transition-colors ${
                   isTimeEntryOnBreak(activeTimeEntry)
                     ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -507,8 +533,10 @@ export default function App() {
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>
-                  {isTimeEntryOnBreak(activeTimeEntry) ? 'On Break' : 'Clocked In'} ·{' '}
-                  {formatHhMmSs(netWorkedSeconds(activeTimeEntry, headerClockNowMs))}
+                  {isTimeEntryOnBreak(activeTimeEntry) ? 'Break' : '●'}{' '}
+                  {(data.clinics.find((c) => c.id === activeTimeEntry.clinic_id)?.name ||
+                    activeTimeEntry.clinic_id)}{' '}
+                  · {formatHhMmSs(netWorkedSeconds(activeTimeEntry, headerClockNowMs))}
                 </span>
               </button>
             )}
@@ -559,6 +587,25 @@ export default function App() {
               )}
             </button>
 
+            {activeProfile.isVaultOwner && (
+              <button
+                id="toggle-downtime-locker-btn"
+                type="button"
+                onClick={() =>
+                  setActiveTab((prev) => (prev === 'downtime' ? 'rhythm' : 'downtime'))
+                }
+                title="Downtime Locker & Philly Sports"
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs font-medium transition-colors ${
+                  activeTab === 'downtime'
+                    ? 'bg-forest-800 border-forest-800 text-white'
+                    : 'border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
+                }`}
+              >
+                <Gamepad2 className={`w-3.5 h-3.5 ${activeTab === 'downtime' ? 'text-gold-300' : ''}`} />
+                <span className="hidden lg:inline">Locker</span>
+              </button>
+            )}
+
             {activeProfile.isVaultOwner && activeTab !== 'downtime' && (
               <button
                 id="toggle-downtime-sidebar-btn"
@@ -569,12 +616,12 @@ export default function App() {
                 {showSidebarWidget ? (
                   <>
                     <PanelRightClose className="w-3.5 h-3.5" />
-                    Hide Locker
+                    Hide Sidebar
                   </>
                 ) : (
                   <>
                     <PanelRightOpen className="w-3.5 h-3.5" />
-                    Quick Locker
+                    Sidebar
                   </>
                 )}
               </button>
@@ -592,7 +639,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Role-Filtered Navigation Bar */}
+        {/* Streamlined 5-Tab Primary Navigation Bar */}
         {visibleNavTabs.length > 1 && (
           <nav
             aria-label="Primary Command Center Modules"
@@ -601,7 +648,8 @@ export default function App() {
             <div className="max-w-[1380px] mx-auto px-5 sm:px-8 flex items-center gap-2 overflow-x-auto py-2.5">
               {visibleNavTabs.map((tab) => {
                 const Icon = tab.icon
-                const isActive = activeTab === tab.id
+                const isActive =
+                  activeTab === tab.id || (tab.id === 'rhythm' && activeTab === 'calendar')
                 return (
                   <button
                     key={tab.id}
@@ -609,15 +657,14 @@ export default function App() {
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                       isActive
                         ? 'bg-forest-800 text-white shadow-xs'
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
-                    <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.shortLabel}</span>
+                    <span>{tab.label}</span>
                   </button>
                 )
               })}
@@ -663,6 +710,39 @@ export default function App() {
                 }}
               />
             ) : null}
+
+            {activeProfile.id !== 'donna' && (activeTab === 'rhythm' || activeTab === 'calendar') && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex p-1 rounded-2xl surface-card">
+                  <button
+                    id="subtab-today-rhythm"
+                    type="button"
+                    onClick={() => setActiveTab('rhythm')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                      activeTab === 'rhythm'
+                        ? 'bg-forest-800 text-white shadow-xs'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <CalendarDays className={`w-4 h-4 ${activeTab === 'rhythm' ? 'text-gold-300' : ''}`} />
+                    Today &amp; Rhythm
+                  </button>
+                  <button
+                    id="subtab-all-calendars"
+                    type="button"
+                    onClick={() => setActiveTab('calendar')}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                      activeTab === 'calendar'
+                        ? 'bg-forest-800 text-white shadow-xs'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <Calendar className={`w-4 h-4 ${activeTab === 'calendar' ? 'text-gold-300' : ''}`} />
+                    All Calendars
+                  </button>
+                </div>
+              </div>
+            )}
 
             {activeProfile.id !== 'donna' && activeTab === 'rhythm' && (
               <>
@@ -736,11 +816,36 @@ export default function App() {
                     }
                   }}
                   onDeleteSession={async (id) => {
+                    const snapshot = data.mbSessions.find((s) => s.id === id)
                     await api.deleteMbSession(id)
                     setData((prev) =>
                       prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
                     )
                     scheduleAutoDriveBackup()
+                    if (snapshot) {
+                      queueUndo(`Removed Merit Badge session (${snapshot.scout_name})`, async () => {
+                        const restored = await api.createMbSession({
+                          date: snapshot.date,
+                          start_time: snapshot.start_time,
+                          end_time: snapshot.end_time,
+                          scout_name: snapshot.scout_name,
+                          badge_id: snapshot.badge_id,
+                          format: snapshot.format,
+                          location_or_link: snapshot.location_or_link,
+                          notes: snapshot.notes,
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                mbSessions: [...prev.mbSessions, restored].sort((a, b) =>
+                                  `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
+                                ),
+                              }
+                            : prev
+                        )
+                      })
+                    }
                     if (await deleteCalendarEventBySyncKey(googleAccounts, `mb:${id}`)) {
                       await refreshAllGoogleServices()
                     }
@@ -795,6 +900,7 @@ export default function App() {
                     }
                   }}
                   onDeleteCouncilEvent={async (id) => {
+                    const snapshot = data.councilEvents.find((e) => e.id === id)
                     await api.deleteCouncilEvent(id)
                     setData((prev) =>
                       prev
@@ -802,6 +908,29 @@ export default function App() {
                         : prev
                     )
                     scheduleAutoDriveBackup()
+                    if (snapshot) {
+                      queueUndo(`Removed event '${snapshot.title}'`, async () => {
+                        const restored = await api.createCouncilEvent({
+                          title: snapshot.title,
+                          date: snapshot.date,
+                          time: snapshot.time,
+                          district: snapshot.district,
+                          role_tag: snapshot.role_tag,
+                          location: snapshot.location,
+                          notes: snapshot.notes,
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                councilEvents: [...prev.councilEvents, restored].sort((a, b) =>
+                                  a.date.localeCompare(b.date)
+                                ),
+                              }
+                            : prev
+                        )
+                      })
+                    }
                     if (await deleteCalendarEventBySyncKey(googleAccounts, `council:${id}`)) {
                       await refreshAllGoogleServices()
                     }
@@ -992,6 +1121,7 @@ export default function App() {
                   return saved
                 }}
                 onDeleteTimeEntry={async (id) => {
+                  const snapshot = (data.timeEntries || []).find((e) => e.id === id)
                   await api.deleteTimeEntry(id)
                   setData((prev) => {
                     if (!prev) return prev
@@ -1002,6 +1132,22 @@ export default function App() {
                     scheduleAutoDriveBackup(updated)
                     return updated
                   })
+                  if (snapshot) {
+                    queueUndo(`Removed timesheet entry (${snapshot.date})`, async () => {
+                      const restored = await api.createTimeEntry(snapshot)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              timeEntries: [
+                                restored,
+                                ...(prev.timeEntries || []).filter((e) => e.id !== restored.id),
+                              ].sort((a, b) => b.date.localeCompare(a.date)),
+                            }
+                          : prev
+                      )
+                    })
+                  }
                 }}
                 onAutoApplyShiftMileageOnClockOut={async ({ date, clinic_id, start_time, end_time }) => {
                   const existingShift = data.shifts.find(
@@ -1141,10 +1287,36 @@ export default function App() {
                   )
                 }}
                 onDeleteShift={async (shiftId) => {
+                  const snapshot = data.shifts.find((s) => s.id === shiftId)
                   await api.deleteShift(shiftId)
                   setData((prev) =>
                     prev ? { ...prev, shifts: prev.shifts.filter((s) => s.id !== shiftId) } : prev
                   )
+                  if (snapshot) {
+                    queueUndo(`Removed clinic shift (${snapshot.date})`, async () => {
+                      const { shift, vehicles } = await api.createShift({
+                        date: snapshot.date,
+                        clinic_id: snapshot.clinic_id,
+                        start_time: snapshot.start_time,
+                        end_time: snapshot.end_time,
+                        buffer_minutes: snapshot.buffer_minutes,
+                        vehicle_id: snapshot.vehicle_id,
+                        apply_mileage: false,
+                        notes: snapshot.notes,
+                      })
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              shifts: [shift, ...prev.shifts].sort((a, b) =>
+                                b.date.localeCompare(a.date)
+                              ),
+                              vehicles,
+                            }
+                          : prev
+                      )
+                    })
+                  }
                   if (await deleteCalendarEventBySyncKey(googleAccounts, `shift:${shiftId}`)) {
                     await refreshAllGoogleServices()
                   }
@@ -1216,11 +1388,27 @@ export default function App() {
                   scheduleAutoDriveBackup()
                 }}
                 onDeleteItem={async (id) => {
+                  const snapshot = data.familyItems.find((f) => f.id === id)
                   await api.deleteFamilyItem(id)
                   setData((prev) =>
                     prev ? { ...prev, familyItems: prev.familyItems.filter((f) => f.id !== id) } : prev
                   )
                   scheduleAutoDriveBackup()
+                  if (snapshot) {
+                    queueUndo(`Removed '${snapshot.title}'`, async () => {
+                      const restored = await api.createFamilyItem({
+                        lane: snapshot.lane,
+                        item_type: snapshot.item_type,
+                        title: snapshot.title,
+                        subtag: snapshot.subtag,
+                        due_date: snapshot.due_date,
+                        notes: snapshot.notes,
+                      })
+                      setData((prev) =>
+                        prev ? { ...prev, familyItems: [restored, ...prev.familyItems] } : prev
+                      )
+                    })
+                  }
                   if (await deleteCalendarEventBySyncKey(googleAccounts, `family:${id}`)) {
                     await refreshAllGoogleServices()
                   }
@@ -1256,6 +1444,7 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                   onDeleteEntry={async (id) => {
+                    const snapshot = data.journalEntries.find((e) => e.id === id)
                     await api.deleteJournalEntry(id)
                     setData((prev) =>
                       prev
@@ -1266,6 +1455,29 @@ export default function App() {
                         : prev
                     )
                     scheduleAutoDriveBackup()
+                    if (snapshot) {
+                      queueUndo(`Removed ${snapshot.mode} reflection (${snapshot.entry_date})`, async () => {
+                        const restored = await api.saveJournalEntry({
+                          entry_date: snapshot.entry_date,
+                          mode: snapshot.mode,
+                          prompt_1: snapshot.prompt_1,
+                          prompt_2: snapshot.prompt_2,
+                          prompt_3: snapshot.prompt_3,
+                          prompt_4: snapshot.prompt_4,
+                          prompt_5: snapshot.prompt_5,
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                journalEntries: [restored, ...prev.journalEntries].sort((a, b) =>
+                                  b.entry_date.localeCompare(a.entry_date)
+                                ),
+                              }
+                            : prev
+                        )
+                      })
+                    }
                   }}
                 />
               )
@@ -1341,12 +1553,24 @@ export default function App() {
       </div>
 
       {/* Grounded Footer */}
-      <footer className="border-t border-[var(--border-subtle)] py-4 px-4 sm:px-6 text-xs text-[var(--ink-secondary)]">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <span>Geist Command Center v2.2.0 · Offline-First Family &amp; Future-Phone PWA</span>
+      <footer className="border-t border-[var(--border-subtle)] py-4 px-5 sm:px-8 text-xs text-[var(--ink-secondary)]">
+        <div className="max-w-[1380px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <span>Geist Command Center · Birdsboro, PA · Offline-First Personal &amp; Family Suite</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
+
+      {undoState && (
+        <FloatingUndoToast
+          message={undoState.message}
+          onUndo={() => {
+            const fn = undoState.restore
+            setUndoState(null)
+            void fn()
+          }}
+          onDismiss={() => setUndoState(null)}
+        />
+      )}
 
       {showFamilyPortabilityHub && (
         <FamilyPortabilityCenterModal
