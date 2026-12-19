@@ -1602,6 +1602,13 @@ export default function App() {
             )
             scheduleAutoDriveBackup()
           }}
+          onCreateFamilyItem={async (payload) => {
+            const created = await api.createFamilyItem(payload)
+            setData((prev) =>
+              prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+            )
+            scheduleAutoDriveBackup()
+          }}
           onClose={() => setShowWave2Modal(false)}
         />
       )}

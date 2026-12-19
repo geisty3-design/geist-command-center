@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geist-command-center-pwa-v2.5.0';
+const CACHE_NAME = 'geist-command-center-pwa-v2.6.0';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
