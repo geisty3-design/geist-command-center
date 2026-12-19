@@ -32,6 +32,10 @@ import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
 import { CollapsibleSection, CopyYptBlueCardButton } from './FieldPowerPackWidgets'
 import { VisualMeritBadgeWebMedallion } from './Wave4PhotographicSuite'
 import {
+  ScoutbookPlusWebExportBar,
+  ScoutProWebMatrixAndYptStrip,
+} from './Wave6ScoutingProSuite'
+import {
   formatDisplayDate,
   formatTime12h,
   getDayOfWeek,
@@ -48,6 +52,8 @@ interface WeeklyRhythmModuleProps {
   scoutProgress: ScoutProgress[]
   mbSessions: MbSession[]
   councilEvents: CouncilEvent[]
+  settings?: Record<string, string>
+  onSaveSettings?: (patch: Record<string, string>) => Promise<void>
   shifts?: Shift[]
   clinics?: Clinic[]
   familyItems?: FamilyItem[]
@@ -95,6 +101,8 @@ export function WeeklyRhythmModule({
   scoutProgress,
   mbSessions,
   councilEvents,
+  settings = {},
+  onSaveSettings = async () => {},
   shifts = [],
   clinics = [],
   familyItems = [],
@@ -1316,6 +1324,12 @@ export function WeeklyRhythmModule({
         icon={<Award className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
         defaultOpen={true}
       >
+        <ScoutbookPlusWebExportBar
+          meritBadges={meritBadges}
+          scoutProgress={scoutProgress}
+          settings={settings}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)]" />
@@ -1485,6 +1499,13 @@ export function WeeklyRhythmModule({
                         {sp.notes && (
                           <p className="text-[11px] text-[var(--ink-secondary)] italic">{sp.notes}</p>
                         )}
+                        <ScoutProWebMatrixAndYptStrip
+                          badge={selectedBadge}
+                          progress={sp}
+                          settings={settings}
+                          onSaveSettings={onSaveSettings}
+                          onMarkReady={() => onUpdateProgress(sp.id, { status: 'Blue Card Ready' })}
+                        />
                         <div className="pt-1">
                           <CopyYptBlueCardButton progress={sp} badge={selectedBadge} />
                         </div>

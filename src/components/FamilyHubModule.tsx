@@ -28,6 +28,10 @@ import {
   PhotographicWebHero,
 } from './Wave4PhotographicSuite'
 import {
+  AubreeEagleBinderWebCard,
+  OutdoorActivityWebCard,
+} from './Wave6ScoutingProSuite'
+import {
   type FamilyProfileSpec,
   AUBREE_STAR_TO_EAGLE_MILESTONES,
   CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES,
@@ -232,6 +236,28 @@ export function FamilyHubModule({
 
       {/* Wave 4.3: Court-of-Honor & Eagle Trail Photographic Trophy Wall */}
       {bootstrapData && <CourtOfHonorPhotographicWebWall data={bootstrapData} />}
+
+      {/* Wave 6: Aubree's Visual 21-Badge Eagle Binder + Offline Outdoor Activity Locker */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {(activeLaneFilter === 'all' ||
+          activeLaneFilter === 'aubree' ||
+          activeProfile.id === 'aubree') && (
+          <AubreeEagleBinderWebCard settings={settings} onSaveSettings={onSaveSettings} />
+        )}
+        {(activeLaneFilter === 'all' ||
+          activeLaneFilter === 'aubree' ||
+          activeLaneFilter === 'chase' ||
+          activeProfile.id === 'aubree' ||
+          activeProfile.id === 'chase') && (
+          <OutdoorActivityWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+            defaultScout={
+              activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
+            }
+          />
+        )}
+      </div>
 
       {/* Lane Filter Bar + "+ Add Task / Plan" Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-3">

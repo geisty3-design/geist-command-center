@@ -44,6 +44,7 @@ import { GoogleHubModal } from './components/GoogleHubModal'
 import { FloatingUndoToast } from './components/VisualCraftCharts'
 import { Wave2ProModal } from './components/Wave2ProModal'
 import { WeekAheadReadinessBanner } from './components/Wave4PhotographicSuite'
+import { FrontierUnitHealthWebCard } from './components/Wave6ScoutingProSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -799,6 +800,12 @@ export default function App() {
                   scoutProgress={data.scoutProgress}
                   mbSessions={data.mbSessions}
                   councilEvents={data.councilEvents}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
                   shifts={data.shifts}
                   clinics={data.clinics}
                   familyItems={data.familyItems}
@@ -958,6 +965,15 @@ export default function App() {
                     if (await deleteCalendarEventBySyncKey(googleAccounts, `council:${id}`)) {
                       await refreshAllGoogleServices()
                     }
+                  }}
+                />
+
+                <FrontierUnitHealthWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
                   }}
                 />
 
