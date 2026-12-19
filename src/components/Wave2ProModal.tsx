@@ -46,7 +46,7 @@ function parseScheduleTextWeb(rawText: string, clinics: Clinic[]): ParsedWebShif
   const isoRe = /\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/
   const slashRe = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/
   const timeRe =
-    /\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\b/i
+    /\b(\d{1,2})(?::(\d{2}))?\s*([ap]\.?(?:m\.?)?)?\s*(?:-|–|—|to)\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?(?:m\.?)?)?(?=\b|\s|$)/i
 
   const nowYear = new Date().getFullYear()
   let rollingDate = todayIso()
