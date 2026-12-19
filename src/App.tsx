@@ -42,6 +42,7 @@ import { DowntimeLockerModule } from './components/DowntimeLockerModule'
 import { DowntimeSidebarWidget } from './components/DowntimeSidebarWidget'
 import { GoogleHubModal } from './components/GoogleHubModal'
 import { FloatingUndoToast } from './components/VisualCraftCharts'
+import { Wave2ProModal } from './components/Wave2ProModal'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -99,6 +100,7 @@ export default function App() {
   const [showSidebarWidget, setShowSidebarWidget] = useState(false)
   const [showSpotlightSearch, setShowSpotlightSearch] = useState(false)
   const [showFamilyPortabilityHub, setShowFamilyPortabilityHub] = useState(false)
+  const [showWave2Modal, setShowWave2Modal] = useState(false)
   const [vaultUnlocked, setVaultUnlocked] = useState(false)
   const [phillySyncing, setPhillySyncing] = useState(false)
   const [phillySyncStatus, setPhillySyncStatus] = useState(
@@ -557,19 +559,31 @@ export default function App() {
             </button>
 
             {activeProfile.isVaultOwner && (
-              <button
-                id="open-spotlight-search-btn"
-                type="button"
-                onClick={() => setShowSpotlightSearch(true)}
-                title="Command Spotlight Search (Ctrl+K / ⌘K)"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Search</span>
-                <span className="hidden lg:inline px-1.5 py-0.2 rounded bg-[var(--surface-muted)] font-mono text-[10px]">
-                  ⌘K
-                </span>
-              </button>
+              <>
+                <button
+                  id="open-wave2-tools-btn"
+                  type="button"
+                  onClick={() => setShowWave2Modal(true)}
+                  title="Kia Hop-In Briefing, Schedule Scanner & Blue-Card / Mileage PDFs"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+                >
+                  <Car className="w-3.5 h-3.5 text-forest-700 dark:text-gold-300" />
+                  <span className="hidden md:inline">Kia &amp; PDFs</span>
+                </button>
+                <button
+                  id="open-spotlight-search-btn"
+                  type="button"
+                  onClick={() => setShowSpotlightSearch(true)}
+                  title="Command Spotlight Search (Ctrl+K / ⌘K)"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Search</span>
+                  <span className="hidden lg:inline px-1.5 py-0.2 rounded bg-[var(--surface-muted)] font-mono text-[10px]">
+                    ⌘K
+                  </span>
+                </button>
+              </>
             )}
 
             <button
@@ -1569,6 +1583,26 @@ export default function App() {
             void fn()
           }}
           onDismiss={() => setUndoState(null)}
+        />
+      )}
+
+      {showWave2Modal && (
+        <Wave2ProModal
+          data={data}
+          onCreateShift={async (payload) => {
+            const { shift, vehicles } = await api.createShift(payload)
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
+                    vehicles,
+                  }
+                : prev
+            )
+            scheduleAutoDriveBackup()
+          }}
+          onClose={() => setShowWave2Modal(false)}
         />
       )}
 
