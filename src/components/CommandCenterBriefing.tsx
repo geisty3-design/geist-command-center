@@ -23,6 +23,7 @@ import {
   type WebGoogleCalendarEvent,
   type WebGoogleTaskItem,
   isAccountTokenActive,
+  isEventAlreadyOnWebGoogleCalendar,
 } from '../utils/googleMultiAccount'
 import {
   computeJournalStreaks,
@@ -112,7 +113,51 @@ export function CommandCenterBriefing({
     ])
 
     googleEvents
-      .filter((ev) => ev.dateIso === today && (!ev.geistSyncKey || !activeLocalKeys.has(ev.geistSyncKey)))
+      .filter((ev) => {
+        if (ev.dateIso !== today) return false
+        if (ev.geistSyncKey && activeLocalKeys.has(ev.geistSyncKey)) return false
+        const single = [ev]
+        const dupShift = data.shifts.some(
+          (sh) =>
+            sh.date === today &&
+            isEventAlreadyOnWebGoogleCalendar(single, {
+              dateIso: sh.date,
+              candidateTitle: `Derm Partners Shift — ${clinicById[sh.clinic_id]?.name || sh.clinic_id}`,
+              clinicName: clinicById[sh.clinic_id]?.name,
+              clinicAddress: clinicById[sh.clinic_id]?.address,
+            })
+        )
+        if (dupShift) return false
+        const dupMb = data.mbSessions.some(
+          (s) =>
+            s.date === today &&
+            isEventAlreadyOnWebGoogleCalendar(single, {
+              dateIso: s.date,
+              candidateTitle: `${badgeById[s.badge_id]?.name || s.badge_id} — ${s.scout_name}`,
+              badgeName: badgeById[s.badge_id]?.name,
+            })
+        )
+        if (dupMb) return false
+        const dupCouncil = data.councilEvents.some(
+          (c) =>
+            c.date === today &&
+            isEventAlreadyOnWebGoogleCalendar(single, {
+              dateIso: c.date,
+              candidateTitle: c.title,
+            })
+        )
+        if (dupCouncil) return false
+        const dupFamily = data.familyItems.some(
+          (f) =>
+            !f.completed &&
+            f.due_date === today &&
+            isEventAlreadyOnWebGoogleCalendar(single, {
+              dateIso: f.due_date,
+              candidateTitle: f.title,
+            })
+        )
+        return !dupFamily
+      })
       .forEach((ev) => {
         const d = new Date(ev.startMs)
         const hhmm = ev.allDay
@@ -141,8 +186,18 @@ export function CommandCenterBriefing({
     data.shifts
       .filter((sh) => sh.date === today)
       .forEach((sh) => {
-        const cName = clinicById[sh.clinic_id]?.name || sh.clinic_id
-        const synced = syncedGeistKeys.has(`shift:${sh.id}`)
+        const clinic = clinicById[sh.clinic_id]
+        const cName = clinic?.name || sh.clinic_id
+        const synced =
+          syncedGeistKeys.has(`shift:${sh.id}`) ||
+          isEventAlreadyOnWebGoogleCalendar(googleEvents, {
+            dateIso: sh.date,
+            candidateTitle: `Derm Partners Shift — ${cName}`,
+            syncKey: `shift:${sh.id}`,
+            candidateNotes: sh.notes,
+            clinicName: cName,
+            clinicAddress: clinic?.address,
+          })
         const reimbMi = Math.max(0, Math.round((sh.round_trip_miles - deduct) * 10) / 10)
         const payout = `$${(reimbMi * rate).toFixed(2)}`
         rows.push({
@@ -154,7 +209,7 @@ export function CommandCenterBriefing({
           subtitle: `Leave 19508 by ${formatTime12h(sh.leave_by)} · Car ${sh.round_trip_miles} mi · Reimb ${reimbMi} mi (${payout})`,
           pillText: synced ? 'On Google Cal' : '+ Google Cal',
           isSynced: synced,
-          onSyncClick: () => onSyncShift(sh),
+          onSyncClick: synced ? undefined : () => onSyncShift(sh),
         })
       })
 
@@ -162,7 +217,15 @@ export function CommandCenterBriefing({
       .filter((s) => s.date === today)
       .forEach((s) => {
         const bName = badgeById[s.badge_id]?.name || s.badge_id
-        const synced = syncedGeistKeys.has(`mb:${s.id}`)
+        const synced =
+          syncedGeistKeys.has(`mb:${s.id}`) ||
+          isEventAlreadyOnWebGoogleCalendar(googleEvents, {
+            dateIso: s.date,
+            candidateTitle: `MB Counseling: ${bName} — ${s.scout_name} (${s.format})`,
+            syncKey: `mb:${s.id}`,
+            candidateNotes: s.notes,
+            badgeName: bName,
+          })
         rows.push({
           key: `mb-${s.id}`,
           sortKey: `${s.start_time}|2|${bName}`,
@@ -172,14 +235,21 @@ export function CommandCenterBriefing({
           subtitle: [s.location_or_link, s.notes].filter(Boolean).join(' · '),
           pillText: synced ? 'On Google Cal' : '+ Google Cal',
           isSynced: synced,
-          onSyncClick: () => onSyncMbSession(s),
+          onSyncClick: synced ? undefined : () => onSyncMbSession(s),
         })
       })
 
     data.councilEvents
       .filter((ev) => ev.date === today)
       .forEach((ev) => {
-        const synced = syncedGeistKeys.has(`council:${ev.id}`)
+        const synced =
+          syncedGeistKeys.has(`council:${ev.id}`) ||
+          isEventAlreadyOnWebGoogleCalendar(googleEvents, {
+            dateIso: ev.date,
+            candidateTitle: `[${ev.district}] ${ev.title}`,
+            syncKey: `council:${ev.id}`,
+            candidateNotes: ev.notes,
+          })
         rows.push({
           key: `council-${ev.id}`,
           sortKey: `${ev.time || '19:00'}|3|${ev.title}`,
@@ -189,14 +259,21 @@ export function CommandCenterBriefing({
           subtitle: [ev.role_tag, ev.location].filter(Boolean).join(' · '),
           pillText: synced ? 'On Google Cal' : '+ Google Cal',
           isSynced: synced,
-          onSyncClick: () => onSyncCouncilEvent(ev),
+          onSyncClick: synced ? undefined : () => onSyncCouncilEvent(ev),
         })
       })
 
     data.familyItems
       .filter((fi) => !fi.completed && fi.due_date === today)
       .forEach((fi) => {
-        const synced = syncedGeistKeys.has(`family:${fi.id}`)
+        const synced =
+          syncedGeistKeys.has(`family:${fi.id}`) ||
+          isEventAlreadyOnWebGoogleCalendar(googleEvents, {
+            dateIso: fi.due_date,
+            candidateTitle: `[${fi.lane}] ${fi.title}`,
+            syncKey: `family:${fi.id}`,
+            candidateNotes: fi.notes,
+          })
         rows.push({
           key: `family-${fi.id}`,
           sortKey: `09:00|4|${fi.title}`,
@@ -206,7 +283,7 @@ export function CommandCenterBriefing({
           subtitle: fi.subtag,
           pillText: synced ? 'On Google Cal' : '+ Google Cal',
           isSynced: synced,
-          onSyncClick: () => onSyncFamilyItem(fi),
+          onSyncClick: synced ? undefined : () => onSyncFamilyItem(fi),
         })
       })
 

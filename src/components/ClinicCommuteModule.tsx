@@ -25,6 +25,7 @@ import {
   CredentialsAndCeuVaultCard,
 } from './FieldPowerPackWidgets'
 import { VehicleHealthGaugesCard } from './VisualCraftCharts'
+import { InteractiveClinicPinMapWebCard } from './Wave5VisualSuite'
 import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
@@ -378,6 +379,17 @@ export function ClinicCommuteModule({
           </div>
         </div>
       </section>
+
+      {/* Wave 5.1: Interactive 51-Clinic PA–DE–MD Highway Pin Map */}
+      <InteractiveClinicPinMapWebCard
+        clinics={clinics}
+        selectedClinic={selectedClinic}
+        startTime24={startTime}
+        bufferMin={bufferMin}
+        deductionMiles={deductionMiles}
+        ratePerMile={ratePerMile}
+        onSelectClinic={(cid) => setClinicId(cid)}
+      />
 
       {/* Mileage Reimbursement & Expense Report Summary Card */}
       <section

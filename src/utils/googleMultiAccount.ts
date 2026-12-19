@@ -405,6 +405,75 @@ export async function fetchMultiAccountCalendarEvents(
     })
 }
 
+const CALENDAR_PREFIX_STRIPPER =
+  /^(?:\[[^\]]+\]\s*|derm(?:atology)?\s+partners\s*(?:shift)?\s*[—\-:]\s*|mb\s+counseling\s*:\s*|merit\s+badge\s*:\s*|shift\s*:\s*)/i
+
+export function normalizeCalendarTitle(raw: string): string {
+  return raw
+    .trim()
+    .replace(CALENDAR_PREFIX_STRIPPER, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+export function wasImportedFromGoogleCalendar(notes?: string): boolean {
+  return Boolean(notes && notes.toLowerCase().includes('auto-imported from google calendar'))
+}
+
+export function isEventAlreadyOnWebGoogleCalendar(
+  existingEvents: Pick<WebGoogleCalendarEvent, 'dateIso' | 'title' | 'location' | 'geistSyncKey'>[],
+  params: {
+    dateIso: string
+    candidateTitle: string
+    syncKey?: string
+    candidateNotes?: string
+    clinicName?: string
+    clinicAddress?: string
+    badgeName?: string
+  }
+): boolean {
+  if (wasImportedFromGoogleCalendar(params.candidateNotes)) return true
+  if (
+    params.syncKey &&
+    existingEvents.some(
+      (e) => e.geistSyncKey && e.geistSyncKey.toLowerCase() === params.syncKey!.toLowerCase()
+    )
+  ) {
+    return true
+  }
+
+  const sameDay = existingEvents.filter((e) => e.dateIso === params.dateIso)
+  if (sameDay.length === 0) return false
+
+  const normCand = normalizeCalendarTitle(params.candidateTitle)
+
+  for (const ev of sameDay) {
+    const normEx = normalizeCalendarTitle(ev.title)
+    if (normCand && normEx) {
+      if (normCand === normEx) return true
+      if (normEx.length >= 5 && normCand.includes(normEx)) return true
+      if (normCand.length >= 5 && normEx.includes(normCand)) return true
+    }
+
+    if (params.clinicName) {
+      const baseTown = params.clinicName.split('(')[0].split('—')[0].split('-')[0].trim().toLowerCase()
+      const combined = `${ev.title} ${ev.location}`.toLowerCase()
+      if (baseTown.length >= 4 && combined.includes(baseTown)) return true
+      const street = (params.clinicAddress || '').split(',')[0].trim().toLowerCase()
+      if (street.length >= 6 && combined.includes(street)) return true
+    }
+
+    if (params.badgeName) {
+      const cleanBadge = params.badgeName.trim().toLowerCase()
+      if (cleanBadge.length >= 4 && ev.title.toLowerCase().includes(cleanBadge)) return true
+    }
+
+    if (normCand.includes('roundtable') && normEx.includes('roundtable')) return true
+  }
+  return false
+}
+
 async function upsertCalendarEventOnAccount(
   account: ConnectedGoogleAccount,
   payload: {
@@ -416,9 +485,71 @@ async function upsertCalendarEventOnAccount(
     endTime24: string
     syncKey: string
     reminderMinutes?: number
+    candidateNotes?: string
+    clinicName?: string
+    clinicAddress?: string
+    badgeName?: string
   }
 ): Promise<boolean> {
   if (!isAccountTokenActive(account)) return false
+  if (
+    wasImportedFromGoogleCalendar(payload.candidateNotes) ||
+    wasImportedFromGoogleCalendar(payload.description)
+  ) {
+    return false
+  }
+
+  // Hard Zero-Clutter Rule: check if this event (by syncKey OR semantic same-day match) is ALREADY on the user's calendar
+  try {
+    const qProp = encodeURIComponent(`geistSyncKey=${payload.syncKey}`)
+    const searchRes = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?privateExtendedProperty=${qProp}&maxResults=1`,
+      { headers: { Authorization: `Bearer ${account.accessToken}` } }
+    )
+    if (searchRes.ok) {
+      const sJson = await searchRes.json()
+      if (sJson.items?.[0]?.id) return false // Already on calendar — do NOT duplicate!
+    }
+
+    const dayStart = encodeURIComponent(new Date(`${payload.dateIso}T00:00:00`).toISOString())
+    const dayEnd = encodeURIComponent(new Date(`${payload.dateIso}T23:59:59`).toISOString())
+    const dayRes = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&maxResults=100&timeMin=${dayStart}&timeMax=${dayEnd}`,
+      { headers: { Authorization: `Bearer ${account.accessToken}` } }
+    )
+    if (dayRes.ok) {
+      const dJson = await dayRes.json()
+      const rawItems: Record<string, unknown>[] = Array.isArray(dJson.items) ? dJson.items : []
+      const existingSameDay = rawItems
+        .filter((ev) => ev.status !== 'cancelled')
+        .map((ev) => {
+          const desc = String(ev.description || '')
+          const m = desc.match(/\[GEIST_ID:([^\]]+)\]/)
+          return {
+            dateIso: payload.dateIso,
+            title: String(ev.summary || ''),
+            location: String(ev.location || ''),
+            geistSyncKey: m?.[1] || '',
+          }
+        })
+      if (
+        isEventAlreadyOnWebGoogleCalendar(existingSameDay, {
+          dateIso: payload.dateIso,
+          candidateTitle: payload.title,
+          syncKey: payload.syncKey,
+          candidateNotes: payload.candidateNotes,
+          clinicName: payload.clinicName,
+          clinicAddress: payload.clinicAddress,
+          badgeName: payload.badgeName,
+        })
+      ) {
+        return false // Already on calendar — skip inserting so we never clutter!
+      }
+    }
+  } catch {
+    // proceed only if check unavailable
+  }
+
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
   const taggedDescription = payload.description.includes(`[GEIST_ID:${payload.syncKey}]`)
     ? payload.description
@@ -443,40 +574,8 @@ async function upsertCalendarEventOnAccount(
       : { useDefault: true },
   }
 
-  // Check if an event with this geistSyncKey already exists so we update in place without duplicating
-  let existingEventId = ''
-  try {
-    const qProp = encodeURIComponent(`geistSyncKey=${payload.syncKey}`)
-    const searchRes = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/primary/events?privateExtendedProperty=${qProp}&maxResults=1`,
-      { headers: { Authorization: `Bearer ${account.accessToken}` } }
-    )
-    if (searchRes.ok) {
-      const sJson = await searchRes.json()
-      existingEventId = String(sJson.items?.[0]?.id || '')
-    }
-    if (!existingEventId) {
-      const qText = encodeURIComponent(`[GEIST_ID:${payload.syncKey}]`)
-      const textRes = await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/primary/events?q=${qText}&maxResults=1`,
-        { headers: { Authorization: `Bearer ${account.accessToken}` } }
-      )
-      if (textRes.ok) {
-        const tJson = await textRes.json()
-        existingEventId = String(tJson.items?.[0]?.id || '')
-      }
-    }
-  } catch {
-    // proceed with insert
-  }
-
-  const url = existingEventId
-    ? `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(existingEventId)}`
-    : 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
-  const method = existingEventId ? 'PUT' : 'POST'
-
-  const res = await fetch(url, {
-    method,
+  const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+    method: 'POST',
     headers: {
       Authorization: `Bearer ${account.accessToken}`,
       'Content-Type': 'application/json',
@@ -526,6 +625,7 @@ export async function syncSingleMbSessionToGoogle(
   badge: MeritBadge | undefined,
   openTemplateFallback = false
 ): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  if (wasImportedFromGoogleCalendar(session.notes)) return { syncedVia: 'none' }
   const bName = badge?.name || session.badge_id
   const prereqs = badge?.prerequisites?.length
     ? `\nPrerequisites:\n• ${badge.prerequisites.join('\n• ')}`
@@ -545,8 +645,10 @@ export async function syncSingleMbSessionToGoogle(
       endTime24: endTime,
       syncKey: `mb:${session.id}`,
       reminderMinutes: 20,
+      candidateNotes: session.notes,
+      badgeName: bName,
     })
-    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+    return { syncedVia: ok ? 'oauth' : 'none', accountEmail: oauthAcc.email }
   }
 
   if (openTemplateFallback && typeof window !== 'undefined') {
@@ -572,6 +674,7 @@ export async function syncSingleShiftToGoogle(
   clinic: Clinic | undefined,
   openTemplateFallback = false
 ): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  if (wasImportedFromGoogleCalendar(shift.notes)) return { syncedVia: 'none' }
   const cName = clinic?.name || shift.clinic_id
   const location = clinic?.address || `Dermatology Partners ${cName}`
   const title = `Derm Partners Shift — ${cName}`
@@ -590,8 +693,11 @@ export async function syncSingleShiftToGoogle(
       endTime24: endTime,
       syncKey: `shift:${shift.id}`,
       reminderMinutes: reminder,
+      candidateNotes: shift.notes,
+      clinicName: cName,
+      clinicAddress: clinic?.address,
     })
-    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+    return { syncedVia: ok ? 'oauth' : 'none', accountEmail: oauthAcc.email }
   }
 
   if (openTemplateFallback && typeof window !== 'undefined') {
@@ -616,6 +722,7 @@ export async function syncSingleCouncilEventToGoogle(
   event: CouncilEvent,
   openTemplateFallback = false
 ): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
+  if (wasImportedFromGoogleCalendar(event.notes)) return { syncedVia: 'none' }
   const startTime = event.time || '19:00'
   const [h, m] = startTime.split(':').map(Number)
   const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)
@@ -634,8 +741,9 @@ export async function syncSingleCouncilEventToGoogle(
       endTime24: endTime,
       syncKey: `council:${event.id}`,
       reminderMinutes: 30,
+      candidateNotes: event.notes,
     })
-    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+    return { syncedVia: ok ? 'oauth' : 'none', accountEmail: oauthAcc.email }
   }
 
   if (openTemplateFallback && typeof window !== 'undefined') {
@@ -661,6 +769,7 @@ export async function syncSingleFamilyItemToGoogle(
   openTemplateFallback = false
 ): Promise<{ syncedVia: 'oauth' | 'template' | 'none'; accountEmail?: string }> {
   if (!item.due_date || !/^\d{4}-\d{2}-\d{2}$/.test(item.due_date)) return { syncedVia: 'none' }
+  if (wasImportedFromGoogleCalendar(item.notes)) return { syncedVia: 'none' }
   const laneCap = item.lane.charAt(0).toUpperCase() + item.lane.slice(1)
   const title = `[${laneCap}] ${item.title}`
   const description = [item.subtag, item.notes].filter(Boolean).join(' — ')
@@ -676,8 +785,9 @@ export async function syncSingleFamilyItemToGoogle(
       endTime24: '10:00',
       syncKey: `family:${item.id}`,
       reminderMinutes: 30,
+      candidateNotes: item.notes,
     })
-    if (ok) return { syncedVia: 'oauth', accountEmail: oauthAcc.email }
+    return { syncedVia: ok ? 'oauth' : 'none', accountEmail: oauthAcc.email }
   }
 
   if (openTemplateFallback && typeof window !== 'undefined') {

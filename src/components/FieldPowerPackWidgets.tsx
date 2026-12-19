@@ -32,6 +32,11 @@ import type {
   TimeEntry,
 } from '../types'
 import {
+  ClinicPhotoAttachmentWebStrip,
+  ShareScoreboardCardButton,
+  shareOrDownloadScoreboardBroadcastPng,
+} from './Wave5VisualSuite'
+import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
   computeReimbursementDollars,
@@ -782,6 +787,8 @@ export function ClinicSitePlaybookAndGearCard({
           )}
         </div>
       )}
+
+      <ClinicPhotoAttachmentWebStrip clinicId={clinic.id} clinicName={clinic.name} />
     </CollapsibleSection>
   )
 }
@@ -1461,7 +1468,37 @@ export function BicyflAndDiamondSidelineCard({
       icon={<Trophy className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
       defaultOpen={false}
     >
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ShareScoreboardCardButton
+          onClick={() => {
+            if (mode === 'bicyfl') {
+              void shareOrDownloadScoreboardBroadcastPng({
+                sportTitle: 'BICYFL Youth Football',
+                periodLabel: periods[periodIdx],
+                leftTeam: homeTeam || 'Home',
+                leftScore: homeScore,
+                rightTeam: awayTeam || 'Visitor',
+                rightScore: awayScore,
+                telemetryLine: `Down ${down}  ·  Timeouts: ${homeTeam} ${homeTo} / ${awayTeam} ${awayTo}`,
+                highlightNote: note,
+              })
+            } else {
+              void shareOrDownloadScoreboardBroadcastPng({
+                sportTitle:
+                  playerLane === 'aubree'
+                    ? 'Aubree · Fastpitch Softball'
+                    : 'Chase · Youth Baseball',
+                periodLabel: `Inning ${inning}`,
+                leftTeam: 'Home',
+                leftScore: ourRuns,
+                rightTeam: 'Opponent',
+                rightScore: oppRuns,
+                telemetryLine: `Count ${balls}-${strikes}  ·  ${outs} Out(s)  ·  Pitches: ${pitches}`,
+                highlightNote: note,
+              })
+            }
+          }}
+        />
         <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
           <button
             type="button"
