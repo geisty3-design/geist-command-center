@@ -486,11 +486,78 @@ export const offlineStore = {
     return { shift, vehicles: db.vehicles }
   },
 
+  updateShift(
+    id: string,
+    payload: {
+      date: string
+      clinic_id: string
+      start_time: string
+      end_time: string
+      buffer_minutes: number
+      vehicle_id: string
+      round_trip_miles?: number
+      mileage_applied: boolean
+      notes: string
+    }
+  ): { shift: Shift; vehicles: Vehicle[] } {
+    const db = readDb()
+    const idx = db.shifts.findIndex((s) => s.id === id)
+    if (idx < 0) throw new Error('Shift not found')
+    const oldShift = db.shifts[idx]
+    const clinic = db.clinics.find((c) => c.id === payload.clinic_id) || db.clinics[0]
+    const defaultRt = Number((clinic.one_way_miles * 2).toFixed(1))
+    const finalRt =
+      typeof payload.round_trip_miles === 'number' && !Number.isNaN(payload.round_trip_miles) && payload.round_trip_miles >= 0
+        ? Number(payload.round_trip_miles.toFixed(1))
+        : defaultRt
+
+    // Reconcile Kia Soul odometer delta cleanly
+    const deltas: Record<string, number> = {}
+    if (oldShift.mileage_applied && oldShift.vehicle_id) {
+      deltas[oldShift.vehicle_id] = (deltas[oldShift.vehicle_id] || 0) - Math.round(oldShift.round_trip_miles)
+    }
+    if (payload.mileage_applied && payload.vehicle_id) {
+      deltas[payload.vehicle_id] = (deltas[payload.vehicle_id] || 0) + Math.round(finalRt)
+    }
+    db.vehicles = db.vehicles.map((v) => {
+      const delta = deltas[v.id] || 0
+      if (!delta) return v
+      if (v.odometer <= 0 && delta < 0) return v
+      return { ...v, odometer: Math.max(0, v.odometer + delta) }
+    })
+
+    const updated: Shift = {
+      id,
+      date: payload.date,
+      clinic_id: clinic.id,
+      start_time: payload.start_time,
+      end_time: payload.end_time,
+      buffer_minutes: payload.buffer_minutes,
+      vehicle_id: payload.vehicle_id,
+      round_trip_miles: finalRt,
+      leave_by: computeLeaveByLocal(payload.start_time, clinic.est_drive_minutes, payload.buffer_minutes),
+      mileage_applied: payload.mileage_applied,
+      notes: payload.notes,
+    }
+    db.shifts[idx] = updated
+    db.shifts.sort((a, b) => b.date.localeCompare(a.date))
+    writeDb(db)
+    return { shift: updated, vehicles: db.vehicles }
+  },
+
   deleteShift(id: string) {
     const db = readDb()
+    const existing = db.shifts.find((s) => s.id === id)
+    if (existing && existing.mileage_applied) {
+      db.vehicles = db.vehicles.map((v) =>
+        v.id === existing.vehicle_id && v.odometer > 0
+          ? { ...v, odometer: Math.max(0, v.odometer - Math.round(existing.round_trip_miles)) }
+          : v
+      )
+    }
     db.shifts = db.shifts.filter((s) => s.id !== id)
     writeDb(db)
-    return { ok: true }
+    return { ok: true, vehicles: db.vehicles }
   },
 
   updateVehicle(id: string, payload: Partial<Vehicle>): Vehicle {

@@ -898,119 +898,17 @@ export function TimeClockModule({
         </section>
       )}
 
-      {/* Timesheet History Table */}
-      <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-            <h2 className="text-lg font-semibold">Timesheet Log ({scopedEntries.length})</h2>
-          </div>
-          <span className="text-xs font-mono px-3 py-1 rounded-full bg-gold-500 text-forest-950 font-semibold">
-            Net: {scopedTotalHours.toFixed(2)} hrs
-          </span>
-        </div>
-
-        {scopedEntries.length === 0 ? (
-          <div className="rounded-xl surface-muted p-6 text-center space-y-1">
-            <p className="text-sm font-semibold text-[var(--ink-primary)]">
-              No punches logged for this period yet
-            </p>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Use the live Clock In button above when you arrive at your clinic, or click Add Manual Punch to log past shifts.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                  <th className="py-2.5 pr-3">Date</th>
-                  <th className="py-2.5 px-3">Location</th>
-                  <th className="py-2.5 px-3">Clock In – Out</th>
-                  <th className="py-2.5 px-3">Break</th>
-                  <th className="py-2.5 px-3">Net Hours</th>
-                  <th className="py-2.5 pl-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]/70">
-                {scopedEntries.map((entry) => {
-                  const active = isTimeEntryActive(entry)
-                  const onBreak = isTimeEntryOnBreak(entry)
-                  const sec = netWorkedSeconds(entry, nowMs)
-                  const hrs = decimalHours(sec)
-                  const brk = totalBreakMinutes(entry, nowMs)
-                  return (
-                    <tr
-                      key={entry.id}
-                      className={`transition-colors ${
-                        active ? 'bg-forest-50/70 dark:bg-forest-900/30' : 'hover:bg-[var(--surface-muted)]/50'
-                      }`}
-                    >
-                      <td className="py-3 pr-3 font-medium whitespace-nowrap">
-                        {formatDisplayDate(entry.date)}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-[var(--ink-primary)]">
-                            {clinicLabel(entry.clinic_id)}
-                          </span>
-                          {active && (
-                            <span className="px-2 py-0.5 rounded-full bg-gold-500 text-forest-950 text-[10px] font-bold">
-                              {onBreak ? 'On Break' : 'Active'}
-                            </span>
-                          )}
-                        </div>
-                        {entry.notes && (
-                          <div className="text-xs text-[var(--ink-secondary)]">{entry.notes}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
-                        {formatTime12h(entry.clock_in_time)} –{' '}
-                        {active ? (
-                          <span className="text-forest-700 dark:text-gold-300 font-semibold">Active Now</span>
-                        ) : (
-                          formatTime12h(entry.clock_out_time)
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-[var(--ink-secondary)]">
-                        {brk}m
-                      </td>
-                      <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
-                        <span className="px-2.5 py-0.5 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-600/30 dark:text-gold-200 font-bold">
-                          {hrs.toFixed(2)} hrs
-                        </span>
-                        <span className="ml-1.5 text-[11px] text-[var(--ink-secondary)]">
-                          ({formatHoursMinutes(sec)})
-                        </span>
-                      </td>
-                      <td className="py-3 pl-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(entry)}
-                            className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]"
-                            title="Edit time entry"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteTimeEntry(entry.id)}
-                            className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
-                            title="Delete time entry"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {/* Timesheet History Table with Past Shift Search & Commute Mileage Cross-Check */}
+      <TimesheetHistoryWebSection
+        scopedEntries={scopedEntries}
+        scopedTotalHours={scopedTotalHours}
+        shifts={shifts}
+        nowMs={nowMs}
+        clinicLabel={clinicLabel}
+        onOpenEditModal={openEditModal}
+        onDeleteTimeEntry={onDeleteTimeEntry}
+        onSyncPunchToShift={onAutoApplyShiftMileageOnClockOut}
+      />
 
       {/* Active / Selected Clinic Site Playbook & Night-Before Shift Pack */}
       {onSavePlaybook && (() => {
@@ -1051,3 +949,199 @@ export function TimeClockModule({
     </div>
   )
 }
+
+function TimesheetHistoryWebSection({
+  scopedEntries,
+  scopedTotalHours,
+  shifts,
+  nowMs,
+  clinicLabel,
+  onOpenEditModal,
+  onDeleteTimeEntry,
+  onSyncPunchToShift,
+}: {
+  scopedEntries: TimeEntry[]
+  scopedTotalHours: number
+  shifts: Shift[]
+  nowMs: number
+  clinicLabel: (id: string) => string
+  onOpenEditModal: (entry: TimeEntry) => void
+  onDeleteTimeEntry: (id: string) => Promise<void>
+  onSyncPunchToShift?: TimeClockModuleProps['onAutoApplyShiftMileageOnClockOut']
+}) {
+  const [punchSearch, setPunchSearch] = useState('')
+  const filtered = useMemo(() => {
+    const q = punchSearch.trim().toLowerCase()
+    if (!q) return scopedEntries
+    return scopedEntries.filter(
+      (e) =>
+        clinicLabel(e.clinic_id).toLowerCase().includes(q) ||
+        e.date.toLowerCase().includes(q) ||
+        (e.notes || '').toLowerCase().includes(q)
+    )
+  }, [scopedEntries, punchSearch, clinicLabel])
+
+  return (
+    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-forest-700 dark:text-gold-400" />
+          <h2 className="text-lg font-semibold">Check &amp; Edit Shift Hours Log ({filtered.length})</h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px]">
+            <Search className="w-3.5 h-3.5 text-[var(--ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={punchSearch}
+              onChange={(e) => setPunchSearch(e.target.value)}
+              placeholder="Search past shifts (clinic, YYYY-MM, note)..."
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-forest-600"
+            />
+          </div>
+          <span className="text-xs font-mono px-3 py-1 rounded-full bg-gold-500 text-forest-950 font-semibold">
+            Net: {scopedTotalHours.toFixed(2)} hrs
+          </span>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-xl surface-muted p-6 text-center space-y-1">
+          <p className="text-sm font-semibold text-[var(--ink-primary)]">
+            {punchSearch
+              ? `No punches matching "${punchSearch}"`
+              : 'No punches logged for this period yet'}
+          </p>
+          <p className="text-xs text-[var(--ink-secondary)]">
+            Switch the scope tab above to All to view older shifts, or click Add Manual Punch to log past shifts.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                <th className="py-2.5 pr-3">Date</th>
+                <th className="py-2.5 px-3">Location &amp; Mileage Check</th>
+                <th className="py-2.5 px-3">Clock In – Out</th>
+                <th className="py-2.5 px-3">Break</th>
+                <th className="py-2.5 px-3">Net Hours</th>
+                <th className="py-2.5 pl-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]/70">
+              {filtered.map((entry) => {
+                const active = isTimeEntryActive(entry)
+                const onBreak = isTimeEntryOnBreak(entry)
+                const sec = netWorkedSeconds(entry, nowMs)
+                const hrs = decimalHours(sec)
+                const brk = totalBreakMinutes(entry, nowMs)
+                const linkedShift =
+                  entry.clinic_id !== 'admin'
+                    ? shifts.find((s) => s.date === entry.date && s.clinic_id === entry.clinic_id)
+                    : undefined
+                return (
+                  <tr
+                    key={entry.id}
+                    onClick={() => onOpenEditModal(entry)}
+                    className={`cursor-pointer transition-colors ${
+                      active ? 'bg-forest-50/70 dark:bg-forest-900/30' : 'hover:bg-[var(--surface-muted)]/50'
+                    }`}
+                  >
+                    <td className="py-3 pr-3 font-medium whitespace-nowrap">
+                      {formatDisplayDate(entry.date)}
+                    </td>
+                    <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          onClick={() => onOpenEditModal(entry)}
+                          className="font-semibold text-[var(--ink-primary)]"
+                        >
+                          {clinicLabel(entry.clinic_id)}
+                        </span>
+                        {active && (
+                          <span className="px-2 py-0.5 rounded-full bg-gold-500 text-forest-950 text-[10px] font-bold">
+                            {onBreak ? 'On Break' : 'Active'}
+                          </span>
+                        )}
+                        {!active && entry.clinic_id !== 'admin' && (
+                          linkedShift ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">
+                              Mileage Linked ({linkedShift.round_trip_miles} mi)
+                            </span>
+                          ) : (
+                            onSyncPunchToShift && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onSyncPunchToShift({
+                                    date: entry.date,
+                                    clinic_id: entry.clinic_id,
+                                    start_time: entry.clock_in_time || '08:00',
+                                    end_time: entry.clock_out_time || '16:30',
+                                  })
+                                }
+                                className="px-2 py-0.5 rounded-full bg-gold-500/20 hover:bg-gold-500/35 text-forest-900 dark:text-gold-200 text-[10px] font-bold"
+                              >
+                                + Sync Commute Mileage
+                              </button>
+                            )
+                          )
+                        )}
+                      </div>
+                      {entry.notes && (
+                        <div className="text-xs text-[var(--ink-secondary)]">{entry.notes}</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
+                      {formatTime12h(entry.clock_in_time)} –{' '}
+                      {active ? (
+                        <span className="text-forest-700 dark:text-gold-300 font-semibold">Active Now</span>
+                      ) : (
+                        formatTime12h(entry.clock_out_time)
+                      )}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-[var(--ink-secondary)]">
+                      {brk}m
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
+                      <span className="px-2.5 py-0.5 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-600/30 dark:text-gold-200 font-bold">
+                        {hrs.toFixed(2)} hrs
+                      </span>
+                      <span className="ml-1.5 text-[11px] text-[var(--ink-secondary)]">
+                        ({formatHoursMinutes(sec)})
+                      </span>
+                    </td>
+                    <td className="py-3 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenEditModal(entry)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-[11px] font-semibold"
+                          title="Edit time entry"
+                        >
+                          <Edit3 className="w-3 h-3 text-gold-300" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteTimeEntry(entry.id)}
+                          className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-red-600 hover:bg-[var(--surface-muted)]"
+                          title="Delete time entry"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+

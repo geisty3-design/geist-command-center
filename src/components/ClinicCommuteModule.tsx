@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   DollarSign,
+  Edit3,
   ExternalLink,
   Gauge,
   MapPin,
@@ -17,8 +18,9 @@ import {
   SlidersHorizontal,
   Trash2,
   Wrench,
+  X,
 } from 'lucide-react'
-import type { Clinic, ClinicPlaybook, CredentialItem, ServiceLog, Shift, Vehicle } from '../types'
+import type { Clinic, ClinicPlaybook, CredentialItem, ServiceLog, Shift, TimeEntry, Vehicle } from '../types'
 import {
   ClinicSitePlaybookAndGearCard,
   CollapsibleSection,
@@ -29,21 +31,26 @@ import { InteractiveClinicPinMapWebCard } from './Wave5VisualSuite'
 import {
   KiaMarginVsCostWebCard,
   ReimbursementForwardAndManualWebControls,
+  encodePipeIds,
   evaluateShiftReimbursement,
   parseManualReimbursements,
+  parsePipeIds,
   summarizeReimbursementScope,
   toggleShiftClaimOverrideWeb,
 } from './Wave7FlagshipSuite'
 import {
   DEFAULT_DEDUCTION_MILES,
+  DEFAULT_HOURLY_RATE_USD,
   DEFAULT_RATE_PER_MILE,
   computeLeaveByLocal,
   computeReimbursableMiles,
   computeReimbursementDollars,
+  decimalHours,
   formatDisplayDate,
   formatTime12h,
   formatUsd,
   isClinicReimbursable,
+  netWorkedSeconds,
   todayIso,
 } from '../utils/date'
 
@@ -89,6 +96,31 @@ interface ClinicCommuteModuleProps {
     notes: string
   }) => Promise<void>
   onApplyShiftMileage: (shiftId: string) => Promise<void>
+  onUpdateShift?: (
+    shiftId: string,
+    payload: {
+      date: string
+      clinic_id: string
+      start_time: string
+      end_time: string
+      buffer_minutes: number
+      vehicle_id: string
+      round_trip_miles?: number
+      mileage_applied: boolean
+      notes: string
+    }
+  ) => Promise<void>
+  timeEntries?: TimeEntry[]
+  onSyncTimeClockForShift?: (params: {
+    oldDate: string
+    oldClinicId: string
+    date: string
+    clinic_id: string
+    start_time: string
+    end_time: string
+    break_minutes: number
+    notes: string
+  }) => Promise<void>
   onDeleteShift: (shiftId: string) => Promise<void>
   onUpdateVehicle: (id: string, patch: Partial<Vehicle>) => Promise<void>
   onAddServiceLog: (payload: {
@@ -118,6 +150,9 @@ export function ClinicCommuteModule({
   onSelectVehicle,
   onCreateShift,
   onApplyShiftMileage,
+  onUpdateShift,
+  timeEntries = [],
+  onSyncTimeClockForShift,
   onDeleteShift,
   onUpdateVehicle,
   onAddServiceLog,
@@ -208,17 +243,9 @@ export function ClinicCommuteModule({
     () => summarizeReimbursementScope(shifts, settings, scopeDatePredicate),
     [shifts, settings, scopeDatePredicate]
   )
-  const allTimeReimbSummary = useMemo(
-    () => summarizeReimbursementScope(shifts, settings),
-    [shifts, settings]
-  )
-
   const scopedCarMiles = scopedReimbSummary.totalActualCarMiles
   const scopedReimbMiles = scopedReimbSummary.totalReimbMiles
   const scopedReimbDollars = scopedReimbSummary.totalPayoutUsd
-
-  const totalScheduledMiles = allTimeReimbSummary.totalActualCarMiles
-  const totalReimbDollarsAll = allTimeReimbSummary.totalPayoutUsd
 
   const activeVehicleLogs = useMemo(
     () => serviceLogs.filter((l) => l.vehicle_id === activeVehicle?.id),
@@ -994,151 +1021,23 @@ export function ClinicCommuteModule({
         )}
       </div>
 
-      {/* Logged Rotating Shifts Table (Car Miles vs Reimbursable Miles & Payout) */}
-      <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-            <h2 className="text-lg font-semibold">Rotating Shift Schedule ({shifts.length})</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono px-3 py-1 rounded-full bg-forest-100 text-forest-800 dark:bg-forest-800/50 dark:text-forest-100">
-              Car Driven: {totalScheduledMiles.toLocaleString()} mi
-            </span>
-            <span className="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-gold-500 text-forest-950">
-              Reimb Payout: {formatUsd(totalReimbDollarsAll)}
-            </span>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                <th className="py-2.5 pr-3">Date</th>
-                <th className="py-2.5 px-3">Clinic</th>
-                <th className="py-2.5 px-3">Leave By (19508)</th>
-                <th className="py-2.5 px-3">Car RT</th>
-                <th className="py-2.5 px-3">Reimb (-{deductionMiles})</th>
-                <th className="py-2.5 px-3">Payout</th>
-                <th className="py-2.5 px-3">Vehicle</th>
-                <th className="py-2.5 pl-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]/70">
-              {shifts.map((s) => {
-                const clinic = clinicById[s.clinic_id]
-                const veh = vehicles.find((v) => v.id === s.vehicle_id)
-                const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
-                const decision = evaluateShiftReimbursement(s, settings, deductionMiles, ratePerMile)
-                return (
-                  <tr key={s.id} className="hover:bg-[var(--surface-muted)]/50 transition-colors">
-                    <td className="py-3 pr-3 font-medium whitespace-nowrap">
-                      <div>{formatDisplayDate(s.date)}</div>
-                      <div className="text-[11px] font-mono text-[var(--ink-secondary)]">
-                        {formatTime12h(s.start_time)}–{formatTime12h(s.end_time)}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-semibold text-[var(--ink-primary)]">{clinic?.name || s.clinic_id}</span>
-                        {!decision.isEligibleClinic && (
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)] text-[10px] font-semibold">
-                            No Reimb
-                          </span>
-                        )}
-                        {isOnGCal && (
-                          <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
-                            On GCal
-                          </span>
-                        )}
-                      </div>
-                      {s.notes && <div className="text-xs text-[var(--ink-secondary)]">{s.notes}</div>}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs font-semibold text-forest-800 dark:text-gold-300 whitespace-nowrap">
-                      {formatTime12h(s.leave_by)}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
-                      {s.round_trip_miles} mi
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-forest-700 dark:text-gold-300 font-medium">
-                      {decision.included
-                        ? `${decision.reimbursableMiles} mi`
-                        : decision.isEligibleClinic
-                          ? '0 mi (Not Claimed)'
-                          : '0 mi (Home)'}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap">
-                      {decision.isEligibleClinic && onSaveSettings ? (
-                        <button
-                          type="button"
-                          onClick={() => onSaveSettings(toggleShiftClaimOverrideWeb(s, settings))}
-                          title="Click to manually claim or skip reimbursement for this shift"
-                          className={`px-2.5 py-0.5 rounded-full transition-colors ${
-                            decision.included
-                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
-                              : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-gold-500/20'
-                          }`}
-                        >
-                          {decision.statusBadge}
-                        </button>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)]">
-                          {decision.statusBadge}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
-                      {veh?.name || s.vehicle_id}
-                    </td>
-                    <td className="py-3 pl-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        {onSyncShiftToGoogle && (
-                          <button
-                            type="button"
-                            onClick={() => onSyncShiftToGoogle(s)}
-                            title={isOnGCal ? 'Update on Google Calendar' : 'Add shift to Google Calendar'}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                              isOnGCal
-                                ? 'bg-forest-100 text-forest-800 dark:bg-forest-800/60 dark:text-forest-100'
-                                : 'bg-gold-500 hover:bg-gold-600 text-forest-950'
-                            }`}
-                          >
-                            <CalendarPlus className="w-3 h-3" />
-                            {isOnGCal ? 'GCal' : '+GCal'}
-                          </button>
-                        )}
-                        {s.mileage_applied ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-forest-700 dark:text-forest-400">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Logged
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onApplyShiftMileage(s.id)}
-                            className="px-2.5 py-1 rounded-lg bg-gold-100 hover:bg-gold-200 text-forest-950 dark:bg-gold-700/30 dark:text-gold-200 text-[11px] font-medium transition-colors"
-                          >
-                            + Add to Odo
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteShift(s.id)}
-                          className="p-1 text-[var(--ink-secondary)] hover:text-red-600"
-                          title="Delete shift"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {/* Check & Edit Previous / Upcoming Shifts Inspector + Full Shift Editor Modal */}
+      <PreviousShiftsInspectorWebSection
+        shifts={shifts}
+        clinics={clinics}
+        vehicles={vehicles}
+        timeEntries={timeEntries}
+        settings={settings}
+        deductionMiles={deductionMiles}
+        ratePerMile={ratePerMile}
+        syncedGeistKeys={syncedGeistKeys}
+        onSaveSettings={onSaveSettings}
+        onSyncShiftToGoogle={onSyncShiftToGoogle}
+        onApplyShiftMileage={onApplyShiftMileage}
+        onUpdateShift={onUpdateShift}
+        onSyncTimeClockForShift={onSyncTimeClockForShift}
+        onDeleteShift={onDeleteShift}
+      />
 
       {/* Complete Dermatology Partners Clinic Directory (Collapsible for Calm Layout) */}
       <CollapsibleSection
@@ -1412,3 +1311,714 @@ function BatchWeekPlanner({
     </div>
   )
 }
+
+function PreviousShiftsInspectorWebSection({
+  shifts,
+  clinics,
+  vehicles,
+  timeEntries,
+  settings,
+  deductionMiles,
+  ratePerMile,
+  syncedGeistKeys,
+  onSaveSettings,
+  onSyncShiftToGoogle,
+  onApplyShiftMileage,
+  onUpdateShift,
+  onSyncTimeClockForShift,
+  onDeleteShift,
+}: {
+  shifts: Shift[]
+  clinics: Clinic[]
+  vehicles: Vehicle[]
+  timeEntries: TimeEntry[]
+  settings: Record<string, string>
+  deductionMiles: number
+  ratePerMile: number
+  syncedGeistKeys?: Set<string>
+  onSaveSettings?: (patch: Record<string, string>) => Promise<void>
+  onSyncShiftToGoogle?: (shift: Shift) => void
+  onApplyShiftMileage: (shiftId: string) => Promise<void>
+  onUpdateShift?: ClinicCommuteModuleProps['onUpdateShift']
+  onSyncTimeClockForShift?: ClinicCommuteModuleProps['onSyncTimeClockForShift']
+  onDeleteShift: (shiftId: string) => Promise<void>
+}) {
+  const today = todayIso()
+  const clinicById = useMemo(() => Object.fromEntries(clinics.map((c) => [c.id, c])), [clinics])
+  const hourlyRate =
+    Number(settings.ccmaHourlyRateUsd || settings.hourlyPayRate || DEFAULT_HOURLY_RATE_USD) ||
+    DEFAULT_HOURLY_RATE_USD
+
+  const [tab, setTab] = useState<'past' | 'upcoming' | 'audit' | 'all'>('past')
+  const [search, setSearch] = useState('')
+  const [editingShift, setEditingShift] = useState<Shift | null>(null)
+
+  // Modal form drafts
+  const [editDate, setEditDate] = useState('')
+  const [editClinicId, setEditClinicId] = useState('')
+  const [editStart, setEditStart] = useState('08:00')
+  const [editEnd, setEditEnd] = useState('16:30')
+  const [editBuffer, setEditBuffer] = useState(15)
+  const [editVehicleId, setEditVehicleId] = useState('kia-2023')
+  const [editMiles, setEditMiles] = useState('')
+  const [editMileageApplied, setEditMileageApplied] = useState(false)
+  const [editClaimReimb, setEditClaimReimb] = useState(false)
+  const [editSyncTimeClock, setEditSyncTimeClock] = useState(false)
+  const [editBreakMin, setEditBreakMin] = useState(30)
+  const [editNotes, setEditNotes] = useState('')
+
+  const openShiftEditor = (s: Shift) => {
+    const dec = evaluateShiftReimbursement(s, settings, deductionMiles, ratePerMile)
+    setEditingShift(s)
+    setEditDate(s.date)
+    setEditClinicId(s.clinic_id)
+    setEditStart(s.start_time || '08:00')
+    setEditEnd(s.end_time || '16:30')
+    setEditBuffer(s.buffer_minutes ?? 15)
+    setEditVehicleId(s.vehicle_id || 'kia-2023')
+    setEditMiles(String(s.round_trip_miles))
+    setEditMileageApplied(Boolean(s.mileage_applied))
+    setEditClaimReimb(dec.included)
+    setEditSyncTimeClock(false)
+    setEditBreakMin(30)
+    setEditNotes(s.notes || '')
+  }
+
+  const auditedRows = useMemo(() => {
+    const nowMs = Date.now()
+    const sorted = [...shifts].sort(
+      (a, b) => b.date.localeCompare(a.date) || b.start_time.localeCompare(a.start_time)
+    )
+    return sorted.map((s) => {
+      const decision = evaluateShiftReimbursement(s, settings, deductionMiles, ratePerMile)
+      const sameDay = timeEntries.filter((e) => e.date === s.date)
+      const sameClinic = sameDay.filter((e) => e.clinic_id === s.clinic_id)
+      const matched = sameClinic.length > 0 ? sameClinic : sameDay
+      const sec = matched.reduce((acc, e) => acc + netWorkedSeconds(e, nowMs), 0)
+      const clockedHours = decimalHours(sec)
+      const estWageUsd = Math.round(clockedHours * hourlyRate * 100) / 100
+      const isPast = s.date < today
+      const isToday = s.date === today
+      const missingPunch = isPast && matched.length === 0
+      const missingOdo = isPast && !s.mileage_applied
+      return {
+        shift: s,
+        decision,
+        clockedHours,
+        estWageUsd,
+        isPast,
+        isToday,
+        missingPunch,
+        missingOdo,
+        needsAudit: missingPunch || missingOdo,
+      }
+    })
+  }, [shifts, timeEntries, settings, deductionMiles, ratePerMile, hourlyRate, today])
+
+  const pastCount = auditedRows.filter((r) => r.isPast || r.isToday).length
+  const upcomingCount = auditedRows.filter((r) => !r.isPast && !r.isToday).length
+  const auditCount = auditedRows.filter((r) => r.needsAudit).length
+
+  const visibleRows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return auditedRows.filter((row) => {
+      const tabOk =
+        tab === 'past'
+          ? row.isPast || row.isToday
+          : tab === 'upcoming'
+            ? !row.isPast && !row.isToday
+            : tab === 'audit'
+              ? row.needsAudit
+              : true
+      if (!tabOk) return false
+      if (!q) return true
+      const cName = (clinicById[row.shift.clinic_id]?.name || row.shift.clinic_id).toLowerCase()
+      const vName = (vehicles.find((v) => v.id === row.shift.vehicle_id)?.name || '').toLowerCase()
+      return (
+        cName.includes(q) ||
+        row.shift.date.toLowerCase().includes(q) ||
+        (row.shift.notes || '').toLowerCase().includes(q) ||
+        vName.includes(q)
+      )
+    })
+  }, [auditedRows, tab, search, clinicById, vehicles])
+
+  const scopedCarMi = visibleRows.reduce((acc, r) => acc + r.shift.round_trip_miles, 0)
+  const scopedReimbUsd = visibleRows.reduce((acc, r) => acc + r.decision.payoutUsd, 0)
+  const scopedClockHrs = visibleRows.reduce((acc, r) => acc + r.clockedHours, 0)
+
+  const draftClinic = clinicById[editClinicId]
+  const draftEligible = isClinicReimbursable(editClinicId)
+  const draftParsedMiles =
+    Number(editMiles) >= 0 && editMiles.trim() !== ''
+      ? Number(editMiles)
+      : draftClinic
+        ? Number((draftClinic.one_way_miles * 2).toFixed(1))
+        : 0
+  const draftReimbMi = computeReimbursableMiles(draftParsedMiles, deductionMiles, editClinicId)
+  const draftPayoutUsd = computeReimbursementDollars(
+    draftParsedMiles,
+    deductionMiles,
+    ratePerMile,
+    editClinicId
+  )
+  const hasMatchingPunch = editingShift
+    ? timeEntries.some(
+        (e) =>
+          (e.date === editingShift.date && e.clinic_id === editingShift.clinic_id) ||
+          (e.date === editDate && e.clinic_id === editClinicId)
+      )
+    : false
+
+  return (
+    <section className="surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-forest-700 dark:text-gold-400" />
+            <h2 className="text-lg font-semibold">Check &amp; Edit Previous Shifts ({visibleRows.length})</h2>
+          </div>
+          <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            Click any shift or Edit button to adjust clinic, date, times, custom miles, vehicle, odometer or Time Clock hours
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-mono px-3 py-1 rounded-full bg-forest-100 text-forest-800 dark:bg-forest-800/50 dark:text-forest-100">
+            Car: {scopedCarMi.toFixed(1)} mi
+          </span>
+          <span className="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300">
+            Reimb: {formatUsd(scopedReimbUsd)}
+          </span>
+          <span className="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-gold-500 text-forest-950">
+            Clocked: {scopedClockHrs.toFixed(2)}h
+          </span>
+        </div>
+      </div>
+
+      {/* Filter Tabs + Instant Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs flex-wrap">
+          {(
+            [
+              ['past', `Previous (${pastCount})`],
+              ['upcoming', `Upcoming (${upcomingCount})`],
+              ['audit', `Needs Check (${auditCount})`],
+              ['all', `All (${auditedRows.length})`],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                tab === k
+                  ? 'bg-forest-800 text-white'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <Search className="w-3.5 h-3.5 text-[var(--ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search past shifts (clinic, YYYY-MM, vehicle, notes)..."
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-forest-600"
+          />
+        </div>
+      </div>
+
+      {visibleRows.length === 0 ? (
+        <div className="rounded-xl surface-muted p-6 text-center text-xs text-[var(--ink-secondary)]">
+          {tab === 'audit'
+            ? 'All past shifts are verified — no missing Time Clock punches or unapplied odometers!'
+            : tab === 'past'
+              ? 'No previous shifts logged yet (or none matching your search).'
+              : 'No shifts matching this filter yet.'}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                <th className="py-2.5 pr-3">Date &amp; Times</th>
+                <th className="py-2.5 px-3">Clinic</th>
+                <th className="py-2.5 px-3">Hours Check</th>
+                <th className="py-2.5 px-3">Car RT / Odo</th>
+                <th className="py-2.5 px-3">Reimb Payout</th>
+                <th className="py-2.5 px-3">Vehicle</th>
+                <th className="py-2.5 pl-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]/70">
+              {visibleRows.map((row) => {
+                const s = row.shift
+                const clinic = clinicById[s.clinic_id]
+                const veh = vehicles.find((v) => v.id === s.vehicle_id)
+                const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
+                const decision = row.decision
+                return (
+                  <tr
+                    key={s.id}
+                    onClick={() => openShiftEditor(s)}
+                    className="hover:bg-[var(--surface-muted)]/60 transition-colors cursor-pointer"
+                  >
+                    <td className="py-3 pr-3 font-medium whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span>{formatDisplayDate(s.date)}</span>
+                        {row.isToday && (
+                          <span className="px-1.5 py-0.5 rounded bg-gold-500 text-forest-950 text-[10px] font-bold">
+                            TODAY
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-[var(--ink-secondary)]">
+                        {formatTime12h(s.start_time)}–{formatTime12h(s.end_time)} · Leave {formatTime12h(s.leave_by)}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-[var(--ink-primary)]">
+                          {clinic?.name || s.clinic_id}
+                        </span>
+                        {!decision.isEligibleClinic && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)] text-[10px] font-semibold">
+                            No Reimb
+                          </span>
+                        )}
+                        {isOnGCal && (
+                          <span className="px-2 py-0.5 rounded-full bg-forest-800 text-white text-[10px] font-semibold">
+                            On GCal
+                          </span>
+                        )}
+                      </div>
+                      {s.notes && <div className="text-xs text-[var(--ink-secondary)]">{s.notes}</div>}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-xs whitespace-nowrap">
+                      {row.clockedHours > 0 ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold">
+                          {row.clockedHours.toFixed(2)}h ({formatUsd(row.estWageUsd)})
+                        </span>
+                      ) : row.missingPunch ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 font-semibold">
+                          No Punch · Click to Sync
+                        </span>
+                      ) : (
+                        <span className="text-[var(--ink-secondary)]">Scheduled</span>
+                      )}
+                    </td>
+                    <td
+                      className="py-3 px-3 font-mono text-xs whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span>{s.round_trip_miles} mi</span>
+                        {s.mileage_applied ? (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-forest-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Odo
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onApplyShiftMileage(s.id)}
+                            className="px-2 py-0.5 rounded bg-gold-100 hover:bg-gold-200 text-forest-950 dark:bg-gold-700/30 dark:text-gold-200 text-[10px] font-semibold"
+                          >
+                            +Odo
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td
+                      className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {decision.isEligibleClinic && onSaveSettings ? (
+                        <button
+                          type="button"
+                          onClick={() => onSaveSettings(toggleShiftClaimOverrideWeb(s, settings))}
+                          title="Click to claim or skip reimbursement for this shift"
+                          className={`px-2.5 py-0.5 rounded-full transition-colors ${
+                            decision.included
+                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-gold-500/20'
+                          }`}
+                        >
+                          {decision.included
+                            ? `${decision.statusBadge} (${decision.reimbursableMiles} mi)`
+                            : decision.statusBadge}
+                        </button>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)]">
+                          {decision.statusBadge}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
+                      {veh?.name || s.vehicle_id}
+                    </td>
+                    <td
+                      className="py-3 pl-3 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openShiftEditor(s)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-[11px] font-semibold"
+                          title="Edit shift details, clinic, miles, vehicle, or hours"
+                        >
+                          <Edit3 className="w-3 h-3 text-gold-300" />
+                          Edit
+                        </button>
+                        {onSyncShiftToGoogle && (
+                          <button
+                            type="button"
+                            onClick={() => onSyncShiftToGoogle(s)}
+                            title={isOnGCal ? 'Update on Google Calendar' : 'Add shift to Google Calendar'}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                              isOnGCal
+                                ? 'bg-forest-100 text-forest-800 dark:bg-forest-800/60 dark:text-forest-100'
+                                : 'bg-gold-500 hover:bg-gold-600 text-forest-950'
+                            }`}
+                          >
+                            <CalendarPlus className="w-3 h-3" />
+                            {isOnGCal ? 'GCal' : '+GCal'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDeleteShift(s.id)}
+                          className="p-1.5 text-[var(--ink-secondary)] hover:text-red-600"
+                          title="Delete shift"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Full Shift Editor Modal */}
+      {editingShift && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Shift"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold">Edit Shift</h3>
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  Automatically reconciles Kia Soul odometer delta if miles or vehicle changed
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingShift(null)}
+                className="p-1 rounded-lg hover:bg-[var(--surface-muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (onUpdateShift) {
+                  await onUpdateShift(editingShift.id, {
+                    date: editDate,
+                    clinic_id: editClinicId,
+                    start_time: editStart,
+                    end_time: editEnd,
+                    buffer_minutes: Number(editBuffer) || 15,
+                    vehicle_id: editVehicleId,
+                    round_trip_miles: draftParsedMiles,
+                    mileage_applied: editMileageApplied,
+                    notes: editNotes.trim(),
+                  })
+                }
+                if (draftEligible && onSaveSettings) {
+                  const claims = parsePipeIds(settings.reimbManualClaimShiftIdsPipe)
+                  const skips = parsePipeIds(settings.reimbManualSkipShiftIdsPipe)
+                  if (editClaimReimb) {
+                    skips.delete(editingShift.id)
+                    claims.add(editingShift.id)
+                  } else {
+                    claims.delete(editingShift.id)
+                    skips.add(editingShift.id)
+                  }
+                  await onSaveSettings({
+                    reimbManualClaimShiftIdsPipe: encodePipeIds(claims),
+                    reimbManualSkipShiftIdsPipe: encodePipeIds(skips),
+                  })
+                }
+                if (editSyncTimeClock && onSyncTimeClockForShift) {
+                  await onSyncTimeClockForShift({
+                    oldDate: editingShift.date,
+                    oldClinicId: editingShift.clinic_id,
+                    date: editDate,
+                    clinic_id: editClinicId,
+                    start_time: editStart,
+                    end_time: editEnd,
+                    break_minutes: Number(editBreakMin) || 0,
+                    notes: editNotes.trim(),
+                  })
+                }
+                setEditingShift(null)
+              }}
+              className="space-y-3.5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Shift Date
+                  </label>
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Clinic Location (51 PA / DE / MD)
+                  </label>
+                  <select
+                    value={editClinicId}
+                    onChange={(e) => {
+                      const nextId = e.target.value
+                      setEditClinicId(nextId)
+                      const nextClinic = clinicById[nextId]
+                      if (nextClinic) {
+                        setEditMiles(String(Number((nextClinic.one_way_miles * 2).toFixed(1))))
+                      }
+                      setEditClaimReimb(isClinicReimbursable(nextId))
+                    }}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                  >
+                    {clinics.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({Number((c.one_way_miles * 2).toFixed(1))} mi RT)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Start Time
+                  </label>
+                  <input
+                    type="time"
+                    value={editStart}
+                    onChange={(e) => setEditStart(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    End Time
+                  </label>
+                  <input
+                    type="time"
+                    value={editEnd}
+                    onChange={(e) => setEditEnd(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Round-Trip Mi
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    value={editMiles}
+                    onChange={(e) => setEditMiles(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Buffer (min)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={editBuffer}
+                    onChange={(e) => setEditBuffer(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-2 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              {vehicles.length > 1 && (
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                    Vehicle Driven
+                  </label>
+                  <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
+                    {vehicles.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setEditVehicleId(v.id)}
+                        className={`px-3 py-1.5 rounded-lg font-semibold ${
+                          editVehicleId === v.id
+                            ? 'bg-forest-800 text-white'
+                            : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {v.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-xl surface-muted p-3.5 space-y-2.5 text-xs">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editMileageApplied}
+                    onChange={(e) => setEditMileageApplied(e.target.checked)}
+                    className="mt-0.5 rounded accent-forest-700"
+                  />
+                  <span>
+                    <strong className="block text-[var(--ink-primary)]">
+                      Applied to {vehicles.find((v) => v.id === editVehicleId)?.name || 'Kia Soul'} Odometer
+                    </strong>
+                    <span className="text-[11px] text-[var(--ink-secondary)]">
+                      Reconciles exact odometer delta automatically if miles or vehicle changed
+                    </span>
+                  </span>
+                </label>
+
+                {draftEligible && (
+                  <label className="flex items-start gap-2.5 cursor-pointer pt-2 border-t border-[var(--border-subtle)]">
+                    <input
+                      type="checkbox"
+                      checked={editClaimReimb}
+                      onChange={(e) => setEditClaimReimb(e.target.checked)}
+                      className="mt-0.5 rounded accent-forest-700"
+                    />
+                    <span>
+                      <strong className="block text-[var(--ink-primary)]">
+                        Claim Mileage Reimbursement ({formatUsd(draftPayoutUsd)})
+                      </strong>
+                      <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                        {draftReimbMi} reimb mi (-{deductionMiles} base) @ {formatUsd(ratePerMile)}/mi
+                      </span>
+                    </span>
+                  </label>
+                )}
+
+                <label className="flex items-start gap-2.5 cursor-pointer pt-2 border-t border-[var(--border-subtle)]">
+                  <input
+                    type="checkbox"
+                    checked={editSyncTimeClock}
+                    onChange={(e) => setEditSyncTimeClock(e.target.checked)}
+                    className="mt-0.5 rounded accent-forest-700"
+                  />
+                  <span>
+                    <strong className="block text-[var(--ink-primary)]">
+                      {hasMatchingPunch
+                        ? `Also update matching Time Clock punch (${editStart}–${editEnd})`
+                        : `Also create Time Clock hours punch (${editStart}–${editEnd})`}
+                    </strong>
+                    <span className="text-[11px] text-[var(--ink-secondary)]">
+                      Keeps your {formatUsd(hourlyRate)}/hr pay audit synced with this shift
+                    </span>
+                  </span>
+                </label>
+
+                {editSyncTimeClock && !hasMatchingPunch && (
+                  <div className="pl-6 pt-1">
+                    <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
+                      Unpaid Lunch / Break (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={180}
+                      value={editBreakMin}
+                      onChange={(e) => setEditBreakMin(Number(e.target.value))}
+                      className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-xs font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+                  Shift / Float / Provider Notes
+                </label>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="e.g. Floated mid-day, Mohs coverage, detour..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = editingShift.id
+                    setEditingShift(null)
+                    await onDeleteShift(id)
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-500/10"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Shift
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingShift(null)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-bold"
+                  >
+                    <Check className="w-3.5 h-3.5 text-gold-300" />
+                    Save Shift Changes
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+

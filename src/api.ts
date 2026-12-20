@@ -166,8 +166,28 @@ export const api = {
       { method: 'POST' }
     ),
 
+  updateShift: (
+    id: string,
+    payload: {
+      date: string
+      clinic_id: string
+      start_time: string
+      end_time: string
+      buffer_minutes: number
+      vehicle_id: string
+      round_trip_miles?: number
+      mileage_applied: boolean
+      notes: string
+    }
+  ) =>
+    request<{ shift: Shift; vehicles: Vehicle[] }>(
+      `/api/shifts/${id}`,
+      () => offlineStore.updateShift(id, payload),
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+
   deleteShift: (id: string) =>
-    request<{ ok: boolean }>(
+    request<{ ok: boolean; vehicles?: Vehicle[] }>(
       `/api/shifts/${id}`,
       () => offlineStore.deleteShift(id),
       { method: 'DELETE' }

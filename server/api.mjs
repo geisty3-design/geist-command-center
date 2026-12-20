@@ -214,11 +214,72 @@ export async function handleApiRequest(req, res) {
       return sendJson(res, 200, { shift: { ...updatedShift, mileage_applied: Boolean(updatedShift.mileage_applied) }, vehicles })
     }
 
+    // PUT /api/shifts/:id
+    if (method === 'PUT' && pathname.startsWith('/api/shifts/')) {
+      const id = pathname.split('/').pop()
+      const oldShift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id)
+      if (!oldShift) return sendJson(res, 404, { error: 'Shift not found' })
+      const body = await readJsonBody(req)
+      const clinicId = body.clinic_id || oldShift.clinic_id
+      const clinic = db.prepare('SELECT * FROM clinics WHERE id = ?').get(clinicId)
+      if (!clinic) return sendJson(res, 400, { error: 'Invalid clinic location.' })
+
+      const startTime = body.start_time || oldShift.start_time || '08:00'
+      const endTime = body.end_time || oldShift.end_time || '16:30'
+      const bufferMin = Number(body.buffer_minutes ?? oldShift.buffer_minutes ?? 15)
+      const vehicleId = body.vehicle_id || oldShift.vehicle_id || 'kia-2023'
+      const defaultRt = Number((clinic.one_way_miles * 2).toFixed(1))
+      const roundTrip =
+        body.round_trip_miles !== undefined && !Number.isNaN(Number(body.round_trip_miles)) && Number(body.round_trip_miles) >= 0
+          ? Number(Number(body.round_trip_miles).toFixed(1))
+          : defaultRt
+      const leaveBy = computeLeaveBy(startTime, clinic.est_drive_minutes, bufferMin)
+      const mileageApplied = Boolean(body.mileage_applied) ? 1 : 0
+
+      if (oldShift.mileage_applied && oldShift.vehicle_id) {
+        db.prepare('UPDATE vehicles SET odometer = MAX(0, odometer - ?) WHERE id = ? AND odometer > 0').run(
+          Math.round(oldShift.round_trip_miles),
+          oldShift.vehicle_id
+        )
+      }
+      if (mileageApplied && vehicleId) {
+        db.prepare('UPDATE vehicles SET odometer = odometer + ? WHERE id = ?').run(Math.round(roundTrip), vehicleId)
+      }
+
+      db.prepare(
+        'UPDATE shifts SET date = ?, clinic_id = ?, start_time = ?, end_time = ?, buffer_minutes = ?, vehicle_id = ?, round_trip_miles = ?, leave_by = ?, mileage_applied = ?, notes = ? WHERE id = ?'
+      ).run(
+        body.date || oldShift.date,
+        clinic.id,
+        startTime,
+        endTime,
+        bufferMin,
+        vehicleId,
+        roundTrip,
+        leaveBy,
+        mileageApplied,
+        (body.notes ?? oldShift.notes ?? '').trim(),
+        id
+      )
+
+      const updatedShift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id)
+      const vehicles = db.prepare('SELECT * FROM vehicles ORDER BY year DESC').all()
+      return sendJson(res, 200, { shift: { ...updatedShift, mileage_applied: Boolean(updatedShift.mileage_applied) }, vehicles })
+    }
+
     // DELETE /api/shifts/:id
     if (method === 'DELETE' && pathname.startsWith('/api/shifts/')) {
       const id = pathname.split('/').pop()
+      const oldShift = db.prepare('SELECT * FROM shifts WHERE id = ?').get(id)
+      if (oldShift && oldShift.mileage_applied && oldShift.vehicle_id) {
+        db.prepare('UPDATE vehicles SET odometer = MAX(0, odometer - ?) WHERE id = ? AND odometer > 0').run(
+          Math.round(oldShift.round_trip_miles),
+          oldShift.vehicle_id
+        )
+      }
       db.prepare('DELETE FROM shifts WHERE id = ?').run(id)
-      return sendJson(res, 200, { ok: true })
+      const vehicles = db.prepare('SELECT * FROM vehicles ORDER BY year DESC').all()
+      return sendJson(res, 200, { ok: true, vehicles })
     }
 
     // PUT /api/vehicles/:id

@@ -63,6 +63,7 @@ import {
   isTimeEntryActive,
   isTimeEntryOnBreak,
   netWorkedSeconds,
+  parseDateAndHhMmToEpochMs,
 } from './utils/date'
 import {
   type ConnectedGoogleAccount,
@@ -1419,11 +1420,97 @@ export default function App() {
                       : prev
                   )
                 }}
+                timeEntries={data.timeEntries || []}
+                onUpdateShift={async (shiftId, payload) => {
+                  const { shift, vehicles } = await api.updateShift(shiftId, payload)
+                  setData((prev) => {
+                    if (!prev) return prev
+                    const updated = {
+                      ...prev,
+                      shifts: prev.shifts
+                        .map((s) => (s.id === shiftId ? shift : s))
+                        .sort((a, b) => b.date.localeCompare(a.date)),
+                      vehicles,
+                    }
+                    scheduleAutoDriveBackup(updated)
+                    return updated
+                  })
+                }}
+                onSyncTimeClockForShift={async ({
+                  oldDate,
+                  oldClinicId,
+                  date,
+                  clinic_id,
+                  start_time,
+                  end_time,
+                  break_minutes,
+                  notes,
+                }) => {
+                  const existingPunch =
+                    (data.timeEntries || []).find(
+                      (e) => e.date === oldDate && e.clinic_id === oldClinicId
+                    ) ||
+                    (data.timeEntries || []).find(
+                      (e) => e.date === date && e.clinic_id === clinic_id
+                    )
+                  const inEpoch = parseDateAndHhMmToEpochMs(date, start_time)
+                  let outEpoch = parseDateAndHhMmToEpochMs(date, end_time)
+                  if (outEpoch > 0 && outEpoch < inEpoch) outEpoch += 24 * 3600_000
+                  if (existingPunch) {
+                    const saved = await api.updateTimeEntry(existingPunch.id, {
+                      date,
+                      clinic_id,
+                      clock_in_time: start_time,
+                      clock_out_time: end_time,
+                      clock_in_epoch_ms: inEpoch,
+                      clock_out_epoch_ms: outEpoch,
+                      notes: notes || existingPunch.notes,
+                    })
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            timeEntries: (prev.timeEntries || []).map((e) =>
+                              e.id === saved.id ? saved : e
+                            ),
+                          }
+                        : prev
+                    )
+                  } else {
+                    const created = await api.createTimeEntry({
+                      date,
+                      clinic_id,
+                      clock_in_time: start_time,
+                      clock_out_time: end_time,
+                      clock_in_epoch_ms: inEpoch,
+                      clock_out_epoch_ms: outEpoch,
+                      break_minutes,
+                      break_start_epoch_ms: 0,
+                      notes,
+                    })
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            timeEntries: [created, ...(prev.timeEntries || [])].sort((a, b) =>
+                              b.date.localeCompare(a.date)
+                            ),
+                          }
+                        : prev
+                    )
+                  }
+                }}
                 onDeleteShift={async (shiftId) => {
                   const snapshot = data.shifts.find((s) => s.id === shiftId)
-                  await api.deleteShift(shiftId)
+                  const delRes = await api.deleteShift(shiftId)
                   setData((prev) =>
-                    prev ? { ...prev, shifts: prev.shifts.filter((s) => s.id !== shiftId) } : prev
+                    prev
+                      ? {
+                          ...prev,
+                          shifts: prev.shifts.filter((s) => s.id !== shiftId),
+                          vehicles: delRes.vehicles || prev.vehicles,
+                        }
+                      : prev
                   )
                   if (snapshot) {
                     queueUndo(`Removed clinic shift (${snapshot.date})`, async () => {
