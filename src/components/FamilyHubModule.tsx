@@ -151,7 +151,7 @@ export function FamilyHubModule({
   const [newDate, setNewDate] = useState('')
   const [newNotes, setNewNotes] = useState('')
 
-  const dannyLastContact = settings.dannyLastContact || todayIso()
+  const dannyLastContact = settings.dannyLastContact || ''
   const dannyCadence = Number(settings.dannyCadenceDays || 7)
   const [dannyNoteDraft, setDannyNoteDraft] = useState(settings.dannyNotes || '')
 
@@ -492,7 +492,12 @@ export function FamilyHubModule({
               {lane.id === 'danny' && (
                 <div className="rounded-2xl surface-muted p-3.5 space-y-2">
                   <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)]">
-                    <span>Last caught up: <strong className="text-[var(--ink-primary)]">{formatDisplayDate(dannyLastContact)}</strong></span>
+                    <span>
+                      Last caught up:{' '}
+                      <strong className="text-[var(--ink-primary)]">
+                        {dannyLastContact ? formatDisplayDate(dannyLastContact) : 'Not set yet'}
+                      </strong>
+                    </span>
                     <span>Target: every {dannyCadence}d</span>
                   </div>
                   <textarea

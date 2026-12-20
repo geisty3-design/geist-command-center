@@ -166,9 +166,9 @@ export async function runWebAutopilotCycle(
   googleGmail: WebGmailThreadItem[]
 ): Promise<{ changed: boolean; actions: string[]; refreshedData?: BootstrapData }> {
   const settings = currentData.settings || {}
-  const importEnabled = settings.autopilotImportEnabled !== 'false'
-  const mileageEnabled = settings.autopilotMileageEnabled !== 'false'
-  const routinesEnabled = settings.autopilotRoutinesEnabled !== 'false'
+  const importEnabled = settings.autopilotImportEnabled === 'true'
+  const mileageEnabled = settings.autopilotMileageEnabled === 'true'
+  const routinesEnabled = settings.autopilotRoutinesEnabled === 'true'
   const activeVehicleId = settings.activeVehicleId || 'kia-2023'
 
   const today = todayIso()

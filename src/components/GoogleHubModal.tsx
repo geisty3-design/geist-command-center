@@ -30,6 +30,7 @@ import {
   getSavedWebClientId,
   inferRoleFromEmail,
   isAccountTokenActive,
+  purgeAllGeistEventsFromWebGoogleCalendars,
   pushSchedulesToAccountCalendar,
   saveDefaultGoogleAccountEmail,
   saveGoogleAccounts,
@@ -507,7 +508,7 @@ export function GoogleHubModal({
                   }`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Auto-Add New Merit Badges &amp; Shifts to Google Calendar: {autoSyncCalendar ? 'ON' : 'OFF'}
+                  Auto-Add New Merit Badges &amp; Shifts to Google Calendar: {autoSyncCalendar ? 'ON' : 'OFF (Manual Only)'}
                 </button>
                 <button
                   type="button"
@@ -518,6 +519,28 @@ export function GoogleHubModal({
                   Export .ICS Calendar File
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (oauthActiveAccounts.length === 0) {
+                    onSetStatusMsg('Sign in to your Google account via OAuth above first so the app can delete app-added events.')
+                    return
+                  }
+                  onSetStatusMsg('Removing all events added by Geist Command Center from your Google Calendar...')
+                  const removed = await purgeAllGeistEventsFromWebGoogleCalendars(accounts)
+                  onSetStatusMsg(
+                    removed > 0
+                      ? `Removed ${removed} app-added event(s) from Google Calendar! Your own native Google Calendar events were untouched.`
+                      : 'Google Calendar is clean — 0 app-added events remaining (your own native calendar events are untouched).'
+                  )
+                  await onRefreshAllServices(accounts)
+                }}
+                className="w-full py-2 px-4 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove All App-Added Events from Google Calendar (Keeps Your Own Events Untouched)
+              </button>
 
               {oauthActiveAccounts.length > 0 && (
                 <div className="space-y-2">

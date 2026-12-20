@@ -1215,3 +1215,82 @@ export async function fetchMultiAccountGmail(
   )
   return lists.flat()
 }
+
+// 5. Surgical Purge of ALL Events Pushed by Geist Command Center ([GEIST_ID:...] / Synced from Geist Command Center)
+export async function purgeAllGeistEventsFromWebGoogleCalendars(
+  accounts: ConnectedGoogleAccount[]
+): Promise<number> {
+  const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
+  if (active.length === 0) return 0
+
+  let totalDeleted = 0
+
+  for (const acc of active) {
+    let calIds = ['primary']
+    try {
+      const listRes = await fetch(
+        'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250&showHidden=false&showDeleted=false',
+        { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+      )
+      if (listRes.ok) {
+        const listJson = await listRes.json()
+        const rawCals: Record<string, unknown>[] = Array.isArray(listJson.items) ? listJson.items : []
+        const writable = rawCals
+          .filter(
+            (c) =>
+              (c.accessRole === 'owner' || c.accessRole === 'writer') &&
+              String(c.id || '').trim().length > 0
+          )
+          .map((c) => String(c.id))
+        if (writable.length > 0) calIds = writable
+      }
+    } catch {
+      // Fallback to primary calendar
+    }
+
+    for (const calId of calIds) {
+      const encCalId = encodeURIComponent(calId)
+      const seenEventIds = new Set<string>()
+      for (const queryTerm of ['GEIST_ID', 'Geist Command Center']) {
+        try {
+          const q = encodeURIComponent(queryTerm)
+          const res = await fetch(
+            `https://www.googleapis.com/calendar/v3/calendars/${encCalId}/events?q=${q}&maxResults=500&singleEvents=false`,
+            { headers: { Authorization: `Bearer ${acc.accessToken}` } }
+          )
+          if (!res.ok) continue
+          const data = await res.json()
+          const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
+          for (const ev of items) {
+            const evId = String(ev.id || '').trim()
+            if (!evId || seenEventIds.has(evId) || ev.status === 'cancelled') continue
+            const desc = String(ev.description || '')
+            const extProps = (ev.extendedProperties as { private?: Record<string, string> } | undefined)?.private
+            const isGeistAdded =
+              Boolean(extProps?.geistSyncKey) ||
+              desc.includes('[GEIST_ID:') ||
+              desc.includes('Synced from Geist Command Center')
+            if (!isGeistAdded) continue
+
+            seenEventIds.add(evId)
+            const delRes = await fetch(
+              `https://www.googleapis.com/calendar/v3/calendars/${encCalId}/events/${encodeURIComponent(evId)}`,
+              {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${acc.accessToken}` },
+              }
+            )
+            if (delRes.ok || delRes.status === 204 || delRes.status === 410) {
+              totalDeleted += 1
+            }
+          }
+        } catch {
+          // Continue scanning remaining calendars
+        }
+      }
+    }
+  }
+
+  return totalDeleted
+}
+

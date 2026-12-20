@@ -501,12 +501,12 @@ export function ReimbursementForwardAndManualWebControls({
 // ============================================================================
 
 const BASE_COMPLIANCE_RINGS = [
-  { id: 'ypt-chad', title: 'YPT Training', holder: 'Chad', expiresIso: '2028-04-15', validityDays: 730 },
-  { id: 'med-chad', title: 'Med Form A/B/C', holder: 'Chad', expiresIso: '2027-06-15', validityDays: 365 },
-  { id: 'med-aubree', title: 'Med Form A/B/C', holder: 'Aubree', expiresIso: '2027-06-15', validityDays: 365 },
-  { id: 'med-chase', title: 'Med Form A/B/C', holder: 'Chase', expiresIso: '2027-06-15', validityDays: 365 },
-  { id: 'med-alyssa', title: 'Med Form A/B', holder: 'Alyssa', expiresIso: '2027-06-15', validityDays: 365 },
-  { id: 'haz-wx', title: 'Hazardous Wx', holder: 'Chad', expiresIso: '2028-03-10', validityDays: 730 },
+  { id: 'ypt-chad', title: 'YPT Training', holder: 'Chad', expiresIso: '', validityDays: 730 },
+  { id: 'med-chad', title: 'Med Form A/B/C', holder: 'Chad', expiresIso: '', validityDays: 365 },
+  { id: 'med-aubree', title: 'Med Form A/B/C', holder: 'Aubree', expiresIso: '', validityDays: 365 },
+  { id: 'med-chase', title: 'Med Form A/B/C', holder: 'Chase', expiresIso: '', validityDays: 365 },
+  { id: 'med-alyssa', title: 'Med Form A/B', holder: 'Alyssa', expiresIso: '', validityDays: 365 },
+  { id: 'haz-wx', title: 'Hazardous Wx', holder: 'Chad', expiresIso: '', validityDays: 730 },
 ]
 
 const SEASON_GEAR: Record<'tent' | 'winter' | 'summer', string[]> = {
@@ -556,14 +556,18 @@ export function ScoutMedComplianceAndCampoutWebCard({
     () =>
       BASE_COMPLIANCE_RINGS.map((r) => {
         const exp = typeof overrides[r.id] === 'string' && overrides[r.id].length >= 10 ? overrides[r.id] : r.expiresIso
-        const days = daysBetween(today, exp)
-        return { ...r, expiresIso: exp, days }
+        const isSet = exp.length >= 10
+        const days = isSet ? daysBetween(today, exp) : 0
+        return { ...r, expiresIso: exp, isSet, days }
       }),
     [overrides, today]
   )
 
+  const [editingRingId, setEditingRingId] = useState<string | null>(null)
+  const [ringDateDraft, setRingDateDraft] = useState('')
   const [season, setSeason] = useState<'tent' | 'winter' | 'summer'>('tent')
   const packed = useMemo(() => parsePipeIds(settings.campoutSeasonPackedPipe), [settings.campoutSeasonPackedPipe])
+  const editingRing = rings.find((r) => r.id === editingRingId) || null
 
   return (
     <section className="rounded-3xl surface-card border border-[var(--border-subtle)] p-5 space-y-4 shadow-sm">
@@ -571,33 +575,37 @@ export function ScoutMedComplianceAndCampoutWebCard({
         <div>
           <h3 className="text-base font-extrabold">Med Forms, YPT &amp; Campout Loadout Deck</h3>
           <p className="text-xs text-[var(--ink-secondary)]">
-            Tap any ring to stamp renewal · seasonal patrol &amp; CCMA med-kit checklist
+            Click any ring to enter or renew expiration · seasonal campout checklist
           </p>
         </div>
         <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold">
-          {rings.filter((r) => r.days > 30).length}/{rings.length} CURRENT
+          {rings.filter((r) => r.isSet && r.days > 30).length}/{rings.length} SET
         </span>
       </div>
 
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 place-items-center">
         {rings.map((r) => {
-          const stroke = r.days <= 30 ? 'text-red-500' : r.days <= 90 ? 'text-amber-500' : 'text-emerald-500'
+          const stroke = !r.isSet
+            ? 'text-slate-400'
+            : r.days <= 30
+              ? 'text-red-500'
+              : r.days <= 90
+                ? 'text-amber-500'
+                : 'text-emerald-500'
           return (
             <button
               key={r.id}
               type="button"
-              onClick={async () => {
-                const d = parseLocalDate(today)
-                d.setDate(d.getDate() + r.validityDays)
-                const next = { ...overrides, [r.id]: toIsoDate(d) }
-                await onSaveSettings({ scouterComplianceRingsJson: JSON.stringify(next) })
+              onClick={() => {
+                setEditingRingId(r.id)
+                setRingDateDraft(r.expiresIso)
               }}
-              title={`Expires ${r.expiresIso} · Click to renew`}
+              title={r.isSet ? `Expires ${r.expiresIso} · Click to edit` : 'Click to enter expiration date'}
               className="flex flex-col items-center gap-1 hover:scale-105 transition-transform"
             >
               <RadialSvgGauge
-                fraction={Math.max(0.05, Math.min(1, r.days / r.validityDays))}
-                centerPrimary={`${r.days}d`}
+                fraction={r.isSet ? Math.max(0.05, Math.min(1, r.days / r.validityDays)) : 0}
+                centerPrimary={r.isSet ? `${r.days}d` : 'Set'}
                 centerSecondary={r.holder}
                 strokeColorClass={stroke}
                 size={76}
@@ -609,6 +617,65 @@ export function ScoutMedComplianceAndCampoutWebCard({
           )
         })}
       </div>
+
+      {editingRing && (
+        <div className="rounded-2xl surface-muted p-3.5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold">
+            {editingRing.holder} · {editingRing.title}:
+          </span>
+          <input
+            type="date"
+            value={ringDateDraft}
+            onChange={(e) => setRingDateDraft(e.target.value)}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const d = parseLocalDate(today)
+              d.setDate(d.getDate() + editingRing.validityDays)
+              setRingDateDraft(toIsoDate(d))
+            }}
+            className="px-2.5 py-1 rounded-full border border-[var(--border-subtle)] font-semibold"
+          >
+            {editingRing.validityDays >= 700 ? '+2 Yrs from Today' : '+1 Yr from Today'}
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const next = { ...overrides }
+              if (ringDateDraft.trim()) next[editingRing.id] = ringDateDraft.trim()
+              else delete next[editingRing.id]
+              await onSaveSettings({ scouterComplianceRingsJson: JSON.stringify(next) })
+              setEditingRingId(null)
+            }}
+            className="px-3 py-1 rounded-full bg-forest-800 text-white font-bold"
+          >
+            Save
+          </button>
+          {ringDateDraft && (
+            <button
+              type="button"
+              onClick={async () => {
+                const next = { ...overrides }
+                delete next[editingRing.id]
+                await onSaveSettings({ scouterComplianceRingsJson: JSON.stringify(next) })
+                setEditingRingId(null)
+              }}
+              className="px-2.5 py-1 rounded-full text-red-600 font-semibold"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setEditingRingId(null)}
+            className="px-2 py-1 text-[var(--ink-secondary)]"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
         {(
@@ -682,8 +749,8 @@ export function BiweeklyPayAndMileageAuditWebCard({
 }) {
   const [periodIdx, setPeriodIdx] = useState(0)
   const [editingRate, setEditingRate] = useState(false)
-  const rate = Number(settings.ccmaHourlyRateUsd || 24) || 24
-  const [rateDraft, setRateDraft] = useState(rate.toFixed(2))
+  const rate = Number(settings.ccmaHourlyRateUsd || settings.hourlyPayRate || 0) || 0
+  const [rateDraft, setRateDraft] = useState(rate > 0 ? rate.toFixed(2) : '')
 
   const periods = useMemo(() => {
     const anchor = parseLocalDate('2026-12-07')
@@ -755,13 +822,13 @@ export function BiweeklyPayAndMileageAuditWebCard({
         <button
           type="button"
           onClick={() => {
-            setRateDraft(rate.toFixed(2))
+            setRateDraft(rate > 0 ? rate.toFixed(2) : '')
             setEditingRate((v) => !v)
           }}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border border-[var(--border-subtle)]"
         >
           <Edit3 className="w-3.5 h-3.5" />
-          {formatUsd(rate)}/hr
+          {rate > 0 ? `${formatUsd(rate)}/hr` : 'Set $/hr'}
         </button>
       </div>
 
@@ -770,6 +837,7 @@ export function BiweeklyPayAndMileageAuditWebCard({
           <input
             type="number"
             step="0.25"
+            placeholder="Enter $/hr"
             value={rateDraft}
             onChange={(e) => setRateDraft(e.target.value)}
             className="w-32 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs"
@@ -777,7 +845,8 @@ export function BiweeklyPayAndMileageAuditWebCard({
           <button
             type="button"
             onClick={async () => {
-              await onSaveSettings({ ccmaHourlyRateUsd: String(Number(rateDraft) || 24) })
+              const nextVal = String(Math.max(0, Number(rateDraft) || 0))
+              await onSaveSettings({ ccmaHourlyRateUsd: nextVal, hourlyPayRate: nextVal })
               setEditingRate(false)
             }}
             className="px-3 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-bold"

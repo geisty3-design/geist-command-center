@@ -900,22 +900,11 @@ const EAGLE_21_SLOTS = [
 const PROJECT_PHASES = ['Concept', 'Proposal', 'Fundraising', 'Work Days', 'Final Sign-Off']
 
 const DEFAULT_EAGLE_BINDER: EagleBinderData = {
-  earnedSlotIds: [
-    'first-aid',
-    'cit-community',
-    'communication',
-    'cooking',
-    'camping',
-    'swimming-hike-cycle',
-    'elec-1',
-    'elec-2',
-    'elec-3',
-    'elec-4',
-  ],
-  porMonthsCompleted: 4,
-  projectPhaseIndex: 1,
-  projectHoursLogged: 14.5,
-  projectTitle: 'Birdsboro Trailhead Kiosk & Native Pollinator Beds',
+  earnedSlotIds: [],
+  porMonthsCompleted: 0,
+  projectPhaseIndex: 0,
+  projectHoursLogged: 0,
+  projectTitle: '',
 }
 
 export function AubreeEagleBinderWebCard({
@@ -1052,7 +1041,9 @@ export function AubreeEagleBinderWebCard({
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-gold-600 dark:text-gold-400">
               Eagle Service Project
             </div>
-            <div className="text-sm font-bold truncate">{binder.projectTitle}</div>
+            <div className="text-sm font-bold truncate">
+              {binder.projectTitle || 'Not set yet — click Edit to add Eagle Project'}
+            </div>
           </div>
           <button
             type="button"
@@ -1142,28 +1133,20 @@ interface ScoutOutdoorData {
 
 const DEFAULT_OUTDOOR: Record<'aubree' | 'chase', ScoutOutdoorData> = {
   aubree: {
-    tentNights: 16,
-    cabinNights: 4,
-    hikingMiles: 42.0,
-    serviceHours: 24.5,
-    conservationHours: 7.5,
-    recentEntries: [
-      'HMSR Backcountry Weekend (+2 Tent Nights)',
-      'Pinnacle Overlook Hike (+8.5 Trail Mi)',
-      'Schuylkill River Trail Conservation (+3.0 Hrs)',
-    ],
+    tentNights: 0,
+    cabinNights: 0,
+    hikingMiles: 0,
+    serviceHours: 0,
+    conservationHours: 0,
+    recentEntries: [],
   },
   chase: {
-    tentNights: 7,
-    cabinNights: 2,
-    hikingMiles: 18.5,
-    serviceHours: 9.0,
-    conservationHours: 3.0,
-    recentEntries: [
-      'Hawk Mountain Patrol Campout (+2 Tent Nights)',
-      'French Creek Ridge Loop (+5.0 Trail Mi)',
-      'Birdsboro Veterans Park Clean-Up (+2.0 Service Hrs)',
-    ],
+    tentNights: 0,
+    cabinNights: 0,
+    hikingMiles: 0,
+    serviceHours: 0,
+    conservationHours: 0,
+    recentEntries: [],
   },
 }
 
@@ -1351,44 +1334,7 @@ interface FrontierUnitPulse {
   focusNote: string
 }
 
-const DEFAULT_FRONTIER_UNITS: FrontierUnitPulse[] = [
-  {
-    unitId: 'troop-595',
-    unitName: 'Troop 595 · Birdsboro',
-    healthStatus: 'GREEN',
-    charterRenewalIso: '2027-02-28',
-    lastVisitIso: '2026-12-10',
-    unitLeaderName: 'Scoutmaster',
-    unitLeaderPhone: '',
-    committeeChairName: 'Committee Chair',
-    corName: 'Chartered Org Rep',
-    focusNote: 'Strong HMSR campout turnout & Webelos/AOL crossover bridge set.',
-  },
-  {
-    unitId: 'pack-595',
-    unitName: 'Pack 595 · Birdsboro',
-    healthStatus: 'GREEN',
-    charterRenewalIso: '2027-02-28',
-    lastVisitIso: '2026-12-03',
-    unitLeaderName: 'Cubmaster',
-    unitLeaderPhone: '',
-    committeeChairName: 'Pack CC',
-    corName: 'Chartered Org Rep',
-    focusNote: 'Pinewood Derby & Arrow of Light troop visits on schedule.',
-  },
-  {
-    unitId: 'troop-537',
-    unitName: 'Troop 537 · Frontier',
-    healthStatus: 'GOLD',
-    charterRenewalIso: '2027-01-31',
-    lastVisitIso: '2026-11-24',
-    unitLeaderName: 'Scoutmaster',
-    unitLeaderPhone: '',
-    committeeChairName: 'Committee Chair',
-    corName: 'Chartered Org Rep',
-    focusNote: 'Check YPT renewals before Jan charter window closes.',
-  },
-]
+const DEFAULT_FRONTIER_UNITS: FrontierUnitPulse[] = []
 
 export function FrontierUnitHealthWebCard({
   settings,
@@ -1457,6 +1403,12 @@ export function FrontierUnitHealthWebCard({
           </button>
         </div>
       </PhotographicWebHero>
+
+      {units.length === 0 && (
+        <div className="rounded-2xl surface-muted p-4 text-xs text-[var(--ink-secondary)]">
+          No units added yet — click <strong>+ Add Unit</strong> above to add your assigned Frontier District units.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {units.map((u) => {

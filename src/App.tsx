@@ -75,6 +75,7 @@ import {
   fetchMultiAccountTasks,
   isAccountTokenActive,
   loadSavedGoogleAccounts,
+  purgeAllGeistEventsFromWebGoogleCalendars,
   syncAllSchedulesSmartAcrossAccounts,
   syncSingleCouncilEventToGoogle,
   syncSingleFamilyItemToGoogle,
@@ -246,6 +247,15 @@ export default function App() {
 
       setGoogleSyncing(true)
       try {
+        let removedCount = 0
+        if (dataRef.current?.settings.purgedAllGeistGCalEvents_v310 !== 'true') {
+          removedCount = await purgeAllGeistEventsFromWebGoogleCalendars(accs)
+          const saved = await api.saveSettings({
+            purgedAllGeistGCalEvents_v310: 'true',
+            autoSyncToGoogleCalendar: 'false',
+          })
+          setData((prev) => (prev ? { ...prev, settings: saved.settings } : prev))
+        }
         const [evList, taskList, mailList] = await Promise.all([
           fetchMultiAccountCalendarEvents(accs),
           fetchMultiAccountTasks(accs),
@@ -257,7 +267,9 @@ export default function App() {
         await executeAutopilotPass(evList, mailList)
         const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
         setGoogleStatus(
-          `Synced ${evList.length} Google Calendar events & ${mailList.length} Gmail threads at ${stamp}`
+          removedCount > 0
+            ? `Removed ${removedCount} app-added event(s) from Google Calendar & refreshed ${evList.length} live events at ${stamp}`
+            : `Synced ${evList.length} Google Calendar events & ${mailList.length} Gmail threads at ${stamp}`
         )
       } catch (err) {
         setGoogleStatus(err instanceof Error ? err.message : 'Google Workspace sync encountered an error.')
@@ -382,7 +394,7 @@ export default function App() {
     }
   }
 
-  const autoSyncCalendar = data?.settings.autoSyncToGoogleCalendar !== 'false'
+  const autoSyncCalendar = data?.settings.autoSyncToGoogleCalendar === 'true'
 
   const toggleAutoSyncCalendar = async () => {
     const nextVal = autoSyncCalendar ? 'false' : 'true'

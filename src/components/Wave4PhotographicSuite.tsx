@@ -597,11 +597,12 @@ export function CorridorAndDannyWebDeck({
   onLogDannyCatchup: () => Promise<void>
 }) {
   const today = todayIso()
+  const hasDannyDate = Boolean(settings.dannyLastContact)
   const lastDanny = settings.dannyLastContact || today
-  const daysSinceDanny = Math.max(0, daysBetween(lastDanny, today))
+  const daysSinceDanny = hasDannyDate ? Math.max(0, daysBetween(lastDanny, today)) : 0
   const cadence = Number(settings.dannyCadenceDays) || 14
-  const isDue = daysSinceDanny >= cadence
-  const ringPct = Math.max(0.08, Math.min(1, 1 - (daysSinceDanny / cadence) * 0.85))
+  const isDue = hasDannyDate && daysSinceDanny >= cadence
+  const ringPct = hasDannyDate ? Math.max(0.08, Math.min(1, 1 - (daysSinceDanny / cadence) * 0.85)) : 0
   const dannyPhone = settings.dannyPhone || ''
 
   const pairing = useMemo(() => {
@@ -651,7 +652,9 @@ export function CorridorAndDannyWebDeck({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-sm font-extrabold tabular-nums">{daysSinceDanny}d</span>
+            <span className="text-sm font-extrabold tabular-nums">
+              {hasDannyDate ? `${daysSinceDanny}d` : 'Set'}
+            </span>
             <span className="text-[9px] font-bold uppercase text-[var(--ink-secondary)]">SC</span>
           </div>
         </div>

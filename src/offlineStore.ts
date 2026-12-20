@@ -16,7 +16,7 @@ import type {
   TimeEntry,
   Vehicle,
 } from './types'
-import { computeLeaveByLocal, getDayOfWeek, toIsoDate, todayIso } from './utils/date'
+import { computeLeaveByLocal, getDayOfWeek, todayIso } from './utils/date'
 
 const OFFLINE_DB_KEY = 'geist_command_center_pwa_db_v1'
 
@@ -30,17 +30,6 @@ export const GUARDRAILS: Record<number, GuardrailRule> = {
   6: { allowed: true, label: 'Open for Merit Badges', shortLabel: 'MB Open', reason: 'Saturday is open for virtual or in-person Merit Badge counseling.' },
 }
 
-function addDays(base: Date, offset: number): Date {
-  const d = new Date(base)
-  d.setDate(d.getDate() + offset)
-  return d
-}
-
-function nextWeekday(base: Date, targetDow: number): Date {
-  const diff = (targetDow - base.getDay() + 7) % 7
-  return addDays(base, diff === 0 ? 7 : diff)
-}
-
 function uid(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
@@ -50,16 +39,20 @@ function uid(): string {
 function createInitialData(): BootstrapData {
   const today = new Date()
   const nowIso = today.toISOString()
-  const nextWed = nextWeekday(today, 3)
 
   return {
     settings: {
       theme: 'light',
       frontierFilterMode: 'dim',
       activeVehicleId: 'kia-2023',
-      dannyLastContact: toIsoDate(addDays(today, -6)),
+      autoSyncToGoogleCalendar: 'false',
+      autopilotImportEnabled: 'false',
+      autopilotMileageEnabled: 'false',
+      autopilotRoutinesEnabled: 'false',
+      cleanSlateManualFirst_v310: 'true',
+      dannyLastContact: '',
       dannyCadenceDays: '7',
-      dannyNotes: 'Catch up with Danny in South Carolina — check how work and the weekend went.',
+      dannyNotes: '',
     },
     guardrails: GUARDRAILS,
     meritBadges: [
@@ -84,13 +77,11 @@ function createInitialData(): BootstrapData {
     ],
     scoutProgress: [],
     mbSessions: [],
-    councilEvents: [
-      { id: uid(), title: 'Frontier District Roundtable', date: toIsoDate(nextWed), time: '19:00', location: 'Frontier District', district: 'Frontier', role_tag: 'Roundtable', notes: 'Monthly Frontier District Roundtable.' },
-    ],
+    councilEvents: [],
     clinics: ALL_CLINICS,
     vehicles: [
-      { id: 'kia-2023', name: 'My 2023 Kia Soul', owner: 'Me', year: 2023, make_model: 'Kia Soul', odometer: 38420, last_oil_odometer: 34800, oil_interval_miles: 5000, last_tire_odometer: 33500, tire_interval_miles: 7500, inspection_due: '2027-04', notes: 'Primary Travel CCMA commuter — full synthetic 0W-20 every 5,000 miles.' },
-      { id: 'kia-2016', name: "Alyssa's 2016 Kia Soul", owner: 'Alyssa', year: 2016, make_model: 'Kia Soul', odometer: 94150, last_oil_odometer: 90200, oil_interval_miles: 5000, last_tire_odometer: 88000, tire_interval_miles: 7500, inspection_due: '2027-06', notes: 'Check wiper blades & cabin air filter at next oil service.' },
+      { id: 'kia-2023', name: 'My 2023 Kia Soul', owner: 'Me', year: 2023, make_model: 'Kia Soul', odometer: 0, last_oil_odometer: 0, oil_interval_miles: 5000, last_tire_odometer: 0, tire_interval_miles: 7500, inspection_due: '', notes: 'Enter your current dashboard mileage to track oil & tire intervals.' },
+      { id: 'kia-2016', name: "Alyssa's 2016 Kia Soul", owner: 'Alyssa', year: 2016, make_model: 'Kia Soul', odometer: 0, last_oil_odometer: 0, oil_interval_miles: 5000, last_tire_odometer: 0, tire_interval_miles: 7500, inspection_due: '', notes: 'Enter current dashboard mileage to track oil & tire intervals.' },
     ],
     serviceLogs: [],
     shifts: [],
@@ -246,6 +237,57 @@ function readDb(): BootstrapData {
         parsed.settings = { ...(parsed.settings || {}), purgedDemoUnknownNames_v180: 'true' }
         writeDb(parsed)
       }
+      if (parsed.settings?.cleanSlateManualFirst_v310 !== 'true') {
+        parsed.shifts = (parsed.shifts || []).filter(
+          (s) =>
+            !String(s.notes || '').includes('Auto-imported from Google Calendar') &&
+            !String(s.notes || '').includes('Auto-detected from Gmail')
+        )
+        parsed.mbSessions = (parsed.mbSessions || []).filter(
+          (m) => !String(m.notes || '').includes('Auto-imported from Google Calendar')
+        )
+        parsed.councilEvents = (parsed.councilEvents || []).filter(
+          (c) =>
+            !String(c.notes || '').includes('Auto-imported from Google Calendar') &&
+            !String(c.notes || '').includes('Auto-scheduled') &&
+            c.notes !== 'Monthly Frontier District Roundtable.'
+        )
+        parsed.familyItems = (parsed.familyItems || []).filter(
+          (f) =>
+            f.subtag !== 'Auto-Routine' &&
+            !String(f.notes || '').includes('Auto-imported from Google Calendar')
+        )
+        const sLogs = parsed.serviceLogs || []
+        parsed.vehicles = (parsed.vehicles || []).map((v) => {
+          const hasUserLog = sLogs.some((l) => l.vehicle_id === v.id)
+          const isSeed2023 = v.id === 'kia-2023' && v.last_oil_odometer === 34800 && v.last_tire_odometer === 33500
+          const isSeed2016 = v.id === 'kia-2016' && v.last_oil_odometer === 90200 && v.last_tire_odometer === 88000
+          if (!hasUserLog && (isSeed2023 || isSeed2016)) {
+            return {
+              ...v,
+              odometer: 0,
+              last_oil_odometer: 0,
+              last_tire_odometer: 0,
+              inspection_due: '',
+            }
+          }
+          return v
+        })
+        const nextSettings: Record<string, string> = {
+          ...(parsed.settings || {}),
+          autoSyncToGoogleCalendar: 'false',
+          autopilotImportEnabled: 'false',
+          autopilotMileageEnabled: 'false',
+          autopilotRoutinesEnabled: 'false',
+          cleanSlateManualFirst_v310: 'true',
+        }
+        if (String(nextSettings.dannyNotes || '').startsWith('Catch up with Danny in South Carolina')) {
+          nextSettings.dannyLastContact = ''
+          nextSettings.dannyNotes = ''
+        }
+        parsed.settings = nextSettings
+        writeDb(parsed)
+      }
       return parsed
     }
   } catch {
@@ -253,6 +295,7 @@ function readDb(): BootstrapData {
   }
   const initial = createInitialData()
   initial.settings.purgedDemoUnknownNames_v180 = 'true'
+  initial.settings.cleanSlateManualFirst_v310 = 'true'
   writeDb(initial)
   return initial
 }
