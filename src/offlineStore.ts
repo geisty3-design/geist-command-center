@@ -50,6 +50,10 @@ function createInitialData(): BootstrapData {
       autopilotMileageEnabled: 'false',
       autopilotRoutinesEnabled: 'false',
       cleanSlateManualFirst_v310: 'true',
+      ratesLocked_v311: 'true',
+      ccmaHourlyRateUsd: '21.96',
+      hourlyPayRate: '21.96',
+      reimbRatePerMile: '0.76',
       dannyLastContact: '',
       dannyCadenceDays: '7',
       dannyNotes: '',
@@ -286,6 +290,16 @@ function readDb(): BootstrapData {
           nextSettings.dannyNotes = ''
         }
         parsed.settings = nextSettings
+        writeDb(parsed)
+      }
+      if (parsed.settings?.ratesLocked_v311 !== 'true') {
+        parsed.settings = {
+          ...(parsed.settings || {}),
+          ccmaHourlyRateUsd: '21.96',
+          hourlyPayRate: '21.96',
+          reimbRatePerMile: '0.76',
+          ratesLocked_v311: 'true',
+        }
         writeDb(parsed)
       }
       return parsed

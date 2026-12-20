@@ -440,7 +440,7 @@ export function Wave2ProModal({
   const [whatIfClinicId, setWhatIfClinicId] = useState('lancaster')
   const [whatIfHours, setWhatIfHours] = useState(8)
   const [whatIfHourlyRate, setWhatIfHourlyRate] = useState(
-    Number(data.settings.ccmaHourlyRateUsd || data.settings.hourlyPayRate || 0) || 0
+    Number(data.settings.ccmaHourlyRateUsd || data.settings.hourlyPayRate || 21.96) || 21.96
   )
   const [kiaMpg, setKiaMpg] = useState(31)
   const [gasPrice, setGasPrice] = useState(3.29)

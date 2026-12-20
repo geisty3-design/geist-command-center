@@ -749,8 +749,8 @@ export function BiweeklyPayAndMileageAuditWebCard({
 }) {
   const [periodIdx, setPeriodIdx] = useState(0)
   const [editingRate, setEditingRate] = useState(false)
-  const rate = Number(settings.ccmaHourlyRateUsd || settings.hourlyPayRate || 0) || 0
-  const [rateDraft, setRateDraft] = useState(rate > 0 ? rate.toFixed(2) : '')
+  const rate = Number(settings.ccmaHourlyRateUsd || settings.hourlyPayRate || 21.96) || 21.96
+  const [rateDraft, setRateDraft] = useState(rate.toFixed(2))
 
   const periods = useMemo(() => {
     const anchor = parseLocalDate('2026-12-07')

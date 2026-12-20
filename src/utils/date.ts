@@ -83,6 +83,7 @@ export function computeLeaveByLocal(startTime: string, driveMinutes: number, buf
 
 export const DEFAULT_DEDUCTION_MILES = 6.9
 export const DEFAULT_RATE_PER_MILE = 0.76
+export const DEFAULT_HOURLY_RATE_USD = 21.96
 
 export const NON_REIMBURSABLE_CLINIC_IDS = new Set([
   'pottstown',

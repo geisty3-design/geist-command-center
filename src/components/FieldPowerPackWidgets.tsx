@@ -36,10 +36,10 @@ import {
   ShareScoreboardCardButton,
   shareOrDownloadScoreboardBroadcastPng,
 } from './Wave5VisualSuite'
+import { summarizeReimbursementScope } from './Wave7FlagshipSuite'
 import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
-  computeReimbursementDollars,
   formatTime12h,
   formatUsd,
   getDayOfWeek,
@@ -1070,10 +1070,10 @@ export function PaycheckAndCsvExportCard({
   const clinicLabel = (cid: string) =>
     cid === 'admin' ? 'Admin / Training' : clinicMap[cid]?.name || cid
 
-  const savedRate = Number(settings.hourlyPayRate || 0)
+  const savedRate = Number(settings.ccmaHourlyRateUsd || settings.hourlyPayRate || 21.96) || 21.96
   const savedMult = Number(settings.overtimeMultiplier || 1.5)
   const [editingRate, setEditingRate] = useState(false)
-  const [rateDraft, setRateDraft] = useState(savedRate > 0 ? String(savedRate) : '')
+  const [rateDraft, setRateDraft] = useState(savedRate.toFixed(2))
   const [multDraft, setMultDraft] = useState(String(savedMult || 1.5))
 
   const deductionMiles =
@@ -1097,12 +1097,12 @@ export function PaycheckAndCsvExportCard({
 
   const reimbDollars = useMemo(
     () =>
-      matchingShifts.reduce(
-        (sum, s) =>
-          sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, mileageRate, s.clinic_id),
-        0
-      ),
-    [matchingShifts, deductionMiles, mileageRate]
+      summarizeReimbursementScope(shifts, settings, (d) => {
+        if (scopeStartIso && d < scopeStartIso) return false
+        if (scopeEndIso && d > scopeEndIso) return false
+        return true
+      }).totalPayoutUsd,
+    [shifts, settings, scopeStartIso, scopeEndIso]
   )
 
   const wages = estimateGrossPay(scopedRegularHours, scopedOvertimeHours, savedRate, savedMult)
@@ -1110,12 +1110,8 @@ export function PaycheckAndCsvExportCard({
   return (
     <CollapsibleSection
       title="Paycheck Audit & CSV Exports"
-      subtitle={
-        savedRate > 0
-          ? `Rate ${formatUsd(savedRate)}/hr · OT ${savedMult}x + Tax-Free Mileage Reimbursement`
-          : 'Optional private hourly rate estimator & 1-click spreadsheet CSV downloads'
-      }
-      badge={formatUsd(savedRate > 0 ? wages.totalPay + reimbDollars : reimbDollars)}
+      subtitle={`Rate ${formatUsd(savedRate)}/hr · OT ${savedMult}x + ${formatUsd(mileageRate)}/mi Mileage Reimb`}
+      badge={formatUsd(wages.totalPay + reimbDollars)}
       icon={<Download className="w-4 h-4 text-forest-700 dark:text-gold-400" />}
       defaultOpen={false}
     >
@@ -1130,7 +1126,7 @@ export function PaycheckAndCsvExportCard({
               onClick={() => setEditingRate((v) => !v)}
               className="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-semibold hover:bg-[var(--surface-muted)]"
             >
-              {savedRate > 0 ? 'Edit $/hr' : 'Set $/hr'}
+              Edit $/hr
             </button>
           )}
           <button
@@ -1166,8 +1162,10 @@ export function PaycheckAndCsvExportCard({
         <form
           onSubmit={async (e) => {
             e.preventDefault()
+            const nextRate = String(Number(rateDraft) || 21.96)
             await onSaveSettings({
-              hourlyPayRate: String(Number(rateDraft) || 0),
+              ccmaHourlyRateUsd: nextRate,
+              hourlyPayRate: nextRate,
               overtimeMultiplier: String(Number(multDraft) || 1.5),
             })
             setEditingRate(false)
