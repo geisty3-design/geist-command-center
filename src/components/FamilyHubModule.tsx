@@ -32,6 +32,10 @@ import {
   OutdoorActivityWebCard,
 } from './Wave6ScoutingProSuite'
 import {
+  EveningClinicToSidelineHandoffWebCard,
+  ScoutMedComplianceAndCampoutWebCard,
+} from './Wave7FlagshipSuite'
+import {
   type FamilyProfileSpec,
   AUBREE_STAR_TO_EAGLE_MILESTONES,
   CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES,
@@ -236,6 +240,21 @@ export function FamilyHubModule({
 
       {/* Wave 4.3: Court-of-Honor & Eagle Trail Photographic Trophy Wall */}
       {bootstrapData && <CourtOfHonorPhotographicWebWall data={bootstrapData} />}
+
+      {/* Wave 7.5: Clinic-to-Evening Sideline Handoff Radar */}
+      {bootstrapData && (
+        <EveningClinicToSidelineHandoffWebCard
+          shifts={bootstrapData.shifts}
+          clinics={bootstrapData.clinics}
+          mbSessions={bootstrapData.mbSessions}
+          councilEvents={bootstrapData.councilEvents}
+          familyItems={items}
+          alyssaPhone={settings.alyssaPhone || ''}
+        />
+      )}
+
+      {/* Wave 7.1: Scout Med-Form (A/B/C), YPT Renewal Rings & Campout Loadout Deck */}
+      <ScoutMedComplianceAndCampoutWebCard settings={settings} onSaveSettings={onSaveSettings} />
 
       {/* Wave 6: Aubree's Visual 21-Badge Eagle Binder + Offline Outdoor Activity Locker */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

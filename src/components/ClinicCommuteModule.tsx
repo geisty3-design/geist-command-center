@@ -27,6 +27,14 @@ import {
 import { VehicleHealthGaugesCard } from './VisualCraftCharts'
 import { InteractiveClinicPinMapWebCard } from './Wave5VisualSuite'
 import {
+  KiaMarginVsCostWebCard,
+  ReimbursementForwardAndManualWebControls,
+  evaluateShiftReimbursement,
+  parseManualReimbursements,
+  summarizeReimbursementScope,
+  toggleShiftClaimOverrideWeb,
+} from './Wave7FlagshipSuite'
+import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
   computeLeaveByLocal,
@@ -188,53 +196,29 @@ export function ClinicCommuteModule({
     : ''
 
   const currentMonthPrefix = todayIso().slice(0, 7)
+  const scopeDatePredicate = useMemo(
+    () => (reimbScope === 'month' ? (d: string) => d.startsWith(currentMonthPrefix) : () => true),
+    [reimbScope, currentMonthPrefix]
+  )
   const scopedShifts = useMemo(
-    () => (reimbScope === 'month' ? shifts.filter((s) => s.date.startsWith(currentMonthPrefix)) : shifts),
-    [shifts, reimbScope, currentMonthPrefix]
+    () => shifts.filter((s) => scopeDatePredicate(s.date)),
+    [shifts, scopeDatePredicate]
+  )
+  const scopedReimbSummary = useMemo(
+    () => summarizeReimbursementScope(shifts, settings, scopeDatePredicate),
+    [shifts, settings, scopeDatePredicate]
+  )
+  const allTimeReimbSummary = useMemo(
+    () => summarizeReimbursementScope(shifts, settings),
+    [shifts, settings]
   )
 
-  const scopedCarMiles = useMemo(
-    () => Number(scopedShifts.reduce((sum, s) => sum + s.round_trip_miles, 0).toFixed(1)),
-    [scopedShifts]
-  )
-  const scopedReimbMiles = useMemo(
-    () =>
-      Number(
-        scopedShifts
-          .reduce((sum, s) => sum + computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id), 0)
-          .toFixed(1)
-      ),
-    [scopedShifts, deductionMiles]
-  )
-  const scopedReimbDollars = useMemo(
-    () =>
-      Number(
-        scopedShifts
-          .reduce(
-            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id),
-            0
-          )
-          .toFixed(2)
-      ),
-    [scopedShifts, deductionMiles, ratePerMile]
-  )
+  const scopedCarMiles = scopedReimbSummary.totalActualCarMiles
+  const scopedReimbMiles = scopedReimbSummary.totalReimbMiles
+  const scopedReimbDollars = scopedReimbSummary.totalPayoutUsd
 
-  const totalScheduledMiles = useMemo(
-    () => Number(shifts.reduce((sum, s) => sum + s.round_trip_miles, 0).toFixed(1)),
-    [shifts]
-  )
-  const totalReimbDollarsAll = useMemo(
-    () =>
-      Number(
-        shifts
-          .reduce(
-            (sum, s) => sum + computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id),
-            0
-          )
-          .toFixed(2)
-      ),
-    [shifts, deductionMiles, ratePerMile]
-  )
+  const totalScheduledMiles = allTimeReimbSummary.totalActualCarMiles
+  const totalReimbDollarsAll = allTimeReimbSummary.totalPayoutUsd
 
   const activeVehicleLogs = useMemo(
     () => serviceLogs.filter((l) => l.vehicle_id === activeVehicle?.id),
@@ -308,23 +292,28 @@ export function ClinicCommuteModule({
   }
 
   const handleCopyExpenseReport = async () => {
+    const manualList = parseManualReimbursements(settings.reimbManualEntriesJson).filter((m) =>
+      scopeDatePredicate(m.dateIso)
+    )
     const lines = [
-      `Dermatology Partners Mileage Reimbursement (${reimbScope === 'month' ? currentMonthPrefix : 'All Logged Shifts'})`,
+      `Dermatology Partners Mileage Reimbursement (${reimbScope === 'month' ? currentMonthPrefix : 'Forward & Manual Ledger'})`,
       `Origin: Birdsboro, PA 19508 | Base Deduction: -${deductionMiles} mi RT | Rate: ${formatUsd(ratePerMile)}/mi | Excluded Home Offices ($0): Pottstown, Douglassville, Exeter, Wyomissing, West Lawn`,
       '------------------------------------------------------------',
       ...[...scopedShifts]
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((s) => {
           const cName = clinicById[s.clinic_id]?.name || s.clinic_id
-          if (!isClinicReimbursable(s.clinic_id)) {
-            return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT | Home Office Rule (No Reimb) | $0.00`
+          const dec = evaluateShiftReimbursement(s, settings, deductionMiles, ratePerMile)
+          if (!dec.included) {
+            return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT | ${dec.statusBadge} | $0.00`
           }
-          const rMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id)
-          const usd = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id))
-          return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT - ${deductionMiles} = ${rMi} reimb mi | ${usd}`
+          return `${s.date} | ${cName} | Car: ${s.round_trip_miles} mi RT - ${deductionMiles} = ${dec.reimbursableMiles} reimb mi | ${formatUsd(dec.payoutUsd)}`
         }),
+      ...manualList.map(
+        (m) => `${m.dateIso} | [Manual] ${m.label} | Reimb: ${m.reimbursableMiles} mi | ${formatUsd(m.payoutUsd)}`
+      ),
       '------------------------------------------------------------',
-      `TOTAL (${scopedShifts.length} shifts): Car ${scopedCarMiles} mi | Reimbursable ${scopedReimbMiles} mi | Payout ${formatUsd(scopedReimbDollars)}`,
+      `TOTAL (${scopedReimbSummary.countedShiftCount} claimed + ${scopedReimbSummary.manualEntryCount} manual): Car ${scopedCarMiles} mi | Reimbursable ${scopedReimbMiles} mi | Payout ${formatUsd(scopedReimbDollars)}`,
     ]
     await navigator.clipboard.writeText(lines.join('\n'))
     setCopiedReport(true)
@@ -533,7 +522,25 @@ export function ClinicCommuteModule({
             </button>
           </form>
         )}
+
+        <ReimbursementForwardAndManualWebControls
+          clinics={clinics}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          deductionMiles={deductionMiles}
+          ratePerMile={ratePerMile}
+          datePredicate={scopeDatePredicate}
+        />
       </section>
+
+      {activeVehicle && (
+        <KiaMarginVsCostWebCard
+          vehicleName={activeVehicle.name}
+          reimbSummary={scopedReimbSummary}
+          scopeLabel={reimbScope === 'month' ? `This Month (${currentMonthPrefix})` : 'Forward & Manual Mileage'}
+          mpg={activeVehicle.year >= 2020 ? 31 : 28}
+        />
+      )}
 
       {/* Top Row: Shift Logger + Vehicle Maintenance Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1023,9 +1030,7 @@ export function ClinicCommuteModule({
                 const clinic = clinicById[s.clinic_id]
                 const veh = vehicles.find((v) => v.id === s.vehicle_id)
                 const isOnGCal = syncedGeistKeys?.has(`shift:${s.id}`) ?? false
-                const reimbOk = isClinicReimbursable(s.clinic_id)
-                const reimbMi = computeReimbursableMiles(s.round_trip_miles, deductionMiles, s.clinic_id)
-                const payout = formatUsd(computeReimbursementDollars(s.round_trip_miles, deductionMiles, ratePerMile, s.clinic_id))
+                const decision = evaluateShiftReimbursement(s, settings, deductionMiles, ratePerMile)
                 return (
                   <tr key={s.id} className="hover:bg-[var(--surface-muted)]/50 transition-colors">
                     <td className="py-3 pr-3 font-medium whitespace-nowrap">
@@ -1037,7 +1042,7 @@ export function ClinicCommuteModule({
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-semibold text-[var(--ink-primary)]">{clinic?.name || s.clinic_id}</span>
-                        {!reimbOk && (
+                        {!decision.isEligibleClinic && (
                           <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)] text-[10px] font-semibold">
                             No Reimb
                           </span>
@@ -1057,12 +1062,31 @@ export function ClinicCommuteModule({
                       {s.round_trip_miles} mi
                     </td>
                     <td className="py-3 px-3 font-mono text-xs whitespace-nowrap text-forest-700 dark:text-gold-300 font-medium">
-                      {reimbOk ? `${reimbMi} mi` : '0 mi (Home)'}
+                      {decision.included
+                        ? `${decision.reimbursableMiles} mi`
+                        : decision.isEligibleClinic
+                          ? '0 mi (Not Claimed)'
+                          : '0 mi (Home)'}
                     </td>
                     <td className="py-3 px-3 font-mono text-xs font-bold whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-full bg-gold-100 text-forest-950 dark:bg-gold-600/30 dark:text-gold-200">
-                        {payout}
-                      </span>
+                      {decision.isEligibleClinic && onSaveSettings ? (
+                        <button
+                          type="button"
+                          onClick={() => onSaveSettings(toggleShiftClaimOverrideWeb(s, settings))}
+                          title="Click to manually claim or skip reimbursement for this shift"
+                          className={`px-2.5 py-0.5 rounded-full transition-colors ${
+                            decision.included
+                              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:bg-gold-500/20'
+                          }`}
+                        >
+                          {decision.statusBadge}
+                        </button>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] text-[var(--ink-secondary)]">
+                          {decision.statusBadge}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-xs text-[var(--ink-secondary)] whitespace-nowrap">
                       {veh?.name || s.vehicle_id}

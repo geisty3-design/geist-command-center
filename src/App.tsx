@@ -45,6 +45,17 @@ import { FloatingUndoToast } from './components/VisualCraftCharts'
 import { Wave2ProModal } from './components/Wave2ProModal'
 import { WeekAheadReadinessBanner } from './components/Wave4PhotographicSuite'
 import { FrontierUnitHealthWebCard } from './components/Wave6ScoutingProSuite'
+import {
+  BiweeklyPayAndMileageAuditWebCard,
+  DEFAULT_REIMB_CUTOVER_ISO,
+  EveningClinicToSidelineHandoffWebCard,
+  FrontierScouterQrPassWebButton,
+  REIMB_MODE_AUTO_FROM_HERE,
+  ScoutMedComplianceAndCampoutWebCard,
+  TabletopCounselingVisualAidsWebCard,
+  encodePipeIds,
+  parsePipeIds,
+} from './components/Wave7FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -322,6 +333,16 @@ export default function App() {
             ...(matched.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
           })
           initialData = { ...res, settings: saved.settings }
+        }
+        if (initialData.settings.reimbV3CutoverDone !== 'true') {
+          const legacyPipe = encodePipeIds(initialData.shifts.map((s) => s.id))
+          const saved = await api.saveSettings({
+            reimbLegacyPreV3IdsPipe: legacyPipe,
+            reimbStartDateIso: initialData.settings.reimbStartDateIso || DEFAULT_REIMB_CUTOVER_ISO,
+            reimbAutoMode: initialData.settings.reimbAutoMode || REIMB_MODE_AUTO_FROM_HERE,
+            reimbV3CutoverDone: 'true',
+          })
+          initialData = { ...initialData, settings: saved.settings }
         }
         setData(initialData)
         dataRef.current = initialData
@@ -968,6 +989,39 @@ export default function App() {
                   }}
                 />
 
+                <div className="flex items-center justify-between gap-3 flex-wrap rounded-2xl surface-card border border-[var(--border-subtle)] px-4 py-3">
+                  <div>
+                    <div className="text-xs font-extrabold">Roundtable &amp; Camporee Pass</div>
+                    <div className="text-[11px] text-[var(--ink-secondary)]">
+                      Instant scannable QR card with your 18 Merit Badges &amp; Mon / Tue / Sat availability
+                    </div>
+                  </div>
+                  <FrontierScouterQrPassWebButton
+                    meritBadges={data.meritBadges}
+                    email={data.settings.defaultGoogleAccountEmail || 'Geisty3@gmail.com'}
+                  />
+                </div>
+
+                <EveningClinicToSidelineHandoffWebCard
+                  shifts={data.shifts}
+                  clinics={data.clinics}
+                  mbSessions={data.mbSessions}
+                  councilEvents={data.councilEvents}
+                  familyItems={data.familyItems}
+                  alyssaPhone={data.settings.alyssaPhone || ''}
+                />
+
+                <TabletopCounselingVisualAidsWebCard />
+
+                <ScoutMedComplianceAndCampoutWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
                 <FrontierUnitHealthWebCard
                   settings={data.settings}
                   onSaveSettings={async (patch) => {
@@ -1217,18 +1271,39 @@ export default function App() {
                       apply_mileage: true,
                       notes: 'Auto-logged from Time Clock',
                     })
+                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                    fromHere.add(shift.id)
+                    const savedSet = await api.saveSettings({
+                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                    })
                     setData((prev) =>
                       prev
                         ? {
                             ...prev,
                             shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
                             vehicles,
+                            settings: savedSet.settings,
                           }
                         : prev
                     )
                   }
                 }}
               />
+            )}
+
+            {(activeTab === 'clock' || activeTab === 'commute') && (
+              <div className="my-6">
+                <BiweeklyPayAndMileageAuditWebCard
+                  timeEntries={data.timeEntries || []}
+                  shifts={data.shifts}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+              </div>
             )}
 
             {activeTab === 'commute' && (
@@ -1292,6 +1367,11 @@ export default function App() {
                 }}
                 onCreateShift={async (payload) => {
                   const { shift, vehicles } = await api.createShift(payload)
+                  const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                  fromHere.add(shift.id)
+                  const savedSet = await api.saveSettings({
+                    reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                  })
                   setData((prev) =>
                     prev
                       ? {
@@ -1300,6 +1380,7 @@ export default function App() {
                             b.date.localeCompare(a.date)
                           ),
                           vehicles,
+                          settings: savedSet.settings,
                         }
                       : prev
                   )

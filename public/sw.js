@@ -1,4 +1,4 @@
-const CACHE_NAME = 'geist-command-center-pwa-v2.9.0';
+const CACHE_NAME = 'geist-command-center-pwa-v3.0.0';
 const APP_SHELL = [
   './',
   './index.html',
