@@ -1282,25 +1282,88 @@ export function ChaseScoutingRankWebCard({
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
 }) {
   const board = useMemo(() => {
-    if (!settings.chaseRankBoardJson) {
-      return { completedKeys: new Set<string>(), campingNights: 0, hikingMiles: 0, serviceHours: 0, notes: '' }
-    }
-    try {
-      const o = JSON.parse(settings.chaseRankBoardJson) || {}
-      const keys = String(o.completedKeysPipe || '')
-        .split('||')
-        .filter(Boolean)
-      return {
-        completedKeys: new Set<string>(keys),
-        campingNights: Math.max(0, Number(o.campingNights) || 0),
-        hikingMiles: Math.max(0, Number(o.hikingMiles) || 0),
-        serviceHours: Math.max(0, Number(o.serviceHours) || 0),
-        notes: String(o.notes || ''),
+    let manualKeys: string[] = []
+    let manualCamp = 0
+    let manualHike = 0
+    let manualServ = 0
+    let notes = ''
+    if (settings.chaseRankBoardJson) {
+      try {
+        const o = JSON.parse(settings.chaseRankBoardJson) || {}
+        manualKeys = String(o.completedKeysPipe || '')
+          .split('||')
+          .filter(Boolean)
+        manualCamp = Math.max(0, Number(o.campingNights) || 0)
+        manualHike = Math.max(0, Number(o.hikingMiles) || 0)
+        manualServ = Math.max(0, Number(o.serviceHours) || 0)
+        notes = String(o.notes || '')
+      } catch {
+        // ignore invalid json
       }
-    } catch {
-      return { completedKeys: new Set<string>(), campingNights: 0, hikingMiles: 0, serviceHours: 0, notes: '' }
     }
-  }, [settings.chaseRankBoardJson])
+    const mergedKeys = new Set<string>(manualKeys)
+    let sbCamp = 0
+    let sbHike = 0
+    let sbServ = 0
+    if (settings.scoutbookPlus_chase_json) {
+      try {
+        const p = JSON.parse(settings.scoutbookPlus_chase_json) || {}
+        const earnedRanks = new Set<string>(
+          (Array.isArray(p.ranks) ? p.ranks : [])
+            .filter(
+              (r: { status?: string; earnedDateIso?: string }) =>
+                r.status === 'EARNED' || r.status === 'AWARDED' || Boolean(r.earnedDateIso)
+            )
+            .map((r: { rankId: string }) => r.rankId)
+        )
+        CHASE_RANKS.forEach((rk) => {
+          if (earnedRanks.has(rk.rankId)) {
+            rk.milestones.forEach(([k]) => mergedKeys.add(k))
+          }
+        })
+        const doneBadges = (Array.isArray(p.meritBadges) ? p.meritBadges : []).filter(
+          (m: { status?: string }) => m.status === 'COMPLETED' || m.status === 'AWARDED'
+        )
+        const eagleDone = doneBadges.filter((m: { isEagleRequired?: boolean }) => m.isEagleRequired).length
+        if (doneBadges.length >= 6 && eagleDone >= 4) mergedKeys.add('star:badges')
+        if (doneBadges.length >= 11 && eagleDone >= 7) mergedKeys.add('life:badges')
+        if (doneBadges.length >= 21 && eagleDone >= 14) mergedKeys.add('eagle:badges')
+        if (
+          (Array.isArray(p.awards) ? p.awards : []).some((a: { awardName?: string }) =>
+            String(a.awardName || '').toLowerCase().includes('totin')
+          )
+        ) {
+          mergedKeys.add('scout:knife-safety')
+          mergedKeys.add('tf:woods-tools')
+        }
+        sbCamp = (Array.isArray(p.campingTrips) ? p.campingTrips : []).reduce(
+          (s: number, c: { tentNights?: number; cabinNights?: number }) =>
+            s + Math.max(0, Number(c.tentNights || 0)) + Math.max(0, Number(c.cabinNights || 0)),
+          0
+        )
+        sbHike = (Array.isArray(p.hikes) ? p.hikes : []).reduce(
+          (s: number, h: { miles?: number }) => s + Math.max(0, Number(h.miles || 0)),
+          0
+        )
+        sbServ = (Array.isArray(p.serviceProjects) ? p.serviceProjects : []).reduce(
+          (s: number, sp: { hours?: number }) => s + Math.max(0, Number(sp.hours || 0)),
+          0
+        )
+        if (sbServ >= 1) mergedKeys.add('tf:flag-service')
+        if (sbServ >= 3) mergedKeys.add('2c:fitness-service')
+        if (sbServ >= 6) mergedKeys.add('1c:citizenship-service')
+      } catch {
+        // ignore invalid json
+      }
+    }
+    return {
+      completedKeys: mergedKeys,
+      campingNights: Math.max(manualCamp, sbCamp),
+      hikingMiles: Math.max(manualHike, sbHike),
+      serviceHours: Math.max(manualServ, sbServ),
+      notes,
+    }
+  }, [settings.chaseRankBoardJson, settings.scoutbookPlus_chase_json])
 
   const [selectedRankId, setSelectedRankId] = useState<string>('scout')
   const activeRank = CHASE_RANKS.find((r) => r.rankId === selectedRankId) || CHASE_RANKS[0]

@@ -258,7 +258,7 @@ function emptyProfile(scoutKey: string): WebScoutbookYouthProfile {
   }
 }
 
-function parseProfile(rawJson: string | undefined, scoutKey: string): WebScoutbookYouthProfile {
+export function parseProfile(rawJson: string | undefined, scoutKey: string): WebScoutbookYouthProfile {
   const base = emptyProfile(scoutKey)
   if (!rawJson) return base
   try {
@@ -282,7 +282,7 @@ function parseProfile(rawJson: string | undefined, scoutKey: string): WebScoutbo
   }
 }
 
-function findCatalogBadge(q: string): WebBsaCatalogBadge | undefined {
+export function findCatalogBadge(q: string): WebBsaCatalogBadge | undefined {
   const norm = q.trim().toLowerCase().replace(/&/g, 'and').replace(/\s+merit\s+badge$/, '').trim()
   if (!norm) return undefined
   return (
@@ -306,7 +306,7 @@ function extractDatesIso(text: string): string[] {
   return Array.from(new Set(out))
 }
 
-function importFromScoutbookTextOrCsv(
+export function importFromScoutbookTextOrCsv(
   existing: WebScoutbookYouthProfile,
   rawText: string
 ): { merged: WebScoutbookYouthProfile; count: number } {

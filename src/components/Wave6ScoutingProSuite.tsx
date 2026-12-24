@@ -865,71 +865,56 @@ export function ScoutProWebMatrixAndYptStrip({
 // 4. AUBREE'S VISUAL 21-BADGE "EAGLE BINDER" & SERVICE PROJECT TRACKER
 // ============================================================================
 
-interface EagleBinderData {
-  earnedSlotIds: string[]
-  porMonthsCompleted: number
-  projectPhaseIndex: number
-  projectHoursLogged: number
-  projectTitle: string
-}
-
-const EAGLE_21_SLOTS = [
-  { num: 1, id: 'first-aid', title: 'First Aid', eagle: true },
-  { num: 2, id: 'cit-community', title: 'Cit. Community', eagle: true },
-  { num: 3, id: 'cit-nation', title: 'Cit. Nation', eagle: true },
-  { num: 4, id: 'cit-world', title: 'Cit. World', eagle: true },
-  { num: 5, id: 'cit-society', title: 'Cit. Society', eagle: true },
-  { num: 6, id: 'communication', title: 'Communication', eagle: true },
-  { num: 7, id: 'cooking', title: 'Cooking', eagle: true },
-  { num: 8, id: 'personal-fitness', title: 'Personal Fit.', eagle: true },
-  { num: 9, id: 'eprep-lifesaving', title: 'E-Prep / Life.', eagle: true },
-  { num: 10, id: 'enviro-sustain', title: 'Enviro / Sust.', eagle: true },
-  { num: 11, id: 'personal-mgmt', title: 'Personal Mgmt', eagle: true },
-  { num: 12, id: 'swimming-hike-cycle', title: 'Swim/Hike/Cyc', eagle: true },
-  { num: 13, id: 'camping', title: 'Camping', eagle: true },
-  { num: 14, id: 'family-life', title: 'Family Life', eagle: true },
-  { num: 15, id: 'elec-1', title: 'Music', eagle: false },
-  { num: 16, id: 'elec-2', title: 'Athletics', eagle: false },
-  { num: 17, id: 'elec-3', title: 'Healthcare', eagle: false },
-  { num: 18, id: 'elec-4', title: 'Astronomy', eagle: false },
-  { num: 19, id: 'elec-5', title: 'Elective 5', eagle: false },
-  { num: 20, id: 'elec-6', title: 'Elective 6', eagle: false },
-  { num: 21, id: 'elec-7', title: 'Elective 7', eagle: false },
-]
+import {
+  auditWebEagleForm512728,
+  binderSettingKeyFor,
+  deriveWebLiveEagleReadiness,
+  deriveWebLiveOutdoorTotals,
+  encodeEagleBinderCompat,
+  parseEagleBinderCompat,
+  toggleWebMedallionTwoWay,
+} from './Version4FlagshipSuite'
+import { parseProfile } from './ScoutbookPlusYouthSuite'
 
 const PROJECT_PHASES = ['Concept', 'Proposal', 'Fundraising', 'Work Days', 'Final Sign-Off']
-
-const DEFAULT_EAGLE_BINDER: EagleBinderData = {
-  earnedSlotIds: [],
-  porMonthsCompleted: 0,
-  projectPhaseIndex: 0,
-  projectHoursLogged: 0,
-  projectTitle: '',
-}
 
 export function AubreeEagleBinderWebCard({
   settings,
   onSaveSettings,
+  defaultScoutKey = 'aubree',
 }: {
   settings: Record<string, string>
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
+  defaultScoutKey?: 'aubree' | 'chase'
 }) {
-  const binder = useMemo(
-    () => ({ ...DEFAULT_EAGLE_BINDER, ...parseJsonSafe<Partial<EagleBinderData>>(settings.aubreeEagleBinderJson, {}) }),
-    [settings.aubreeEagleBinderJson]
-  )
-  const earnedSet = useMemo(() => new Set(binder.earnedSlotIds), [binder.earnedSlotIds])
-  const [editingProj, setEditingProj] = useState(false)
-  const [projTitleDraft, setProjTitleDraft] = useState(binder.projectTitle)
-  const [projHoursDraft, setProjHoursDraft] = useState(String(binder.projectHoursLogged))
+  const [selectedScout, setSelectedScout] = useState<'aubree' | 'chase'>(defaultScoutKey)
+  const bKey = binderSettingKeyFor(selectedScout)
+  const sbKey = `scoutbookPlus_${selectedScout}_json`
 
-  const saveBinder = async (next: EagleBinderData) => {
-    await onSaveSettings({ aubreeEagleBinderJson: JSON.stringify(next) })
+  const rawBinder = useMemo(
+    () => parseEagleBinderCompat(settings[bKey]),
+    [settings, bKey]
+  )
+  const live = useMemo(
+    () => deriveWebLiveEagleReadiness(selectedScout, settings),
+    [selectedScout, settings]
+  )
+  const audit512 = useMemo(
+    () => auditWebEagleForm512728(selectedScout, settings),
+    [selectedScout, settings]
+  )
+
+  const [editingProj, setEditingProj] = useState(false)
+  const [projTitleDraft, setProjTitleDraft] = useState(live.projectTitle)
+  const [projHoursDraft, setProjHoursDraft] = useState(String(live.projectHoursLogged))
+
+  const saveBinder = async (next: typeof rawBinder) => {
+    await onSaveSettings({ [bKey]: encodeEagleBinderCompat(next) })
   }
 
-  const eagleReqCount = EAGLE_21_SLOTS.filter((s) => s.eagle && earnedSet.has(s.id)).length
-  const electiveCount = EAGLE_21_SLOTS.filter((s) => !s.eagle && earnedSet.has(s.id)).length
-  const totalEarned = eagleReqCount + electiveCount
+  const eagleReqCount = live.eagleRequiredEarned
+  const electiveCount = live.electiveEarned
+  const totalEarned = live.earnedTotal
 
   return (
     <div className="rounded-3xl surface-card border border-[var(--border-subtle)] p-5 space-y-5 shadow-sm">
@@ -938,16 +923,43 @@ export function AubreeEagleBinderWebCard({
         minHeightClass="min-h-[155px]"
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <FrostedPill gold={false}>AUBREE · EAGLE SCOUT BINDER</FrostedPill>
+          <FrostedPill gold={false}>
+            {live.displayName.toUpperCase()} · {live.currentRankName.toUpperCase()} · EAGLE BINDER
+          </FrostedPill>
           <FrostedPill>{totalEarned} / 21 BADGES</FrostedPill>
         </div>
         <div>
           <h3 className="text-xl font-extrabold tracking-tight">Path to Eagle Readiness</h3>
           <p className="text-xs text-white/85 mt-0.5">
-            {eagleReqCount}/14 Silver Eagle-Required · {electiveCount}/7 Gold Electives
+            {eagleReqCount}/14 Silver Eagle-Required · {electiveCount}/7 Gold Electives · Live Scoutbook Sync
           </p>
         </div>
       </PhotographicWebHero>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
+          {(
+            [
+              ['aubree', 'Aubree'],
+              ['chase', 'Chase'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setSelectedScout(k)}
+              className={`px-3 py-1 rounded-lg font-bold transition-colors ${
+                selectedScout === k ? 'bg-forest-800 text-white' : 'text-[var(--ink-secondary)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold">
+          ✓ Synced w/ Scoutbook ({audit512.checksPassed}/6 Form 512-728)
+        </span>
+      </div>
 
       <div className="grid grid-cols-3 gap-3 place-items-center py-1">
         <RadialSvgGauge
@@ -960,14 +972,17 @@ export function AubreeEagleBinderWebCard({
         <button
           type="button"
           onClick={() =>
-            saveBinder({ ...binder, porMonthsCompleted: (binder.porMonthsCompleted + 1) % 7 })
+            saveBinder({
+              ...rawBinder,
+              porMonthsCompleted: (live.porMonthsCompleted + 1) % 7,
+            })
           }
           title="Tap to advance Position of Responsibility months"
           className="hover:scale-105 transition-transform"
         >
           <RadialSvgGauge
-            fraction={binder.porMonthsCompleted / 6}
-            centerPrimary={`${binder.porMonthsCompleted}/6m`}
+            fraction={live.porMonthsCompleted / 6}
+            centerPrimary={`${live.porMonthsCompleted}/6m`}
             centerSecondary="LEADERSHIP"
             strokeColorClass="text-emerald-500"
             size={94}
@@ -977,16 +992,16 @@ export function AubreeEagleBinderWebCard({
           type="button"
           onClick={() =>
             saveBinder({
-              ...binder,
-              projectHoursLogged: Math.round((binder.projectHoursLogged + 1.5) * 10) / 10,
+              ...rawBinder,
+              projectHoursLogged: Math.round((live.projectHoursLogged + 1.5) * 10) / 10,
             })
           }
           title="Tap to log +1.5 project volunteer hours"
           className="hover:scale-105 transition-transform"
         >
           <RadialSvgGauge
-            fraction={Math.min(1, binder.projectHoursLogged / 40)}
-            centerPrimary={`${binder.projectHoursLogged.toFixed(1)}h`}
+            fraction={Math.min(1, live.projectHoursLogged / 40)}
+            centerPrimary={`${live.projectHoursLogged.toFixed(1)}h`}
             centerSecondary="+1.5H PROJ"
             strokeColorClass="text-sky-500"
             size={94}
@@ -994,41 +1009,41 @@ export function AubreeEagleBinderWebCard({
         </button>
       </div>
 
-      {/* 21-Slot Medallion Grid */}
+      {/* 21-Slot Medallion Grid (Live Two-Way Connected with Scoutbook Plus!) */}
       <div className="flex flex-wrap gap-2">
-        {EAGLE_21_SLOTS.map((slot) => {
-          const earned = earnedSet.has(slot.id)
-          const ringClass = slot.eagle
+        {live.medallions.map((med) => {
+          const earned = med.isEarned
+          const ringClass = med.spec.eagle
             ? 'border-slate-300 dark:border-slate-400'
             : 'border-amber-400 dark:border-amber-400'
           return (
             <button
-              key={slot.id}
+              key={med.spec.slotId}
               type="button"
-              onClick={() => {
-                const next = new Set(earnedSet)
-                if (earned) next.delete(slot.id)
-                else next.add(slot.id)
-                saveBinder({ ...binder, earnedSlotIds: Array.from(next) })
+              onClick={async () => {
+                const patch = toggleWebMedallionTwoWay(selectedScout, med.spec, settings)
+                await onSaveSettings(patch)
               }}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold transition-all ${ringClass} ${
                 earned
                   ? 'bg-forest-900 text-white shadow-sm'
-                  : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] opacity-75 hover:opacity-100'
+                  : med.isInProgress
+                    ? 'bg-amber-500/15 text-[var(--ink-primary)]'
+                    : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] opacity-75 hover:opacity-100'
               }`}
             >
               <span
                 className={`w-4 h-4 rounded-full text-[9px] font-extrabold inline-flex items-center justify-center ${
                   earned
-                    ? slot.eagle
+                    ? med.spec.eagle
                       ? 'bg-slate-200 text-forest-950'
                       : 'bg-gold-400 text-forest-950'
                     : 'bg-[var(--surface-card)] text-[var(--ink-secondary)]'
                 }`}
               >
-                {slot.num}
+                {med.spec.num}
               </span>
-              <span>{slot.title}</span>
+              <span>{med.displayTitle}</span>
             </button>
           )
         })}
@@ -1042,14 +1057,14 @@ export function AubreeEagleBinderWebCard({
               Eagle Service Project
             </div>
             <div className="text-sm font-bold truncate">
-              {binder.projectTitle || 'Not set yet — click Edit to add Eagle Project'}
+              {live.projectTitle || 'Not set yet — click Edit or add in Scoutbook Plus'}
             </div>
           </div>
           <button
             type="button"
             onClick={() => {
-              setProjTitleDraft(binder.projectTitle)
-              setProjHoursDraft(String(binder.projectHoursLogged))
+              setProjTitleDraft(live.projectTitle)
+              setProjHoursDraft(String(live.projectHoursLogged))
               setEditingProj(!editingProj)
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-[var(--surface-card)]"
@@ -1079,10 +1094,19 @@ export function AubreeEagleBinderWebCard({
               <button
                 type="button"
                 onClick={async () => {
-                  await saveBinder({
-                    ...binder,
-                    projectTitle: projTitleDraft.trim() || binder.projectTitle,
-                    projectHoursLogged: Number(projHoursDraft) || binder.projectHoursLogged,
+                  const cleanTitle = projTitleDraft.trim() || live.projectTitle
+                  const cleanHrs = Number(projHoursDraft) || live.projectHoursLogged
+                  const sbProf = parseProfile(settings[sbKey], selectedScout)
+                  await onSaveSettings({
+                    [bKey]: encodeEagleBinderCompat({
+                      ...rawBinder,
+                      projectTitle: cleanTitle,
+                      projectHoursLogged: cleanHrs,
+                    }),
+                    [sbKey]: JSON.stringify({
+                      ...sbProf,
+                      eagleProjectTitle: cleanTitle,
+                    }),
                   })
                   setEditingProj(false)
                 }}
@@ -1096,12 +1120,12 @@ export function AubreeEagleBinderWebCard({
 
         <div className="flex flex-wrap gap-1.5">
           {PROJECT_PHASES.map((phase, idx) => {
-            const active = idx <= binder.projectPhaseIndex
+            const active = idx <= live.projectPhaseIndex
             return (
               <button
                 key={phase}
                 type="button"
-                onClick={() => saveBinder({ ...binder, projectPhaseIndex: idx })}
+                onClick={() => saveBinder({ ...rawBinder, projectPhaseIndex: idx })}
                 className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
                   active
                     ? 'bg-forest-800 text-gold-300'
@@ -1164,9 +1188,17 @@ export function OutdoorActivityWebCard({
     () => parseJsonSafe<Partial<Record<'aubree' | 'chase', ScoutOutdoorData>>>(settings.scoutOutdoorLogsJson, {}),
     [settings.scoutOutdoorLogsJson]
   )
-  const log: ScoutOutdoorData = {
+  const manualLog: ScoutOutdoorData = {
     ...DEFAULT_OUTDOOR[scoutKey],
     ...(rootMap[scoutKey] || {}),
+  }
+  const liveTotals = useMemo(
+    () => deriveWebLiveOutdoorTotals(scoutKey, manualLog, settings),
+    [scoutKey, manualLog, settings]
+  )
+  const log: ScoutOutdoorData = {
+    ...manualLog,
+    ...liveTotals,
   }
 
   const updateScoutLog = async (patch: Partial<ScoutOutdoorData>, entryLine: string) => {
@@ -1188,7 +1220,9 @@ export function OutdoorActivityWebCard({
         <div>
           <h3 className="text-base font-extrabold">Outdoor & Service Locker</h3>
           <p className="text-xs text-[var(--ink-secondary)]">
-            100% offline campout nights, trail miles & conservation service hours
+            {liveTotals.hasScoutbookRecords
+              ? 'Live-synced with Scoutbook Plus Camping Trips, Hikes & Service'
+              : '100% offline campout nights, trail miles & conservation service hours'}
           </p>
         </div>
         <span

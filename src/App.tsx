@@ -76,6 +76,14 @@ import {
   PaidLeaveAndPtoWebCard,
 } from './components/Wave10ProSuite'
 import { ScoutbookPlusYouthWebCard } from './components/ScoutbookPlusYouthSuite'
+import {
+  Clinic51CoverageAnalyticsWebCard,
+  DualKiaGloveboxAndFuelMpgWebCard,
+  NetPayForecasterAndExpensePacketWebCard,
+  ThreeInOneOcrScannerWebCard,
+  TimeMachineSnapshotAndFamilyBeamWebCard,
+  V4AdaptiveCommandDeckAndAskWebCard,
+} from './components/Version4FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -955,6 +963,56 @@ export default function App() {
 
                 {activeProfile.isVaultOwner && <AnnualCommandDossierWebCard data={data} />}
 
+                <V4AdaptiveCommandDeckAndAskWebCard
+                  data={data}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                />
+
+                <ThreeInOneOcrScannerWebCard
+                  clinics={data.clinics}
+                  settings={data.settings}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  onCreateShift={async (payload) => {
+                    const { shift, vehicles } = await api.createShift(payload)
+                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                    fromHere.add(shift.id)
+                    const savedSet = await api.saveSettings({
+                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                    })
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            shifts: [shift, ...prev.shifts].sort((a, b) =>
+                              b.date.localeCompare(a.date)
+                            ),
+                            vehicles,
+                            settings: savedSet.settings,
+                          }
+                        : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                <TimeMachineSnapshotAndFamilyBeamWebCard
+                  data={data}
+                  onRestoreBackup={async (incoming) => {
+                    const merged = await api.importUniversalSync(incoming)
+                    setData(merged)
+                  }}
+                />
+
                 <WeeklyRhythmModule
                   guardrails={data.guardrails}
                   meritBadges={data.meritBadges}
@@ -1549,6 +1607,39 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                 />
+
+                <NetPayForecasterAndExpensePacketWebCard
+                  timeEntries={data.timeEntries || []}
+                  shifts={data.shifts}
+                  clinics={data.clinics}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                {activeTab === 'commute' && (
+                  <>
+                    <DualKiaGloveboxAndFuelMpgWebCard
+                      vehicles={data.vehicles}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      settings={data.settings}
+                      onSaveSettings={async (patch) => {
+                        const res = await api.saveSettings(patch)
+                        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+
+                    <Clinic51CoverageAnalyticsWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                    />
+                  </>
+                )}
 
                 <PaystubReconcilerWebCard
                   timeEntries={data.timeEntries || []}

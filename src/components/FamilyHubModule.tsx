@@ -36,6 +36,7 @@ import {
   SidelineSeasonGameVaultWebCard,
 } from './Wave10ProSuite'
 import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
+import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
@@ -276,12 +277,20 @@ export function FamilyHubModule({
         />
       )}
 
-      {/* Wave 6 & Wave 10.4: Aubree's 21-Badge Eagle Binder + Chase's Trail-to-Eagle Rank Board + Outdoor Locker */}
+      {/* Wave 6 + v4.0.0 Live Two-Way Scoutbook Sync: Kids' 21-Badge Path to Eagle Readiness + Chase's Rank Board + Outdoor Locker */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {(activeLaneFilter === 'all' ||
           activeLaneFilter === 'aubree' ||
-          activeProfile.id === 'aubree') && (
-          <AubreeEagleBinderWebCard settings={settings} onSaveSettings={onSaveSettings} />
+          activeLaneFilter === 'chase' ||
+          activeProfile.id === 'aubree' ||
+          activeProfile.id === 'chase') && (
+          <AubreeEagleBinderWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+            defaultScoutKey={
+              activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
+            }
+          />
         )}
         {(activeLaneFilter === 'all' ||
           activeLaneFilter === 'chase' ||
@@ -302,6 +311,21 @@ export function FamilyHubModule({
           />
         )}
       </div>
+
+      {/* Version 4.0: Official Eagle Scout Application (Form 512-728) Verifier & Cub Scout Adventures Archive */}
+      {(activeLaneFilter === 'all' ||
+        activeLaneFilter === 'aubree' ||
+        activeLaneFilter === 'chase' ||
+        activeProfile.id === 'aubree' ||
+        activeProfile.id === 'chase') && (
+        <CubScoutAdventuresAndEagle512728WebCard
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          defaultScoutKey={
+            activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
+          }
+        />
+      )}
 
       {/* Wave 10.5: BICYFL & Ballfield Season Game Vault + Shareable Family Recap Cards */}
       {(activeLaneFilter === 'all' ||
