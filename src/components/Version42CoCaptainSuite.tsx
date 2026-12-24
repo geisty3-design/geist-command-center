@@ -1429,13 +1429,15 @@ const WEB_BADGE_CHECKPOINTS: Record<string, string[]> = {
   ],
   'american-labor': [
     'Req 1–2: Child labor laws, workplace safety (OSHA) & key U.S. labor milestones',
-    'Req 3–5: Collective bargaining, union/business speaker or visit & worker rights',
-    'Req 6–8: Globalization, Fair Labor Standards Act (overtime/wages) & skilled trades',
+    'Req 3–4: Union/business organization visit or labor representative interview',
+    'Req 5–6: Collective bargaining, mediation, arbitration & worker rights',
+    'Req 7–9: Globalization, Fair Labor Standards Act (overtime/wages) & skilled trades',
   ],
   'truck-transportation': [
-    'Req 1–3: Major truck lines serving PA, freight modes & DOT truck safety inspection',
-    'Req 4–6: Driver hours-of-service rules, diesel/EV powertrains & terminal/dispatch visit',
-    'Req 7–10: Bill of lading, supply chain logistics, insurance & trucking careers',
+    'Req 1–2: Major truck lines serving PA, freight modes & highway safety rules',
+    'Req 3–4: DOT pre-trip truck safety inspection & driver hours-of-service log',
+    'Req 5–6: Diesel/clean-powertrain systems & truck terminal/dispatch center visit',
+    'Req 7–10: Bill of lading, supply chain logistics, cargo insurance & trucking careers',
   ],
 }
 
