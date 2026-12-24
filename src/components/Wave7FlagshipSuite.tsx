@@ -123,7 +123,8 @@ export function evaluateShiftReimbursement(
     ? Number(settings.reimbRatePerMile)
     : DEFAULT_RATE_PER_MILE
 ): ShiftReimbDecision {
-  const eligibleClinic = isClinicReimbursable(shift.clinic_id)
+  const splitOverrideEligible = Boolean(shift.notes && shift.notes.includes('[SPLIT_ELIGIBLE]'))
+  const eligibleClinic = isClinicReimbursable(shift.clinic_id) || splitOverrideEligible
   if (!eligibleClinic) {
     return {
       included: false,
@@ -135,12 +136,13 @@ export function evaluateShiftReimbursement(
     }
   }
 
-  const potentialMi = computeReimbursableMiles(shift.round_trip_miles, deductionMiles, shift.clinic_id)
+  const calcClinicId = splitOverrideEligible ? undefined : shift.clinic_id
+  const potentialMi = computeReimbursableMiles(shift.round_trip_miles, deductionMiles, calcClinicId)
   const potentialUsd = computeReimbursementDollars(
     shift.round_trip_miles,
     deductionMiles,
     ratePerMile,
-    shift.clinic_id
+    calcClinicId
   )
 
   const mode = settings.reimbAutoMode || REIMB_MODE_AUTO_FROM_HERE

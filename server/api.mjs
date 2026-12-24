@@ -169,7 +169,11 @@ export async function handleApiRequest(req, res) {
       const clinic = db.prepare('SELECT * FROM clinics WHERE id = ?').get(body.clinic_id)
       if (!clinic) return sendJson(res, 400, { error: 'Unknown clinic location' })
       const buffer = Number(body.buffer_minutes ?? 15)
-      const roundTrip = Number((clinic.one_way_miles * 2).toFixed(1))
+      const defaultRt = Number((clinic.one_way_miles * 2).toFixed(1))
+      const roundTrip =
+        body.round_trip_miles !== undefined && !Number.isNaN(Number(body.round_trip_miles)) && Number(body.round_trip_miles) >= 0
+          ? Number(Number(body.round_trip_miles).toFixed(1))
+          : defaultRt
       const leaveBy = computeLeaveBy(body.start_time || '08:00', clinic.est_drive_minutes, buffer)
       const vehicleId = body.vehicle_id || 'kia-2023'
       const applyMileage = Boolean(body.apply_mileage)

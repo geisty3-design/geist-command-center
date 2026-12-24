@@ -441,12 +441,17 @@ export const offlineStore = {
     end_time: string
     buffer_minutes: number
     vehicle_id: string
+    round_trip_miles?: number
     apply_mileage: boolean
     notes: string
   }): { shift: Shift; vehicles: Vehicle[] } {
     const db = readDb()
     const clinic = db.clinics.find((c) => c.id === payload.clinic_id) || db.clinics[0]
-    const rt = Number((clinic.one_way_miles * 2).toFixed(1))
+    const defaultRt = Number((clinic.one_way_miles * 2).toFixed(1))
+    const rt =
+      typeof payload.round_trip_miles === 'number' && !Number.isNaN(payload.round_trip_miles) && payload.round_trip_miles >= 0
+        ? Number(payload.round_trip_miles.toFixed(1))
+        : defaultRt
     const shift: Shift = {
       id: uid(),
       date: payload.date,

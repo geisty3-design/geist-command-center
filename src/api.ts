@@ -150,6 +150,7 @@ export const api = {
     end_time: string
     buffer_minutes: number
     vehicle_id: string
+    round_trip_miles?: number
     apply_mileage: boolean
     notes: string
   }) =>
