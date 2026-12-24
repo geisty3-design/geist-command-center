@@ -75,6 +75,7 @@ import {
   DriveHomeBrainDumpWebCard,
   PaidLeaveAndPtoWebCard,
 } from './components/Wave10ProSuite'
+import { ScoutbookPlusYouthWebCard } from './components/ScoutbookPlusYouthSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1177,6 +1178,15 @@ export default function App() {
                 <TabletopCounselingVisualAidsWebCard />
 
                 <ScoutMedComplianceAndCampoutWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                <ScoutbookPlusYouthWebCard
                   settings={data.settings}
                   onSaveSettings={async (patch) => {
                     const res = await api.saveSettings(patch)

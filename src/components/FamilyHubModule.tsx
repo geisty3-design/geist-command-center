@@ -35,6 +35,7 @@ import {
   ChaseScoutingRankWebCard,
   SidelineSeasonGameVaultWebCard,
 } from './Wave10ProSuite'
+import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
@@ -259,6 +260,21 @@ export function FamilyHubModule({
 
       {/* Wave 7.1: Scout Med-Form (A/B/C), YPT Renewal Rings & Campout Loadout Deck */}
       <ScoutMedComplianceAndCampoutWebCard settings={settings} onSaveSettings={onSaveSettings} />
+
+      {/* Wave 11 (v3.6.0): Full Scoutbook Plus Youth Advancement, 135+ Merit Badges, Rank Dates, POR & Camping Trips */}
+      {(activeLaneFilter === 'all' ||
+        activeLaneFilter === 'aubree' ||
+        activeLaneFilter === 'chase' ||
+        activeProfile.id === 'aubree' ||
+        activeProfile.id === 'chase') && (
+        <ScoutbookPlusYouthWebCard
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          defaultScoutKey={
+            activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
+          }
+        />
+      )}
 
       {/* Wave 6 & Wave 10.4: Aubree's 21-Badge Eagle Binder + Chase's Trail-to-Eagle Rank Board + Outdoor Locker */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
