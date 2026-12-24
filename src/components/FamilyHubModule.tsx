@@ -39,6 +39,11 @@ import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
 import { AlyssaIphone15PlusCoCaptainCard } from './AlyssaIphone15PlusAndWebGpsSuite'
 import {
+  CoCaptainTwoWaySyncAndShortcutsWebCard,
+  CorridorOnTheWayHomeErrandRadarWebCard,
+  DailyGamePlanSmsAndStandByWebCard,
+} from './Version42CoCaptainSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
 } from './Wave7FlagshipSuite'
@@ -56,6 +61,7 @@ interface FamilyHubModuleProps {
   bootstrapData?: BootstrapData
   activeProfile?: FamilyProfileSpec
   onOpenGarage?: () => void
+  onApplyCoCaptainSync?: (rawPayload: string) => Promise<string>
   syncedGeistKeys?: Set<string>
   onSyncItemToGoogle?: (item: FamilyItem) => void
   onCreateItem: (payload: {
@@ -137,6 +143,7 @@ export function FamilyHubModule({
   bootstrapData,
   activeProfile = FAMILY_PROFILES[0],
   onOpenGarage,
+  onApplyCoCaptainSync,
   syncedGeistKeys,
   onSyncItemToGoogle,
   onCreateItem,
@@ -240,6 +247,33 @@ export function FamilyHubModule({
           })
         }}
       />
+
+      {/* v4.2.0: Pixel <-> Alyssa iPhone 15 Plus 2-Way Co-Captain Sync + Apple Shortcuts Kia Bridge */}
+      {bootstrapData && onApplyCoCaptainSync && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <CoCaptainTwoWaySyncAndShortcutsWebCard
+          data={bootstrapData}
+          activeProfileId={activeProfile.id}
+          onApplyCoCaptainSync={onApplyCoCaptainSync}
+        />
+      )}
+
+      {/* v4.2.0: 1-Tap Text Today's Game Plan + iPhone MagSafe StandBy Nightstand Mode */}
+      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
+      )}
+
+      {/* v4.2.0: Corridor-Smart On-the-Way-Home Errand Radar */}
+      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <CorridorOnTheWayHomeErrandRadarWebCard
+          clinics={bootstrapData.clinics}
+          shifts={bootstrapData.shifts}
+          timeEntries={bootstrapData.timeEntries || []}
+          familyItems={items}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+          onToggleFamilyItem={onToggleItem}
+        />
+      )}
 
       {/* Alyssa Co-Captain Hero Card */}
       {activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (

@@ -407,11 +407,26 @@ export function Iphone15PlusBottomThumbBar({
 // 3. LIVE GPS ROUTE & MILEAGE TRACKER CARD (SYNCED WITH PIXEL BLUETOOTH TRIPS)
 // ============================================================================
 
+const PERSISTED_WEB_GPS_KEY = 'geist_active_web_gps_drive_v42'
+
+interface PersistedWebGpsSession {
+  vehicleId: string
+  triggerSource: 'BLUETOOTH_AUTO' | 'MANUAL_GPS'
+  bluetoothDeviceName: string
+  startEpoch: number
+  miles: number
+  points: [number, number][]
+}
+
 export function WebGpsRouteAndMileageCard({
   clinics,
   vehicles,
   activeVehicleId,
   settings,
+  autoGpsCommand,
+  onConsumeAutoGpsCommand,
+  hasActiveClockPunch = false,
+  onQuickClockInAtClinic,
   onSaveSettings,
   onAdjustVehicleOdometer,
 }: {
@@ -419,6 +434,10 @@ export function WebGpsRouteAndMileageCard({
   vehicles: BootstrapData['vehicles']
   activeVehicleId: string
   settings: Record<string, string>
+  autoGpsCommand?: 'start' | 'stop' | null
+  onConsumeAutoGpsCommand?: () => void
+  hasActiveClockPunch?: boolean
+  onQuickClockInAtClinic?: (clinicId: string, gpsMiles: number) => Promise<void>
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
   onAdjustVehicleOdometer: (vehicleId: string, deltaMiles: number) => Promise<void>
 }) {
@@ -429,10 +448,33 @@ export function WebGpsRouteAndMileageCard({
   const [livePoints, setLivePoints] = useState<[number, number][]>([])
   const [startEpoch, setStartEpoch] = useState(0)
   const [gpsError, setGpsError] = useState('')
+  const [arrivalPrompt, setArrivalPrompt] = useState<{
+    clinicId: string
+    clinicName: string
+    gpsMiles: number
+  } | null>(null)
   const watchIdRef = useRef<number | null>(null)
   const lastAcceptedRef = useRef<{ lat: number; lon: number; ts: number } | null>(null)
   const milesRef = useRef(0)
   const ptsRef = useRef<[number, number][]>([])
+  const triggerSrcRef = useRef<'BLUETOOTH_AUTO' | 'MANUAL_GPS'>('MANUAL_GPS')
+  const btNameRef = useRef('')
+
+  const savePersistedActiveDrive = () => {
+    try {
+      const payload: PersistedWebGpsSession = {
+        vehicleId: activeVehicleId || 'kia-2023',
+        triggerSource: triggerSrcRef.current,
+        bluetoothDeviceName: btNameRef.current,
+        startEpoch: startEpoch || Date.now(),
+        miles: milesRef.current,
+        points: ptsRef.current,
+      }
+      localStorage.setItem(PERSISTED_WEB_GPS_KEY, JSON.stringify(payload))
+    } catch {
+      // ignore storage quota errors
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -442,20 +484,25 @@ export function WebGpsRouteAndMileageCard({
     }
   }, [])
 
-  const startLiveGps = () => {
+  const startLiveGps = (fromShortcut = false) => {
     if (!navigator.geolocation) {
       setGpsError('Geolocation is not supported in this browser.')
       return
     }
     setGpsError('')
+    setArrivalPrompt(null)
+    triggerSrcRef.current = fromShortcut ? 'BLUETOOTH_AUTO' : 'MANUAL_GPS'
+    btNameRef.current = fromShortcut ? "Alyssa's 2016 Kia Soul (Shortcuts)" : ''
     milesRef.current = 0
     ptsRef.current = []
     lastAcceptedRef.current = null
+    const startedNow = Date.now()
     setLiveMiles(0)
     setLiveSpeedMph(0)
     setLivePoints([])
-    setStartEpoch(Date.now())
+    setStartEpoch(startedNow)
     setRecording(true)
+    savePersistedActiveDrive()
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -470,6 +517,7 @@ export function WebGpsRouteAndMileageCard({
           lastAcceptedRef.current = { lat: latitude, lon: longitude, ts: now }
           ptsRef.current = [[latitude, longitude]]
           setLivePoints([...ptsRef.current])
+          savePersistedActiveDrive()
           return
         }
         const segMi = haversineMiles(prev.lat, prev.lon, latitude, longitude)
@@ -481,6 +529,7 @@ export function WebGpsRouteAndMileageCard({
           ptsRef.current = [...ptsRef.current, [latitude, longitude]]
           setLiveMiles(Math.round(milesRef.current * 100) / 100)
           setLivePoints([...ptsRef.current])
+          savePersistedActiveDrive()
         }
       },
       (err) => {
@@ -496,9 +545,34 @@ export function WebGpsRouteAndMileageCard({
       watchIdRef.current = null
     }
     setRecording(false)
-    const pts = ptsRef.current
+
+    // Restore from persisted localStorage if triggered by iPhone Shortcuts `?autogps=stop` reload!
+    let pts = ptsRef.current
+    let rawMiles = milesRef.current
+    let effStart = startEpoch
+    let effVeh = activeVehicleId || 'kia-2023'
+    let effSrc = triggerSrcRef.current
+    let effBt = btNameRef.current
+    try {
+      const rawPersisted = localStorage.getItem(PERSISTED_WEB_GPS_KEY)
+      if (rawPersisted) {
+        const parsed = JSON.parse(rawPersisted) as PersistedWebGpsSession
+        if (pts.length === 0 && Array.isArray(parsed.points) && parsed.points.length > 0) {
+          pts = parsed.points
+          rawMiles = parsed.miles || 0
+          effStart = parsed.startEpoch || Date.now() - 60_000
+          effVeh = parsed.vehicleId || effVeh
+          effSrc = parsed.triggerSource || effSrc
+          effBt = parsed.bluetoothDeviceName || effBt
+        }
+      }
+      localStorage.removeItem(PERSISTED_WEB_GPS_KEY)
+    } catch {
+      // ignore
+    }
+
     const endEpoch = Date.now()
-    const gpsMi = Math.round(milesRef.current * 100) / 100
+    const gpsMi = Math.round(rawMiles * 100) / 100
     if (pts.length === 0) return
 
     const first = pts[0]
@@ -533,10 +607,10 @@ export function WebGpsRouteAndMileageCard({
     const record: WebGpsDriveTripRecord = {
       id: `gps-${Date.now()}`,
       dateIso,
-      vehicleId: activeVehicleId || 'kia-2023',
-      triggerSource: 'MANUAL_GPS',
-      bluetoothDeviceName: '',
-      startEpochMs: startEpoch || endEpoch - 60_000,
+      vehicleId: effVeh,
+      triggerSource: effSrc,
+      bluetoothDeviceName: effBt,
+      startEpochMs: effStart || endEpoch - 60_000,
       endEpochMs: endEpoch,
       startLat: first[0],
       startLon: first[1],
@@ -546,7 +620,7 @@ export function WebGpsRouteAndMileageCard({
       endPlaceLabel: endSnap.label,
       matchedClinicId,
       gpsMiles: gpsMi,
-      durationMinutes: Math.max(1, Math.round((endEpoch - (startEpoch || endEpoch)) / 60_000)),
+      durationMinutes: Math.max(1, Math.round((endEpoch - (effStart || endEpoch)) / 60_000)),
       tripCategory: category,
       reimbursableMiles: reimbMi,
       reimbursementUsd: reimbUsd,
@@ -561,7 +635,32 @@ export function WebGpsRouteAndMileageCard({
     if (odoAdded > 0) {
       await onAdjustVehicleOdometer(record.vehicleId, odoAdded)
     }
+
+    // Item 3: 0.45 mi Clinic Arrival Geofence -> 1-Tap Clock-In Prompt!
+    if (endSnap.clinicId && !hasActiveClockPunch && settings.v42GpsAutoClockPromptEnabled !== 'false') {
+      const coord = WEB_CLINIC_COORDS[endSnap.clinicId]
+      const dist = coord ? haversineMiles(last[0], last[1], coord[0], coord[1]) : 99
+      if (dist <= 0.45) {
+        const cName = clinics.find((c) => c.id === endSnap.clinicId)?.name || endSnap.clinicId
+        setArrivalPrompt({
+          clinicId: endSnap.clinicId,
+          clinicName: cName,
+          gpsMiles: gpsMi,
+        })
+      }
+    }
   }
+
+  // Handle Apple Shortcuts `?autogps=start` / `?autogps=stop` deep-link triggers automatically!
+  useEffect(() => {
+    if (!autoGpsCommand) return
+    if (autoGpsCommand === 'start' && !recording) {
+      startLiveGps(true)
+    } else if (autoGpsCommand === 'stop') {
+      void stopAndSaveLiveGps()
+    }
+    onConsumeAutoGpsCommand?.()
+  }, [autoGpsCommand]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeVehName =
     vehicles.find((v) => v.id === activeVehicleId)?.name || '2023 Kia Soul'
@@ -582,7 +681,7 @@ export function WebGpsRouteAndMileageCard({
               Live GPS Route &amp; Auto-Mileage Ledger ({activeVehName})
             </h3>
             <p className="text-xs text-[var(--ink-secondary)]">
-              Syncs hands-free Kia Bluetooth GPS drives from your Pixel + 1-tap GPS route intake on iPhone/Web
+              Syncs hands-free Kia Bluetooth GPS drives from Pixel + Apple Shortcuts 2016 Kia Soul Auto-GPS on Alyssa&apos;s iPhone 15 Plus
             </p>
           </div>
         </div>
@@ -590,7 +689,7 @@ export function WebGpsRouteAndMileageCard({
         {!recording ? (
           <button
             type="button"
-            onClick={startLiveGps}
+            onClick={() => startLiveGps(false)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-forest-800 hover:bg-forest-700 text-gold-300 text-xs font-extrabold"
           >
             <Play className="w-3.5 h-3.5" />
@@ -607,6 +706,38 @@ export function WebGpsRouteAndMileageCard({
           </button>
         )}
       </div>
+
+      {arrivalPrompt && onQuickClockInAtClinic && (
+        <div className="rounded-2xl bg-emerald-600 text-white p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs">
+            <div className="font-extrabold text-sm">
+              🏥 Arrived at Derm Partners {arrivalPrompt.clinicName} · Clock In ($21.96/hr)?
+            </div>
+            <div className="text-white/90">
+              Parked within 0.45 mi · {arrivalPrompt.gpsMiles.toFixed(2)} mi GPS route saved &amp; ready to link to today&apos;s shift.
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await onQuickClockInAtClinic(arrivalPrompt.clinicId, arrivalPrompt.gpsMiles)
+                setArrivalPrompt(null)
+              }}
+              className="px-4 py-2 rounded-full bg-gold-500 text-forest-950 text-xs font-extrabold"
+            >
+              Clock In Now
+            </button>
+            <button
+              type="button"
+              onClick={() => setArrivalPrompt(null)}
+              className="px-2.5 py-1.5 rounded-full bg-white/15 text-xs font-bold"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {gpsError && <div className="text-xs text-red-600 font-semibold">{gpsError}</div>}
 

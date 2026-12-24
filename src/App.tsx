@@ -88,6 +88,15 @@ import {
   Iphone15PlusBottomThumbBar,
   WebGpsRouteAndMileageCard,
 } from './components/AlyssaIphone15PlusAndWebGpsSuite'
+import {
+  CorridorOnTheWayHomeErrandRadarWebCard,
+  DailyGamePlanSmsAndStandByWebCard,
+  GpsAutoClockAndShiftMileageLinkerWebCard,
+  MeritBadgeSessionRunnerWebCard,
+  PaWeatherLearnedLeaveByAndNavWebCard,
+  buildUniversalMergePatchFromCoCaptainPacket,
+  decodeCoCaptainSyncPayload,
+} from './components/Version42CoCaptainSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -149,6 +158,7 @@ export default function App() {
   const [showFamilyPortabilityHub, setShowFamilyPortabilityHub] = useState(false)
   const [showWave2Modal, setShowWave2Modal] = useState(false)
   const [vaultUnlocked, setVaultUnlocked] = useState(false)
+  const [autoGpsCommand, setAutoGpsCommand] = useState<'start' | 'stop' | null>(null)
   const [phillySyncing, setPhillySyncing] = useState(false)
   const [phillySyncStatus, setPhillySyncStatus] = useState(
     'Offline cache ready — auto-syncs live ESPN scores when online'
@@ -372,11 +382,19 @@ export default function App() {
         let initialData = res
         const params = new URLSearchParams(window.location.search)
         const urlProfile = params.get('profile')
+        const urlVehicle = params.get('vehicle')
+        const urlAutoGps = (params.get('autogps') || '').trim().toLowerCase()
+        const urlCoCaptainSync = (params.get('cocaptain_sync') || '').trim()
+
         if (urlProfile) {
           const matched = resolveFamilyProfile(urlProfile)
           const saved = await api.saveSettings({
             activeFamilyProfile: matched.id,
-            ...(matched.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
+            ...(urlVehicle
+              ? { activeVehicleId: urlVehicle }
+              : matched.id === 'alyssa'
+                ? { activeVehicleId: 'kia-2016' }
+                : {}),
           })
           initialData = { ...res, settings: saved.settings }
           if (matched.id === 'alyssa' || matched.id === 'aubree' || matched.id === 'chase') {
@@ -385,6 +403,34 @@ export default function App() {
         } else if (initialData.settings.activeFamilyProfile === 'alyssa') {
           setActiveTab('family')
         }
+
+        // v4.2.0: Auto-merge incoming Co-Captain Sync link (?cocaptain_sync=...) from Pixel or iPhone 15 Plus!
+        if (urlCoCaptainSync) {
+          const pkt = decodeCoCaptainSyncPayload(urlCoCaptainSync)
+          if (pkt) {
+            const { patch, summary } = buildUniversalMergePatchFromCoCaptainPacket(initialData, pkt)
+            const merged = await api.importUniversalSync(patch)
+            const savedSet = patch.settings ? await api.saveSettings(patch.settings) : null
+            initialData = {
+              ...merged,
+              settings: savedSet ? savedSet.settings : merged.settings,
+            }
+            setGoogleStatus(`✓ ${summary}`)
+          }
+          window.history.replaceState({}, document.title, window.location.pathname)
+        }
+
+        // v4.2.0: Apple Shortcuts 2016 Kia Soul Bluetooth Auto-GPS trigger (?autogps=start|stop)
+        if (urlAutoGps === 'start' || urlAutoGps === 'stop') {
+          if (urlVehicle) {
+            const savedVeh = await api.saveSettings({ activeVehicleId: urlVehicle })
+            initialData = { ...initialData, settings: savedVeh.settings }
+          }
+          setActiveTab('commute')
+          setAutoGpsCommand(urlAutoGps)
+          window.history.replaceState({}, document.title, window.location.pathname)
+        }
+
         const sharedTitle = (params.get('share_title') || '').trim()
         const sharedText = (params.get('share_text') || '').trim()
         const sharedUrl = (params.get('share_url') || '').trim()
@@ -1325,6 +1371,54 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                 />
+
+                <DailyGamePlanSmsAndStandByWebCard data={data} />
+
+                <MeritBadgeSessionRunnerWebCard
+                  meritBadges={data.meritBadges}
+                  scoutProgress={data.scoutProgress}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                  onCreateOrUpdateScoutProgress={async (payload) => {
+                    if (payload.existingId) {
+                      const saved = await api.updateScoutProgress(payload.existingId, {
+                        status: payload.status,
+                        prereqs_done: payload.prereqs_done,
+                        notes: payload.notes,
+                        troop: payload.troop,
+                      })
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              scoutProgress: prev.scoutProgress.map((s) =>
+                                s.id === saved.id ? saved : s
+                              ),
+                            }
+                          : prev
+                      )
+                    } else {
+                      const created = await api.createScoutProgress({
+                        badge_id: payload.badge_id,
+                        scout_name: payload.scout_name,
+                        troop: payload.troop,
+                        status: payload.status,
+                        prereqs_done: payload.prereqs_done,
+                        notes: payload.notes,
+                      })
+                      setData((prev) =>
+                        prev
+                          ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] }
+                          : prev
+                      )
+                    }
+                    scheduleAutoDriveBackup()
+                  }}
+                />
               </>
             )}
 
@@ -1597,6 +1691,17 @@ export default function App() {
 
             {(activeTab === 'clock' || activeTab === 'commute') && (
               <div className="my-6 space-y-6">
+                <GpsAutoClockAndShiftMileageLinkerWebCard
+                  clinics={data.clinics}
+                  timeEntries={data.timeEntries || []}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
                 <PaidLeaveAndPtoWebCard
                   settings={data.settings}
                   onSaveSettings={async (patch) => {
@@ -1681,6 +1786,31 @@ export default function App() {
                   vehicles={data.vehicles}
                   activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
                   settings={data.settings}
+                  autoGpsCommand={autoGpsCommand}
+                  onConsumeAutoGpsCommand={() => setAutoGpsCommand(null)}
+                  hasActiveClockPunch={(data.timeEntries || []).some((e) => isTimeEntryActive(e))}
+                  onQuickClockInAtClinic={async (clinicId, gpsMiles) => {
+                    const now = new Date()
+                    const hh = String(now.getHours()).padStart(2, '0')
+                    const mm = String(now.getMinutes()).padStart(2, '0')
+                    const created = await api.createTimeEntry({
+                      date: now.toISOString().slice(0, 10),
+                      clinic_id: clinicId,
+                      clock_in_time: `${hh}:${mm}`,
+                      clock_out_time: '',
+                      clock_in_epoch_ms: now.getTime(),
+                      clock_out_epoch_ms: 0,
+                      break_minutes: 0,
+                      break_start_epoch_ms: 0,
+                      notes: `Auto-linked GPS arrival (${gpsMiles.toFixed(2)} mi)`,
+                    })
+                    setData((prev) =>
+                      prev
+                        ? { ...prev, timeEntries: [created, ...(prev.timeEntries || [])] }
+                        : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
                   onSaveSettings={async (patch) => {
                     const res = await api.saveSettings(patch)
                     setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
@@ -1702,6 +1832,32 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                 />
+
+                <div className="my-6 space-y-6">
+                  <PaWeatherLearnedLeaveByAndNavWebCard
+                    clinics={data.clinics}
+                    shifts={data.shifts}
+                    settings={data.settings}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+
+                  <CorridorOnTheWayHomeErrandRadarWebCard
+                    clinics={data.clinics}
+                    shifts={data.shifts}
+                    timeEntries={data.timeEntries || []}
+                    familyItems={data.familyItems}
+                    settings={data.settings}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+                </div>
 
                 <SplitFloatDayWebCard
                   clinics={data.clinics}
@@ -2011,6 +2167,22 @@ export default function App() {
                   const res = await api.saveSettings({ activeVehicleId: 'kia-2016' })
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
                   setActiveTab('commute')
+                }}
+                onApplyCoCaptainSync={async (rawPayload) => {
+                  const pkt = decodeCoCaptainSyncPayload(rawPayload)
+                  if (!pkt) {
+                    return 'Could not parse Co-Captain Sync link or .geistsync file.'
+                  }
+                  const { patch, summary } = buildUniversalMergePatchFromCoCaptainPacket(data, pkt)
+                  const merged = await api.importUniversalSync(patch)
+                  const savedSet = patch.settings ? await api.saveSettings(patch.settings) : null
+                  const nextState = {
+                    ...merged,
+                    settings: savedSet ? savedSet.settings : merged.settings,
+                  }
+                  setData(nextState)
+                  scheduleAutoDriveBackup(nextState)
+                  return `✓ ${summary}`
                 }}
                 syncedGeistKeys={syncedGeistKeys}
                 onSyncItemToGoogle={handleManualSyncFamilyItem}
