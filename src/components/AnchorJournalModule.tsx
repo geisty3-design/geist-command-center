@@ -11,7 +11,7 @@ import {
   Trash2,
   Calendar,
 } from 'lucide-react'
-import type { JournalEntry } from '../types'
+import type { FamilyLane, JournalEntry } from '../types'
 import { computeJournalStreaks, formatDisplayDate, todayIso } from '../utils/date'
 import { ThirtyDayAnchorHeatmap } from './VisualCraftCharts'
 import {
@@ -19,6 +19,10 @@ import {
   PhotographicWebHero,
   VoiceToJournalWebModal,
 } from './Wave4PhotographicSuite'
+import {
+  DreambeansAndPixelJournalWebCard,
+  formatAnchorForPixelJournalWeb,
+} from './DreambeansJournalBridgeSuite'
 
 export const MORNING_PROMPTS = [
   'What am I grateful for today?',
@@ -38,6 +42,16 @@ export const EVENING_PROMPTS = [
 
 interface AnchorJournalModuleProps {
   entries: JournalEntry[]
+  settings?: Record<string, string>
+  onSaveSettings?: (patch: Record<string, string>) => Promise<void>
+  onCreateFamilyItem?: (payload: {
+    lane: FamilyLane
+    item_type: 'task' | 'schedule' | 'note'
+    title: string
+    subtag: string
+    due_date: string
+    notes: string
+  }) => Promise<void>
   onSaveEntry: (payload: {
     entry_date: string
     mode: 'morning' | 'evening'
@@ -52,6 +66,9 @@ interface AnchorJournalModuleProps {
 
 export function AnchorJournalModule({
   entries,
+  settings = {},
+  onSaveSettings,
+  onCreateFamilyItem,
   onSaveEntry,
   onDeleteEntry,
 }: AnchorJournalModuleProps) {
@@ -281,15 +298,56 @@ export function AnchorJournalModule({
                 )}
               </div>
 
-              <button
-                id="journal-save-btn"
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-sm font-semibold transition-colors"
-              >
-                <Save className="w-4 h-4" />
-                {saving ? 'Saving...' : `Save ${mode === 'morning' ? 'Morning Anchor' : 'Evening Reflection'}`}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true)
+                    try {
+                      await onSaveEntry({
+                        entry_date: selectedDate,
+                        mode,
+                        prompt_1: answers[0],
+                        prompt_2: answers[1],
+                        prompt_3: answers[2],
+                        prompt_4: answers[3],
+                        prompt_5: answers[4],
+                      })
+                      const { title, body } = formatAnchorForPixelJournalWeb(
+                        selectedDate,
+                        mode,
+                        answers
+                      )
+                      await navigator.clipboard?.writeText(body)
+                      setSavedToast(true)
+                      setTimeout(() => setSavedToast(false), 2400)
+                      if (typeof navigator.share === 'function') {
+                        try {
+                          await navigator.share({ title, text: body })
+                        } catch {
+                          // clipboard already populated
+                        }
+                      }
+                    } finally {
+                      setSaving(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] hover:bg-[var(--surface-muted)] text-xs font-extrabold transition-colors"
+                >
+                  📓 Save &amp; Send to Pixel Journal
+                </button>
+
+                <button
+                  id="journal-save-btn"
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-sm font-semibold transition-colors"
+                >
+                  <Save className="w-4 h-4" />
+                  {saving ? 'Saving...' : `Save ${mode === 'morning' ? 'Morning Anchor' : 'Evening Reflection'}`}
+                </button>
+              </div>
             </div>
           </form>
         </section>
@@ -401,6 +459,27 @@ export function AnchorJournalModule({
           </div>
         </aside>
       </div>
+
+      {onSaveSettings && (
+        <DreambeansAndPixelJournalWebCard
+          entries={entries}
+          settings={settings}
+          selectedDate={selectedDate}
+          activeMode={mode}
+          activeAnswers={answers}
+          onSaveSettings={onSaveSettings}
+          onSaveJournalEntry={onSaveEntry}
+          onAppendPromptAnswer={(slotIdx, snippet) => {
+            setAnswers((prev) => {
+              const next = [...prev] as [string, string, string, string, string]
+              const cur = next[slotIdx] || ''
+              next[slotIdx] = !cur ? snippet : cur.includes(snippet) ? cur : `${cur}\n\n${snippet}`
+              return next
+            })
+          }}
+          onCreateFamilyItem={onCreateFamilyItem}
+        />
+      )}
     </div>
   )
 }

@@ -64,6 +64,10 @@ import {
   SplitFloatDayWebCard,
   TodayClinicProviderQuickWebCard,
 } from './components/Wave8ProSuite'
+import {
+  DreambeansQuickWebBar,
+  parseDreambeansShelfJson,
+} from './components/DreambeansJournalBridgeSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -346,7 +350,8 @@ export default function App() {
       .then(async (res) => {
         if (!active) return
         let initialData = res
-        const urlProfile = new URLSearchParams(window.location.search).get('profile')
+        const params = new URLSearchParams(window.location.search)
+        const urlProfile = params.get('profile')
         if (urlProfile) {
           const matched = resolveFamilyProfile(urlProfile)
           const saved = await api.saveSettings({
@@ -354,6 +359,35 @@ export default function App() {
             ...(matched.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
           })
           initialData = { ...res, settings: saved.settings }
+        }
+        const sharedTitle = (params.get('share_title') || '').trim()
+        const sharedText = (params.get('share_text') || '').trim()
+        const sharedUrl = (params.get('share_url') || '').trim()
+        if (sharedTitle || sharedText || sharedUrl) {
+          const bodyBlob = [sharedText, sharedUrl].filter(Boolean).join('\n').trim()
+          const lowerBlob = `${sharedTitle}\n${bodyBlob}`.toLowerCase()
+          const detectedSource = lowerBlob.includes('dreambeans')
+            ? 'Dreambeans'
+            : lowerBlob.includes('pixel journal')
+            ? 'Pixel Journal'
+            : 'Shared Note'
+          const existingShelf = parseDreambeansShelfJson(initialData.settings.dreambeansShelfJson)
+          const created = {
+            id: `db-${Date.now()}`,
+            dateIso: new Date().toISOString().slice(0, 10),
+            title: sharedTitle || bodyBlob.split('\n')[0]?.slice(0, 80) || `${detectedSource} Idea`,
+            body: bodyBlob,
+            source: detectedSource,
+            categoryTag: 'Anchor',
+            promotedToAnchor: false,
+            promotedToFamily: false,
+          }
+          const savedShare = await api.saveSettings({
+            dreambeansShelfJson: JSON.stringify([created, ...existingShelf]),
+          })
+          initialData = { ...initialData, settings: savedShare.settings }
+          setActiveTab('journal')
+          window.history.replaceState({}, document.title, window.location.pathname)
         }
         if (initialData.settings.reimbV3CutoverDone !== 'true') {
           const legacyPipe = encodePipeIds(initialData.shifts.map((s) => s.id))
@@ -835,6 +869,8 @@ export default function App() {
                 />
 
                 <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />
+
+                <DreambeansQuickWebBar onJumpToJournal={() => setActiveTab('journal')} />
 
                 {activeProfile.isVaultOwner && (
                   <TodayClinicProviderQuickWebCard
@@ -1834,6 +1870,19 @@ export default function App() {
               ) : (
                 <AnchorJournalModule
                   entries={data.journalEntries}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                  onCreateFamilyItem={async (payload) => {
+                    const created = await api.createFamilyItem(payload)
+                    setData((prev) =>
+                      prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
                   onSaveEntry={async (payload) => {
                     const saved = await api.saveJournalEntry(payload)
                     setData((prev) => {
