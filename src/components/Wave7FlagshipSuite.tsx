@@ -788,7 +788,25 @@ export function BiweeklyPayAndMileageAuditWebCard({
       )
       const regHrs = Math.round((Math.min(40, wk1Hrs) + Math.min(40, wk2Hrs)) * 100) / 100
       const otHrs = Math.round((Math.max(0, wk1Hrs - 40) + Math.max(0, wk2Hrs - 40)) * 100) / 100
-      const grossWages = Math.round((regHrs * rate + otHrs * rate * 1.5) * 100) / 100
+
+      // Wave 10.1: FLSA non-worked Holiday / PTO / Sick hours pay straight-time ($21.96/hr) and never trigger 1.5x OT
+      let leaveHrs = 0
+      try {
+        const leaveArr = settings.paidLeaveEntriesJson ? JSON.parse(settings.paidLeaveEntriesJson) : []
+        if (Array.isArray(leaveArr)) {
+          for (const item of leaveArr) {
+            const d = String(item?.dateIso || '')
+            if (d >= startIso && d <= endIso && Number(item?.hours) > 0) {
+              leaveHrs += Number(item.hours)
+            }
+          }
+        }
+      } catch {
+        leaveHrs = 0
+      }
+      leaveHrs = Math.round(leaveHrs * 100) / 100
+      const leavePayUsd = Math.round(leaveHrs * rate * 100) / 100
+      const grossWages = Math.round((regHrs * rate + otHrs * rate * 1.5 + leavePayUsd) * 100) / 100
 
       const reimb = summarizeReimbursementScope(shifts, settings, (d) => d >= startIso && d <= endIso)
       const periodKey = `${startIso}_${endIso}`
@@ -799,6 +817,7 @@ export function BiweeklyPayAndMileageAuditWebCard({
         label: `${labelPrefix} (${startIso.slice(5)}–${endIso.slice(5)})`,
         regHrs,
         otHrs,
+        leaveHrs,
         grossWages,
         reimbMi: reimb.totalReimbMiles,
         reimbUsd: reimb.totalPayoutUsd,
@@ -884,7 +903,8 @@ export function BiweeklyPayAndMileageAuditWebCard({
         <div className="flex-1 min-w-[210px] space-y-2 text-xs">
           <div className="flex justify-between">
             <span className="text-[var(--ink-secondary)]">
-              Gross Wages ({active.regHrs}h + {active.otHrs}h OT)
+              Gross Wages ({active.regHrs}h + {active.otHrs}h OT
+              {active.leaveHrs > 0 ? ` + ${active.leaveHrs}h Leave` : ''})
             </span>
             <span className="font-mono font-extrabold">{formatUsd(active.grossWages)}</span>
           </div>

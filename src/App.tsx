@@ -68,6 +68,13 @@ import {
   DreambeansQuickWebBar,
   parseDreambeansShelfJson,
 } from './components/DreambeansJournalBridgeSuite'
+import {
+  AnnualCommandDossierWebCard,
+  ClinicTrailStepAndFitnessWebCard,
+  DermClinicalPocketWebCard,
+  DriveHomeBrainDumpWebCard,
+  PaidLeaveAndPtoWebCard,
+} from './components/Wave10ProSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -894,6 +901,59 @@ export default function App() {
                   />
                 )}
 
+                <DriveHomeBrainDumpWebCard
+                  data={data}
+                  onSavePlaybook={async (clinicId, payload) => {
+                    const saved = await api.saveClinicPlaybook(clinicId, payload)
+                    setData((prev) => {
+                      if (!prev) return prev
+                      const next = [
+                        saved,
+                        ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                      ]
+                      const updated = { ...prev, clinicPlaybooks: next }
+                      scheduleAutoDriveBackup(updated)
+                      return updated
+                    })
+                  }}
+                  onCreateFamilyItem={async (payload) => {
+                    const created = await api.createFamilyItem(payload)
+                    setData((prev) =>
+                      prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
+                  onSaveJournalEntry={async (payload) => {
+                    const saved = await api.saveJournalEntry(payload)
+                    setData((prev) => {
+                      if (!prev) return prev
+                      const exists = prev.journalEntries.some((e) => e.id === saved.id)
+                      const nextEntries = exists
+                        ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
+                        : [saved, ...prev.journalEntries]
+                      nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                      return { ...prev, journalEntries: nextEntries }
+                    })
+                    scheduleAutoDriveBackup()
+                  }}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                <ClinicTrailStepAndFitnessWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                {activeProfile.isVaultOwner && <AnnualCommandDossierWebCard data={data} />}
+
                 <WeeklyRhythmModule
                   guardrails={data.guardrails}
                   meritBadges={data.meritBadges}
@@ -1460,6 +1520,15 @@ export default function App() {
 
             {(activeTab === 'clock' || activeTab === 'commute') && (
               <div className="my-6 space-y-6">
+                <PaidLeaveAndPtoWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
                 <BiweeklyPayAndMileageAuditWebCard
                   timeEntries={data.timeEntries || []}
                   shifts={data.shifts}
@@ -1481,6 +1550,17 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                 />
+
+                <DermClinicalPocketWebCard
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                <AnnualCommandDossierWebCard data={data} />
               </div>
             )}
 
@@ -1868,6 +1948,7 @@ export default function App() {
                   onUnlocked={() => setVaultUnlocked(true)}
                 />
               ) : (
+                <>
                 <AnchorJournalModule
                   entries={data.journalEntries}
                   settings={data.settings}
@@ -1933,6 +2014,59 @@ export default function App() {
                     }
                   }}
                 />
+                <div className="mt-6 space-y-6">
+                  <DriveHomeBrainDumpWebCard
+                    data={data}
+                    onSavePlaybook={async (clinicId, payload) => {
+                      const saved = await api.saveClinicPlaybook(clinicId, payload)
+                      setData((prev) => {
+                        if (!prev) return prev
+                        const next = [
+                          saved,
+                          ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                        ]
+                        const updated = { ...prev, clinicPlaybooks: next }
+                        scheduleAutoDriveBackup(updated)
+                        return updated
+                      })
+                    }}
+                    onCreateFamilyItem={async (payload) => {
+                      const created = await api.createFamilyItem(payload)
+                      setData((prev) =>
+                        prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                      )
+                      scheduleAutoDriveBackup()
+                    }}
+                    onSaveJournalEntry={async (payload) => {
+                      const saved = await api.saveJournalEntry(payload)
+                      setData((prev) => {
+                        if (!prev) return prev
+                        const exists = prev.journalEntries.some((e) => e.id === saved.id)
+                        const nextEntries = exists
+                          ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
+                          : [saved, ...prev.journalEntries]
+                        nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                        return { ...prev, journalEntries: nextEntries }
+                      })
+                      scheduleAutoDriveBackup()
+                    }}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+
+                  <ClinicTrailStepAndFitnessWebCard
+                    settings={data.settings}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+                </div>
+                </>
               )
             )}
 

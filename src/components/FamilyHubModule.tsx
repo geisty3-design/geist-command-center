@@ -32,6 +32,10 @@ import {
   OutdoorActivityWebCard,
 } from './Wave6ScoutingProSuite'
 import {
+  ChaseScoutingRankWebCard,
+  SidelineSeasonGameVaultWebCard,
+} from './Wave10ProSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
 } from './Wave7FlagshipSuite'
@@ -256,12 +260,17 @@ export function FamilyHubModule({
       {/* Wave 7.1: Scout Med-Form (A/B/C), YPT Renewal Rings & Campout Loadout Deck */}
       <ScoutMedComplianceAndCampoutWebCard settings={settings} onSaveSettings={onSaveSettings} />
 
-      {/* Wave 6: Aubree's Visual 21-Badge Eagle Binder + Offline Outdoor Activity Locker */}
+      {/* Wave 6 & Wave 10.4: Aubree's 21-Badge Eagle Binder + Chase's Trail-to-Eagle Rank Board + Outdoor Locker */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {(activeLaneFilter === 'all' ||
           activeLaneFilter === 'aubree' ||
           activeProfile.id === 'aubree') && (
           <AubreeEagleBinderWebCard settings={settings} onSaveSettings={onSaveSettings} />
+        )}
+        {(activeLaneFilter === 'all' ||
+          activeLaneFilter === 'chase' ||
+          activeProfile.id === 'chase') && (
+          <ChaseScoutingRankWebCard settings={settings} onSaveSettings={onSaveSettings} />
         )}
         {(activeLaneFilter === 'all' ||
           activeLaneFilter === 'aubree' ||
@@ -277,6 +286,16 @@ export function FamilyHubModule({
           />
         )}
       </div>
+
+      {/* Wave 10.5: BICYFL & Ballfield Season Game Vault + Shareable Family Recap Cards */}
+      {(activeLaneFilter === 'all' ||
+        activeLaneFilter === 'football' ||
+        activeLaneFilter === 'chase' ||
+        activeLaneFilter === 'aubree' ||
+        activeProfile.id === 'chase' ||
+        activeProfile.id === 'aubree') && (
+        <SidelineSeasonGameVaultWebCard settings={settings} onSaveSettings={onSaveSettings} />
+      )}
 
       {/* Lane Filter Bar + "+ Add Task / Plan" Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-3">

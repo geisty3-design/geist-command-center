@@ -537,7 +537,23 @@ export function PaystubReconcilerWebCard({
       const s2 = splitRegularAndOvertimeHours(wk2Hrs)
       const regHrs = Number((s1.regular + s2.regular).toFixed(2))
       const otHrs = Number((s1.overtime + s2.overtime).toFixed(2))
-      const grossWages = Number((regHrs * rate + otHrs * rate * 1.5).toFixed(2))
+
+      let leaveHrs = 0
+      try {
+        const leaveArr = settings.paidLeaveEntriesJson ? JSON.parse(settings.paidLeaveEntriesJson) : []
+        if (Array.isArray(leaveArr)) {
+          for (const item of leaveArr) {
+            const d = String(item?.dateIso || '')
+            if (d >= startIso && d <= endIso && Number(item?.hours) > 0) {
+              leaveHrs += Number(item.hours)
+            }
+          }
+        }
+      } catch {
+        leaveHrs = 0
+      }
+      leaveHrs = Number(leaveHrs.toFixed(2))
+      const grossWages = Number((regHrs * rate + otHrs * rate * 1.5 + leaveHrs * rate).toFixed(2))
       const reimb = summarizeReimbursementScope(
         shifts,
         settings,
@@ -548,6 +564,7 @@ export function PaystubReconcilerWebCard({
         label: `${labelPrefix} (${start.getMonth() + 1}/${start.getDate()}–${end.getMonth() + 1}/${end.getDate()})`,
         regHrs,
         otHrs,
+        leaveHrs,
         grossWages,
         reimbMiles: reimb.totalReimbMiles,
         reimbUsd: reimb.totalPayoutUsd,
