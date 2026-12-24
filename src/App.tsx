@@ -84,6 +84,10 @@ import {
   TimeMachineSnapshotAndFamilyBeamWebCard,
   V4AdaptiveCommandDeckAndAskWebCard,
 } from './components/Version4FlagshipSuite'
+import {
+  Iphone15PlusBottomThumbBar,
+  WebGpsRouteAndMileageCard,
+} from './components/AlyssaIphone15PlusAndWebGpsSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -375,6 +379,11 @@ export default function App() {
             ...(matched.id === 'alyssa' ? { activeVehicleId: 'kia-2016' } : {}),
           })
           initialData = { ...res, settings: saved.settings }
+          if (matched.id === 'alyssa' || matched.id === 'aubree' || matched.id === 'chase') {
+            setActiveTab('family')
+          }
+        } else if (initialData.settings.activeFamilyProfile === 'alyssa') {
+          setActiveTab('family')
         }
         const sharedTitle = (params.get('share_title') || '').trim()
         const sharedText = (params.get('share_text') || '').trim()
@@ -589,8 +598,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]/95 backdrop-blur-md">
+      {/* Top Bar (with iPhone 15 Plus Dynamic Island Safe-Area Top Clearance) */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]/95 backdrop-blur-md ios-safe-top">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-8 py-3.5 flex items-center justify-between gap-4">
           {/* Brand Crest */}
           <div className="flex items-center gap-3.5 min-w-0">
@@ -1667,6 +1676,33 @@ export default function App() {
 
             {activeTab === 'commute' && (
               <>
+                <WebGpsRouteAndMileageCard
+                  clinics={data.clinics}
+                  vehicles={data.vehicles}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                  onAdjustVehicleOdometer={async (vehicleId, deltaMiles) => {
+                    const veh = data.vehicles.find((v) => v.id === vehicleId)
+                    if (!veh) return
+                    const nextOdo = Math.max(0, veh.odometer + deltaMiles)
+                    const savedVeh = await api.updateVehicle(vehicleId, { odometer: nextOdo })
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            vehicles: prev.vehicles.map((v) => (v.id === vehicleId ? savedVeh : v)),
+                          }
+                        : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
                 <SplitFloatDayWebCard
                   clinics={data.clinics}
                   settings={data.settings}
@@ -2240,13 +2276,21 @@ export default function App() {
         </div>
       </div>
 
-      {/* Grounded Footer */}
-      <footer className="border-t border-[var(--border-subtle)] py-4 px-5 sm:px-8 text-xs text-[var(--ink-secondary)]">
+      {/* Grounded Footer (padded above floating iPhone 15 Plus thumb bar on mobile) */}
+      <footer className="border-t border-[var(--border-subtle)] pt-4 pb-24 md:pb-4 px-5 sm:px-8 text-xs text-[var(--ink-secondary)]">
         <div className="max-w-[1380px] mx-auto flex flex-wrap items-center justify-between gap-2">
           <span>Geist Command Center · Birdsboro, PA · Offline-First Personal &amp; Family Suite</span>
           <span>Scouting America · Hawk Mountain Council · Frontier District</span>
         </div>
       </footer>
+
+      {visibleNavTabs.length > 1 && (
+        <Iphone15PlusBottomThumbBar
+          tabs={visibleNavTabs}
+          activeTab={activeTab}
+          onSelectTab={(tab) => setActiveTab(tab)}
+        />
+      )}
 
       {undoState && (
         <FloatingUndoToast

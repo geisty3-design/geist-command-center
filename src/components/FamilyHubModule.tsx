@@ -37,6 +37,7 @@ import {
 } from './Wave10ProSuite'
 import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
+import { AlyssaIphone15PlusCoCaptainCard } from './AlyssaIphone15PlusAndWebGpsSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
@@ -226,6 +227,19 @@ export function FamilyHubModule({
           </button>
         </div>
       </PhotographicWebHero>
+
+      {/* v4.1.0: Alyssa's iPhone 15 Plus Co-Captain Hub + 1-Tap Share Link & Apple Calendar (.ics) */}
+      <AlyssaIphone15PlusCoCaptainCard
+        activeProfileId={activeProfile.id}
+        familyItems={items}
+        settings={settings}
+        onActivateAlyssaMode={async () => {
+          await onSaveSettings({
+            activeFamilyProfile: 'alyssa',
+            activeVehicleId: 'kia-2016',
+          })
+        }}
+      />
 
       {/* Alyssa Co-Captain Hero Card */}
       {activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (

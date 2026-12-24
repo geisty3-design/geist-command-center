@@ -106,3 +106,26 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 110, 0.45);
 }
+
+/* iPhone 15 Plus (6.7" Dynamic Island + Home Indicator) Safe-Area & Touch Polish */
+.ios-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.ios-safe-bottom {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+}
+
+button,
+a,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
