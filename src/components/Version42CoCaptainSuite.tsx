@@ -195,6 +195,10 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',
+  'v50CarpoolAssignmentsJson',
+  'v50EagleWorkbook_aubree_json',
+  'v50EagleWorkbook_chase_json',
+  'v50LastParkedKiaJson',
 ])
 
 const PRIVATE_BLOCKED_KEYS = new Set([

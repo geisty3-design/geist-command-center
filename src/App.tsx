@@ -94,9 +94,17 @@ import {
   GpsAutoClockAndShiftMileageLinkerWebCard,
   MeritBadgeSessionRunnerWebCard,
   PaWeatherLearnedLeaveByAndNavWebCard,
+  buildCoCaptainPacketFromWeb,
   buildUniversalMergePatchFromCoCaptainPacket,
   decodeCoCaptainSyncPayload,
 } from './components/Version42CoCaptainSuite'
+import {
+  EagleProjectWorkbookAndThreePartBlueCardWebCard,
+  KiaDashCockpitAndParkedPinWebCard,
+  MonthlyClinicRotationPainterWebCard,
+  YearEndTaxPayrollScoutingCloseoutWebCard,
+  buildBatchRotationShiftPayloads,
+} from './components/Version50FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -112,6 +120,7 @@ import {
   type WebGoogleCalendarEvent,
   type WebGoogleTaskItem,
   deleteCalendarEventBySyncKey,
+  downloadCoCaptainRoomFromDrive,
   fetchMultiAccountCalendarEvents,
   fetchMultiAccountGmail,
   fetchMultiAccountTasks,
@@ -123,6 +132,7 @@ import {
   syncSingleFamilyItemToGoogle,
   syncSingleMbSessionToGoogle,
   syncSingleShiftToGoogle,
+  uploadCoCaptainRoomToDrive,
   uploadFamilySharedSyncToDrive,
   uploadUniversalSyncToDrive,
 } from './utils/googleMultiAccount'
@@ -210,6 +220,63 @@ export default function App() {
   const dataRef = useRef<BootstrapData | null>(null)
   dataRef.current = data
   const driveBackupTimerRef = useRef<number | null>(null)
+  const [syncingCloudRoom, setSyncingCloudRoom] = useState(false)
+
+  const syncCoCaptainCloudRoom = useCallback(
+    async (targetAccounts?: ConnectedGoogleAccount[]) => {
+      const current = dataRef.current
+      if (!current) return
+      const accs = targetAccounts || googleAccounts
+      const defLower = (current.settings.defaultGoogleAccountEmail || 'Geisty3@gmail.com').toLowerCase()
+      const drivePool = accs.filter((a) => a.syncDrive && isAccountTokenActive(a))
+      const driveAcc = drivePool.find((a) => a.email.toLowerCase() === defLower) || drivePool[0]
+      if (!driveAcc) return
+
+      setSyncingCloudRoom(true)
+      try {
+        let workingData = current
+        let mergeNote = 'Cloud Room pushed'
+        try {
+          const remoteRaw = await downloadCoCaptainRoomFromDrive(driveAcc)
+          const rawStr = typeof remoteRaw === 'string' ? remoteRaw : JSON.stringify(remoteRaw)
+          const incomingPkt = decodeCoCaptainSyncPayload(rawStr)
+          if (incomingPkt) {
+            const { patch, summary } = buildUniversalMergePatchFromCoCaptainPacket(
+              workingData,
+              incomingPkt
+            )
+            const merged = await api.importUniversalSync(patch)
+            const savedSet = patch.settings ? await api.saveSettings(patch.settings) : null
+            workingData = {
+              ...merged,
+              settings: savedSet ? savedSet.settings : merged.settings,
+            }
+            mergeNote = summary
+          }
+        } catch {
+          // Room file not created yet on first sync — will create below
+        }
+
+        const prof = resolveFamilyProfile(workingData.settings.activeFamilyProfile)
+        const sender = prof.id === 'alyssa' ? 'alyssa-iphone15plus' : 'chad-web'
+        const outgoingPkt = buildCoCaptainPacketFromWeb(workingData, sender, false)
+        await uploadCoCaptainRoomToDrive(driveAcc, outgoingPkt)
+
+        const stamp = new Date().toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+        const statusLine = `Synced at ${stamp} · ${mergeNote}`
+        const savedStatus = await api.saveSettings({ v50CoCaptainCloudStatus: statusLine })
+        const finalState = { ...workingData, settings: savedStatus.settings }
+        dataRef.current = finalState
+        setData(finalState)
+      } finally {
+        setSyncingCloudRoom(false)
+      }
+    },
+    [googleAccounts]
+  )
 
   const scheduleAutoDriveBackup = useCallback(
     (latestData?: BootstrapData | null) => {
@@ -231,6 +298,9 @@ export default function App() {
           if (snap.settings.familySharedSyncEnabled !== 'false') {
             await uploadFamilySharedSyncToDrive(driveAcc, exportFamilySharedSyncObject(snap))
           }
+          if (snap.settings.v50CoCaptainCloudAutoEnabled !== 'false') {
+            await syncCoCaptainCloudRoom()
+          }
           const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
           setGoogleStatus(`Auto-saved backup to ${driveAcc.email} Google Drive at ${stamp}`)
         } catch {
@@ -238,7 +308,7 @@ export default function App() {
         }
       }, 3500)
     },
-    [googleAccounts]
+    [googleAccounts, syncCoCaptainCloudRoom]
   )
 
   const syncedGeistKeys = useMemo(() => {
@@ -308,6 +378,9 @@ export default function App() {
         setGoogleTasks(taskList)
         setGoogleGmail(mailList)
         await executeAutopilotPass(evList, mailList)
+        if (dataRef.current?.settings.v50CoCaptainCloudAutoEnabled !== 'false') {
+          await syncCoCaptainCloudRoom(accs)
+        }
         const stamp = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
         setGoogleStatus(
           removedCount > 0
@@ -320,7 +393,7 @@ export default function App() {
         setGoogleSyncing(false)
       }
     },
-    [googleAccounts, executeAutopilotPass]
+    [googleAccounts, executeAutopilotPass, syncCoCaptainCloudRoom]
   )
 
   useEffect(() => {
@@ -1419,6 +1492,20 @@ export default function App() {
                     scheduleAutoDriveBackup()
                   }}
                 />
+
+                <div className="mt-6">
+                  <EagleProjectWorkbookAndThreePartBlueCardWebCard
+                    meritBadges={data.meritBadges}
+                    scoutProgress={data.scoutProgress}
+                    settings={data.settings}
+                    showBlueCardStudio={true}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+                </div>
               </>
             )}
 
@@ -1775,12 +1862,100 @@ export default function App() {
                   }}
                 />
 
+                <YearEndTaxPayrollScoutingCloseoutWebCard
+                  shifts={data.shifts}
+                  timeEntries={data.timeEntries || []}
+                  settings={data.settings}
+                  onSaveSettings={async (patch) => {
+                    const res = await api.saveSettings(patch)
+                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
                 <AnnualCommandDossierWebCard data={data} />
               </div>
             )}
 
             {activeTab === 'commute' && (
               <>
+                <div className="mb-6 space-y-6">
+                  <KiaDashCockpitAndParkedPinWebCard
+                    clinics={data.clinics}
+                    shifts={data.shifts}
+                    familyItems={data.familyItems}
+                    settings={data.settings}
+                    activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                    onSaveSettings={async (patch) => {
+                      const res = await api.saveSettings(patch)
+                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      scheduleAutoDriveBackup()
+                    }}
+                  />
+
+                  {activeProfile.isVaultOwner && (
+                    <MonthlyClinicRotationPainterWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      onBatchCommitMonth={async (yearMonth, painted, vehicleId) => {
+                        const existingMonth = data.shifts.filter((s) => s.date.startsWith(yearMonth))
+                        for (const old of existingMonth) {
+                          if (!painted[old.date]) {
+                            await api.deleteShift(old.id)
+                          }
+                        }
+                        const payloads = buildBatchRotationShiftPayloads(
+                          yearMonth,
+                          painted,
+                          data.clinics,
+                          vehicleId
+                        )
+                        const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                        const nextShifts = data.shifts.filter((s) => !s.date.startsWith(yearMonth))
+                        let latestVehicles = data.vehicles
+                        for (const p of payloads) {
+                          const prev = existingMonth.find((s) => s.date === p.date)
+                          if (prev) {
+                            const { shift, vehicles } = await api.updateShift(prev.id, {
+                              date: p.date,
+                              clinic_id: p.clinic_id,
+                              start_time: prev.start_time || p.start_time,
+                              end_time: prev.end_time || p.end_time,
+                              buffer_minutes: prev.buffer_minutes ?? p.buffer_minutes,
+                              vehicle_id: prev.vehicle_id || p.vehicle_id,
+                              mileage_applied: prev.mileage_applied,
+                              notes: prev.notes || p.notes,
+                            })
+                            fromHere.add(shift.id)
+                            nextShifts.push(shift)
+                            latestVehicles = vehicles
+                          } else {
+                            const { shift, vehicles } = await api.createShift(p)
+                            fromHere.add(shift.id)
+                            nextShifts.push(shift)
+                            latestVehicles = vehicles
+                          }
+                        }
+                        const savedSet = await api.saveSettings({
+                          reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                        })
+                        nextShifts.sort((a, b) => b.date.localeCompare(a.date))
+                        const updated = {
+                          ...data,
+                          shifts: nextShifts,
+                          vehicles: latestVehicles,
+                          settings: savedSet.settings,
+                        }
+                        setData(updated)
+                        scheduleAutoDriveBackup(updated)
+                        return payloads.length
+                      }}
+                    />
+                  )}
+                </div>
+
                 <WebGpsRouteAndMileageCard
                   clinics={data.clinics}
                   vehicles={data.vehicles}
@@ -2168,6 +2343,9 @@ export default function App() {
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
                   setActiveTab('commute')
                 }}
+                hasDriveAccount={googleAccounts.some((a) => a.syncDrive && isAccountTokenActive(a))}
+                syncingCloudRoom={syncingCloudRoom}
+                onSyncCloudRoomNow={() => syncCoCaptainCloudRoom()}
                 onApplyCoCaptainSync={async (rawPayload) => {
                   const pkt = decodeCoCaptainSyncPayload(rawPayload)
                   if (!pkt) {

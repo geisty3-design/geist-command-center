@@ -1118,6 +1118,21 @@ export async function downloadFamilySharedSyncFromDrive(
   return downloadNamedJsonFromDrive(account, FAMILY_SYNC_FILENAME)
 }
 
+export const COCAPTAIN_ROOM_FILENAME = 'geist-cocaptain-v5-room.json'
+
+export async function uploadCoCaptainRoomToDrive(
+  account: ConnectedGoogleAccount,
+  packetObj: unknown
+): Promise<void> {
+  await uploadNamedJsonToDrive(account, COCAPTAIN_ROOM_FILENAME, packetObj)
+}
+
+export async function downloadCoCaptainRoomFromDrive(
+  account: ConnectedGoogleAccount
+): Promise<unknown> {
+  return downloadNamedJsonFromDrive(account, COCAPTAIN_ROOM_FILENAME)
+}
+
 // 3. Google Tasks disabled per v1.8.0 (sync strictly Calendar, Drive, and Gmail only)
 export async function fetchMultiAccountTasks(
   _accounts: ConnectedGoogleAccount[]

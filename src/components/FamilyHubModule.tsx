@@ -44,6 +44,11 @@ import {
   DailyGamePlanSmsAndStandByWebCard,
 } from './Version42CoCaptainSuite'
 import {
+  EagleProjectWorkbookAndThreePartBlueCardWebCard,
+  SeasonScheduleImporterAndCarpoolSolverWebCard,
+  ZeroTapCoCaptainCloudRoomWebCard,
+} from './Version50FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
   ScoutMedComplianceAndCampoutWebCard,
 } from './Wave7FlagshipSuite'
@@ -62,6 +67,9 @@ interface FamilyHubModuleProps {
   activeProfile?: FamilyProfileSpec
   onOpenGarage?: () => void
   onApplyCoCaptainSync?: (rawPayload: string) => Promise<string>
+  hasDriveAccount?: boolean
+  syncingCloudRoom?: boolean
+  onSyncCloudRoomNow?: () => Promise<void>
   syncedGeistKeys?: Set<string>
   onSyncItemToGoogle?: (item: FamilyItem) => void
   onCreateItem: (payload: {
@@ -144,6 +152,9 @@ export function FamilyHubModule({
   activeProfile = FAMILY_PROFILES[0],
   onOpenGarage,
   onApplyCoCaptainSync,
+  hasDriveAccount = false,
+  syncingCloudRoom = false,
+  onSyncCloudRoomNow,
   syncedGeistKeys,
   onSyncItemToGoogle,
   onCreateItem,
@@ -248,6 +259,29 @@ export function FamilyHubModule({
         }}
       />
 
+      {/* v5.0.0: Zero-Tap Automatic Cloud Room Sync (Pixel <--> Alyssa iPhone 15 Plus) */}
+      {onSyncCloudRoomNow && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <ZeroTapCoCaptainCloudRoomWebCard
+          settings={settings}
+          hasDriveAccount={hasDriveAccount}
+          syncingCloudRoom={syncingCloudRoom}
+          onSaveSettings={onSaveSettings}
+          onSyncCloudRoomNow={onSyncCloudRoomNow}
+        />
+      )}
+
+      {/* v5.0.0: Family Season Schedule Importer & "Who's Driving Which Kid?" Conflict Solver */}
+      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <SeasonScheduleImporterAndCarpoolSolverWebCard
+          items={items}
+          shifts={bootstrapData.shifts}
+          clinics={bootstrapData.clinics}
+          settings={settings}
+          onCreateItem={onCreateItem}
+          onSaveSettings={onSaveSettings}
+        />
+      )}
+
       {/* v4.2.0: Pixel <-> Alyssa iPhone 15 Plus 2-Way Co-Captain Sync + Apple Shortcuts Kia Bridge */}
       {bootstrapData && onApplyCoCaptainSync && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
         <CoCaptainTwoWaySyncAndShortcutsWebCard
@@ -260,6 +294,18 @@ export function FamilyHubModule({
       {/* v4.2.0: 1-Tap Text Today's Game Plan + iPhone MagSafe StandBy Nightstand Mode */}
       {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
         <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
+      )}
+
+      {/* v5.0.0: Eagle Scout Service Project Workbook & Printable 3-Part Blue Card Studio */}
+      {bootstrapData && (
+        <EagleProjectWorkbookAndThreePartBlueCardWebCard
+          meritBadges={bootstrapData.meritBadges}
+          scoutProgress={bootstrapData.scoutProgress}
+          settings={settings}
+          defaultScoutKey={activeProfile.id === 'chase' ? 'chase' : 'aubree'}
+          showBlueCardStudio={activeProfile.id === 'you'}
+          onSaveSettings={onSaveSettings}
+        />
       )}
 
       {/* v4.2.0: Corridor-Smart On-the-Way-Home Errand Radar */}
