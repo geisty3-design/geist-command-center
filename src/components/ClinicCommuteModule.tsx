@@ -130,6 +130,7 @@ interface ClinicCommuteModuleProps {
     odometer: number
     notes: string
   }) => Promise<void>
+  sectionFilter?: 'driving' | 'work_shifts' | 'work_pay'
 }
 
 export function ClinicCommuteModule({
@@ -156,7 +157,11 @@ export function ClinicCommuteModule({
   onDeleteShift,
   onUpdateVehicle,
   onAddServiceLog,
+  sectionFilter = 'work_shifts',
 }: ClinicCommuteModuleProps) {
+  const showDriving = sectionFilter === 'driving'
+  const showWorkShifts = sectionFilter === 'work_shifts'
+  const showWorkPay = sectionFilter === 'work_pay'
   // Mileage reimbursement policy (Default: -6.9 mi round-trip deduction, $0.76/mi rate)
   const deductionMiles =
     settings.reimbDeductionMiles !== undefined && !Number.isNaN(Number(settings.reimbDeductionMiles))
@@ -364,50 +369,63 @@ export function ClinicCommuteModule({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center px-3 py-1 rounded-full backdrop-blur-md bg-black/45 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-gold-300">
-              {clinics.length} Offices · PA / DE / MD · Birdsboro 19508
+              {showDriving
+                ? 'Dual-Kia Garage · Birdsboro 19508'
+                : showWorkPay
+                  ? '$21.96/hr · $0.76/mi (-6.9 mi RT)'
+                  : `${clinics.length} Offices · PA / DE / MD · Birdsboro 19508`}
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
-              Clinics &amp; Kia Soul Fleet
+              {showDriving
+                ? 'Driving & Kia Soul Garage'
+                : showWorkPay
+                  ? 'Pay, Mileage & Tax Ledger'
+                  : 'Shifts & 51 Clinics'}
             </h1>
           </div>
 
           {/* Vehicle Switcher Pill */}
-          <div
-            id="vehicle-toggle-group"
-            className="inline-flex p-1 rounded-full backdrop-blur-md bg-black/48 border border-white/20 self-start sm:self-auto"
-          >
-            {vehicles.map((v) => (
-              <button
-                key={v.id}
-                id={`vehicle-toggle-${v.id}`}
-                type="button"
-                onClick={() => onSelectVehicle(v.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-                  v.id === activeVehicle?.id
-                    ? 'bg-gold-500 text-forest-950 shadow'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                <Car className="w-3.5 h-3.5" />
-                {v.name}
-              </button>
-            ))}
-          </div>
+          {(showDriving || showWorkShifts) && (
+            <div
+              id="vehicle-toggle-group"
+              className="inline-flex p-1 rounded-full backdrop-blur-md bg-black/48 border border-white/20 self-start sm:self-auto"
+            >
+              {vehicles.map((v) => (
+                <button
+                  key={v.id}
+                  id={`vehicle-toggle-${v.id}`}
+                  type="button"
+                  onClick={() => onSelectVehicle(v.id)}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    v.id === activeVehicle?.id
+                      ? 'bg-gold-500 text-forest-950 shadow'
+                      : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  <Car className="w-3.5 h-3.5" />
+                  {v.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
       {/* Wave 5.1: Interactive 51-Clinic PA–DE–MD Highway Pin Map */}
-      <InteractiveClinicPinMapWebCard
-        clinics={clinics}
-        selectedClinic={selectedClinic}
-        startTime24={startTime}
-        bufferMin={bufferMin}
-        deductionMiles={deductionMiles}
-        ratePerMile={ratePerMile}
-        onSelectClinic={(cid) => setClinicId(cid)}
-      />
+      {showWorkShifts && (
+        <InteractiveClinicPinMapWebCard
+          clinics={clinics}
+          selectedClinic={selectedClinic}
+          startTime24={startTime}
+          bufferMin={bufferMin}
+          deductionMiles={deductionMiles}
+          ratePerMile={ratePerMile}
+          onSelectClinic={(cid) => setClinicId(cid)}
+        />
+      )}
 
       {/* Mileage Reimbursement & Expense Report Summary Card */}
+      {showWorkPay && (
       <section
         id="mileage-reimbursement-tracker"
         className="surface-card rounded-3xl p-4 sm:p-5 space-y-4 border-l-4 border-l-gold-500"
@@ -559,8 +577,9 @@ export function ClinicCommuteModule({
           datePredicate={scopeDatePredicate}
         />
       </section>
+      )}
 
-      {activeVehicle && (
+      {showDriving && activeVehicle && (
         <KiaMarginVsCostWebCard
           vehicleName={activeVehicle.name}
           reimbSummary={scopedReimbSummary}
@@ -569,10 +588,12 @@ export function ClinicCommuteModule({
         />
       )}
 
-      {/* Top Row: Shift Logger + Vehicle Maintenance Card */}
+      {/* Top Row: Shift Logger (Work Shifts) OR Vehicle Maintenance Card (Driving) */}
+      {(showWorkShifts || showDriving) && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Log Rotating Shift */}
-        <section className="lg:col-span-7 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+        {showWorkShifts && (
+        <section className="lg:col-span-12 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Navigation className="w-4 h-4 text-forest-700 dark:text-gold-400" />
@@ -822,10 +843,11 @@ export function ClinicCommuteModule({
             onCreateShift={onCreateShift}
           />
         </section>
+        )}
 
-        {/* Vehicle Maintenance Card (Receives 100% of Car Miles) */}
-        {activeVehicle && (
-          <section className="lg:col-span-5 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
+        {/* Vehicle Maintenance Card (Receives 100% of Car Miles — DRIVING SECTION) */}
+        {showDriving && activeVehicle && (
+          <section className="lg:col-span-12 surface-card rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
@@ -1020,8 +1042,10 @@ export function ClinicCommuteModule({
           </section>
         )}
       </div>
+      )}
 
       {/* Check & Edit Previous / Upcoming Shifts Inspector + Full Shift Editor Modal */}
+      {showWorkShifts && (
       <PreviousShiftsInspectorWebSection
         shifts={shifts}
         clinics={clinics}
@@ -1038,8 +1062,10 @@ export function ClinicCommuteModule({
         onSyncTimeClockForShift={onSyncTimeClockForShift}
         onDeleteShift={onDeleteShift}
       />
+      )}
 
       {/* Complete Dermatology Partners Clinic Directory (Collapsible for Calm Layout) */}
+      {showWorkShifts && (
       <CollapsibleSection
         title={`All ${clinics.length} Dermatology Partners Locations`}
         subtitle={`PA (${stateCounts.PA}) · DE (${stateCounts.DE}) · MD (${stateCounts.MD}) — click any office to load into shift logger`}
@@ -1115,9 +1141,10 @@ export function ClinicCommuteModule({
           })}
         </div>
       </CollapsibleSection>
+      )}
 
-      {/* Clinic Site Playbook & CCMA/YPT Credentials Vault (Admin / Vault Owner Only) */}
-      {(!settings.activeFamilyProfile || settings.activeFamilyProfile === 'you') && (
+      {/* Clinic Site Playbook & CCMA/YPT Credentials Vault (Admin / Vault Owner Only — WORK SHIFTS) */}
+      {showWorkShifts && (!settings.activeFamilyProfile || settings.activeFamilyProfile === 'you') && (
         <>
           {selectedClinic && onSavePlaybook && (
             <ClinicSitePlaybookAndGearCard

@@ -211,6 +211,17 @@ export interface BootstrapData {
   commissionerLogs: CommissionerLog[]
 }
 
-export type TabId = 'rhythm' | 'calendar' | 'clock' | 'commute' | 'family' | 'journal' | 'downtime'
+export type TabId =
+  | 'rhythm'
+  | 'work'
+  | 'driving'
+  | 'scouting'
+  | 'calendar'
+  | 'clock'
+  | 'commute'
+  | 'family'
+  | 'journal'
+  | 'downtime'
+
 
 

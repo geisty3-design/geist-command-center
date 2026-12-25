@@ -169,7 +169,7 @@ export function GlobalCommandSearchModal({
           subtitle: `${(c.one_way_miles * 2).toFixed(1)} mi RT · ${
             isClinicReimbursable(c.id) ? 'Eligible Reimb' : '$0.00 Home Office'
           }${pb ? ' · Has Site Playbook' : ''}`,
-          tab: 'commute',
+          tab: 'work',
         })
       }
     }
@@ -180,7 +180,7 @@ export function GlobalCommandSearchModal({
           category: b.is_eagle ? 'Eagle Merit Badge' : 'Merit Badge',
           title: b.name,
           subtitle: b.category,
-          tab: 'rhythm',
+          tab: 'scouting',
         })
       }
     }
@@ -213,7 +213,7 @@ export function GlobalCommandSearchModal({
           category: 'Credential Vault',
           title: cr.title,
           subtitle: `Exp: ${cr.expiration_date || 'Not set'}`,
-          tab: 'commute',
+          tab: 'work',
         })
       }
     }

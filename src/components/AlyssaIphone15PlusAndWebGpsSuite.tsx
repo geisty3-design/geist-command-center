@@ -374,16 +374,33 @@ export function Iphone15PlusBottomThumbBar({
   activeTab: TabId
   onSelectTab: (id: TabId) => void
 }) {
+  const colsClass =
+    tabs.length === 4
+      ? 'grid-cols-4'
+      : tabs.length === 3
+        ? 'grid-cols-3'
+        : tabs.length === 2
+          ? 'grid-cols-2'
+          : 'grid-cols-5'
+
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-forest-950/95 dark:bg-[#0b1512]/95 backdrop-blur-xl border-t border-white/10 text-white ios-safe-bottom"
     >
-      <div className="grid grid-cols-5 gap-1 px-2 pt-1.5 pb-1">
+      <div className={`grid ${colsClass} gap-1 px-2 pt-1.5 pb-1`}>
         {tabs.map((tab) => {
           const Icon = tab.icon
+          const isWorkOrDrivingSlot = tab.id === 'work' || tab.id === 'driving'
           const isCurrent =
-            activeTab === tab.id || (tab.id === 'rhythm' && activeTab === 'calendar')
+            activeTab === tab.id ||
+            (tab.id === 'rhythm' && activeTab === 'calendar') ||
+            (tab.id === 'journal' && activeTab === 'downtime') ||
+            (isWorkOrDrivingSlot &&
+              (activeTab === 'work' ||
+                activeTab === 'driving' ||
+                activeTab === 'clock' ||
+                activeTab === 'commute'))
           return (
             <button
               key={tab.id}

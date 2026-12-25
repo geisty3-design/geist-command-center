@@ -9,6 +9,7 @@ import {
   Trash2,
   Calendar,
   ClipboardList,
+  Compass,
   Shield,
   Users,
   Sparkles,
@@ -19,24 +20,15 @@ import { BicyflAndDiamondSidelineCard, CollapsibleSection } from './FieldPowerPa
 import {
   AlyssaCoCaptainBanner,
   HouseholdFridgeBinderSection,
-  YouthAdvancementCard,
 } from './FamilyPortabilityWidgets'
 import {
   CorridorAndDannyWebDeck,
-  CourtOfHonorPhotographicWebWall,
   FrostedPill,
   PhotographicWebHero,
 } from './Wave4PhotographicSuite'
 import {
-  AubreeEagleBinderWebCard,
-  OutdoorActivityWebCard,
-} from './Wave6ScoutingProSuite'
-import {
-  ChaseScoutingRankWebCard,
   SidelineSeasonGameVaultWebCard,
 } from './Wave10ProSuite'
-import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
-import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
 import { AlyssaIphone15PlusCoCaptainCard } from './AlyssaIphone15PlusAndWebGpsSuite'
 import {
   CoCaptainTwoWaySyncAndShortcutsWebCard,
@@ -44,20 +36,15 @@ import {
   DailyGamePlanSmsAndStandByWebCard,
 } from './Version42CoCaptainSuite'
 import {
-  EagleProjectWorkbookAndThreePartBlueCardWebCard,
   SeasonScheduleImporterAndCarpoolSolverWebCard,
   ZeroTapCoCaptainCloudRoomWebCard,
 } from './Version50FlagshipSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
-  ScoutMedComplianceAndCampoutWebCard,
 } from './Wave7FlagshipSuite'
 import {
   type FamilyProfileSpec,
-  AUBREE_STAR_TO_EAGLE_MILESTONES,
-  CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES,
   FAMILY_PROFILES,
-  toggleDoneMilestoneId,
 } from '../utils/familyPortability'
 
 interface FamilyHubModuleProps {
@@ -66,6 +53,7 @@ interface FamilyHubModuleProps {
   bootstrapData?: BootstrapData
   activeProfile?: FamilyProfileSpec
   onOpenGarage?: () => void
+  onOpenScouting?: () => void
   onApplyCoCaptainSync?: (rawPayload: string) => Promise<string>
   hasDriveAccount?: boolean
   syncingCloudRoom?: boolean
@@ -106,18 +94,18 @@ const LANES: LaneMeta[] = [
   {
     id: 'aubree',
     title: 'Aubree',
-    subtitle: 'Star Scout advancement, softball & marching band',
+    subtitle: 'Softball, marching band & home schedule',
     badgeBg: 'bg-gold-100 text-gold-700 dark:bg-gold-700/30 dark:text-gold-300',
     headerAccent: 'border-t-4 border-t-gold-500',
-    defaultSubtags: ['Star Scout', 'Softball', 'Marching Band'],
+    defaultSubtags: ['Softball', 'Marching Band', 'Home'],
   },
   {
     id: 'chase',
     title: 'Chase',
-    subtitle: 'Scout rank advancement, baseball & football',
+    subtitle: 'Baseball, BICYFL football & home schedule',
     badgeBg: 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200',
     headerAccent: 'border-t-4 border-t-teal-600',
-    defaultSubtags: ['Scout Rank', 'Baseball', 'Football'],
+    defaultSubtags: ['Baseball', 'Football', 'Home'],
   },
   {
     id: 'donna',
@@ -151,6 +139,7 @@ export function FamilyHubModule({
   bootstrapData,
   activeProfile = FAMILY_PROFILES[0],
   onOpenGarage,
+  onOpenScouting,
   onApplyCoCaptainSync,
   hasDriveAccount = false,
   syncingCloudRoom = false,
@@ -162,6 +151,7 @@ export function FamilyHubModule({
   onDeleteItem,
   onSaveSettings,
 }: FamilyHubModuleProps) {
+  const [familySection, setFamilySection] = useState<'home' | 'sports' | 'support'>('home')
   const [activeLaneFilter, setActiveLaneFilter] = useState<'all' | FamilyLane>(() =>
     activeProfile.id === 'aubree'
       ? 'aubree'
@@ -225,7 +215,7 @@ export function FamilyHubModule({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <FrostedPill>
             {activeProfile.id === 'you'
-              ? 'HOME BASE · SCOUTING · SIDELINES'
+              ? 'HOME & FAMILY · SPORTS · SUPPORT'
               : activeProfile.badgeTitle.toUpperCase()}
           </FrostedPill>
           <FrostedPill gold={false}>
@@ -234,204 +224,158 @@ export function FamilyHubModule({
         </div>
 
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-2xl sm:text-4xl font-extrabold">Family Hub</h1>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-gold-500 hover:bg-gold-400 text-forest-950 text-xs font-extrabold shadow"
-          >
-            <Plus className="w-4 h-4" />
-            Add Item
-          </button>
+          <div>
+            <h1 className="text-2xl sm:text-4xl font-extrabold">Family &amp; Home</h1>
+            <p className="text-xs sm:text-sm text-forest-100/90 mt-1">
+              Alyssa, Aubree &amp; Chase sports, Mom (Donna) support &amp; Brother Danny — all Scouting lives cleanly in Scouting.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenScouting && (
+              <button
+                type="button"
+                onClick={onOpenScouting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full backdrop-blur-md bg-black/45 hover:bg-black/65 border border-white/20 text-gold-300 text-xs font-bold"
+              >
+                <Compass className="w-4 h-4" />
+                Kids&apos; Scouting →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAddForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-gold-500 hover:bg-gold-400 text-forest-950 text-xs font-extrabold shadow"
+            >
+              <Plus className="w-4 h-4" />
+              Add Item
+            </button>
+          </div>
         </div>
       </PhotographicWebHero>
 
-      {/* v4.1.0: Alyssa's iPhone 15 Plus Co-Captain Hub + 1-Tap Share Link & Apple Calendar (.ics) */}
-      <AlyssaIphone15PlusCoCaptainCard
-        activeProfileId={activeProfile.id}
-        familyItems={items}
-        settings={settings}
-        onActivateAlyssaMode={async () => {
-          await onSaveSettings({
-            activeFamilyProfile: 'alyssa',
-            activeVehicleId: 'kia-2016',
-          })
-        }}
-      />
-
-      {/* v5.0.0: Zero-Tap Automatic Cloud Room Sync (Pixel <--> Alyssa iPhone 15 Plus) */}
-      {onSyncCloudRoomNow && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <ZeroTapCoCaptainCloudRoomWebCard
-          settings={settings}
-          hasDriveAccount={hasDriveAccount}
-          syncingCloudRoom={syncingCloudRoom}
-          onSaveSettings={onSaveSettings}
-          onSyncCloudRoomNow={onSyncCloudRoomNow}
-        />
-      )}
-
-      {/* v5.0.0: Family Season Schedule Importer & "Who's Driving Which Kid?" Conflict Solver */}
-      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <SeasonScheduleImporterAndCarpoolSolverWebCard
-          items={items}
-          shifts={bootstrapData.shifts}
-          clinics={bootstrapData.clinics}
-          settings={settings}
-          onCreateItem={onCreateItem}
-          onSaveSettings={onSaveSettings}
-        />
-      )}
-
-      {/* v4.2.0: Pixel <-> Alyssa iPhone 15 Plus 2-Way Co-Captain Sync + Apple Shortcuts Kia Bridge */}
-      {bootstrapData && onApplyCoCaptainSync && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <CoCaptainTwoWaySyncAndShortcutsWebCard
-          data={bootstrapData}
-          activeProfileId={activeProfile.id}
-          onApplyCoCaptainSync={onApplyCoCaptainSync}
-        />
-      )}
-
-      {/* v4.2.0: 1-Tap Text Today's Game Plan + iPhone MagSafe StandBy Nightstand Mode */}
-      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
-      )}
-
-      {/* v5.0.0: Eagle Scout Service Project Workbook & Printable 3-Part Blue Card Studio */}
-      {bootstrapData && (
-        <EagleProjectWorkbookAndThreePartBlueCardWebCard
-          meritBadges={bootstrapData.meritBadges}
-          scoutProgress={bootstrapData.scoutProgress}
-          settings={settings}
-          defaultScoutKey={activeProfile.id === 'chase' ? 'chase' : 'aubree'}
-          showBlueCardStudio={activeProfile.id === 'you'}
-          onSaveSettings={onSaveSettings}
-        />
-      )}
-
-      {/* v4.2.0: Corridor-Smart On-the-Way-Home Errand Radar */}
-      {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <CorridorOnTheWayHomeErrandRadarWebCard
-          clinics={bootstrapData.clinics}
-          shifts={bootstrapData.shifts}
-          timeEntries={bootstrapData.timeEntries || []}
-          familyItems={items}
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-          onToggleFamilyItem={onToggleItem}
-        />
-      )}
+      {/* Clean 3-Pill Family Sub-Sections so Family never feels cluttered */}
+      <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
+        {(
+          [
+            ['home', 'Home & Lists'],
+            ['sports', 'Sports & Carpool'],
+            ['support', 'Mom, Danny & Sync'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFamilySection(key)}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              familySection === key
+                ? 'bg-forest-800 text-white shadow-xs'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {/* Alyssa Co-Captain Hero Card */}
-      {activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (
+      {familySection === 'home' && activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (
         <AlyssaCoCaptainBanner data={bootstrapData} onOpenGarage={onOpenGarage} />
       )}
 
-      {/* Wave 4.2: Danny (South Carolina) Radial Ring + Mom (Donna) Route-422/222 Corridor Pairing */}
-      {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <CorridorAndDannyWebDeck
-          items={items}
-          shifts={bootstrapData?.shifts || []}
-          clinics={bootstrapData?.clinics || []}
-          settings={settings}
-          onToggleItem={onToggleItem}
-          onLogDannyCatchup={handleLogDannyCatchup}
-        />
-      )}
-
-      {/* Wave 4.3: Court-of-Honor & Eagle Trail Photographic Trophy Wall */}
-      {bootstrapData && <CourtOfHonorPhotographicWebWall data={bootstrapData} />}
-
-      {/* Wave 7.5: Clinic-to-Evening Sideline Handoff Radar */}
-      {bootstrapData && (
-        <EveningClinicToSidelineHandoffWebCard
-          shifts={bootstrapData.shifts}
-          clinics={bootstrapData.clinics}
-          mbSessions={bootstrapData.mbSessions}
-          councilEvents={bootstrapData.councilEvents}
-          familyItems={items}
-          alyssaPhone={settings.alyssaPhone || ''}
-        />
-      )}
-
-      {/* Wave 7.1: Scout Med-Form (A/B/C), YPT Renewal Rings & Campout Loadout Deck */}
-      <ScoutMedComplianceAndCampoutWebCard settings={settings} onSaveSettings={onSaveSettings} />
-
-      {/* Wave 11 (v3.6.0): Full Scoutbook Plus Youth Advancement, 135+ Merit Badges, Rank Dates, POR & Camping Trips */}
-      {(activeLaneFilter === 'all' ||
-        activeLaneFilter === 'aubree' ||
-        activeLaneFilter === 'chase' ||
-        activeProfile.id === 'aubree' ||
-        activeProfile.id === 'chase') && (
-        <ScoutbookPlusYouthWebCard
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-          defaultScoutKey={
-            activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
-          }
-        />
-      )}
-
-      {/* Wave 6 + v4.0.0 Live Two-Way Scoutbook Sync: Kids' 21-Badge Path to Eagle Readiness + Chase's Rank Board + Outdoor Locker */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {(activeLaneFilter === 'all' ||
-          activeLaneFilter === 'aubree' ||
-          activeLaneFilter === 'chase' ||
-          activeProfile.id === 'aubree' ||
-          activeProfile.id === 'chase') && (
-          <AubreeEagleBinderWebCard
+      {familySection === 'support' && (
+        <>
+          <AlyssaIphone15PlusCoCaptainCard
+            activeProfileId={activeProfile.id}
+            familyItems={items}
             settings={settings}
-            onSaveSettings={onSaveSettings}
-            defaultScoutKey={
-              activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
-            }
+            onActivateAlyssaMode={async () => {
+              await onSaveSettings({
+                activeFamilyProfile: 'alyssa',
+                activeVehicleId: 'kia-2016',
+              })
+            }}
           />
-        )}
-        {(activeLaneFilter === 'all' ||
-          activeLaneFilter === 'chase' ||
-          activeProfile.id === 'chase') && (
-          <ChaseScoutingRankWebCard settings={settings} onSaveSettings={onSaveSettings} />
-        )}
-        {(activeLaneFilter === 'all' ||
-          activeLaneFilter === 'aubree' ||
-          activeLaneFilter === 'chase' ||
-          activeProfile.id === 'aubree' ||
-          activeProfile.id === 'chase') && (
-          <OutdoorActivityWebCard
-            settings={settings}
-            onSaveSettings={onSaveSettings}
-            defaultScout={
-              activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
-            }
-          />
-        )}
-      </div>
 
-      {/* Version 4.0: Official Eagle Scout Application (Form 512-728) Verifier & Cub Scout Adventures Archive */}
-      {(activeLaneFilter === 'all' ||
-        activeLaneFilter === 'aubree' ||
-        activeLaneFilter === 'chase' ||
-        activeProfile.id === 'aubree' ||
-        activeProfile.id === 'chase') && (
-        <CubScoutAdventuresAndEagle512728WebCard
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-          defaultScoutKey={
-            activeLaneFilter === 'chase' || activeProfile.id === 'chase' ? 'chase' : 'aubree'
-          }
-        />
+          {onSyncCloudRoomNow && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <ZeroTapCoCaptainCloudRoomWebCard
+              settings={settings}
+              hasDriveAccount={hasDriveAccount}
+              syncingCloudRoom={syncingCloudRoom}
+              onSaveSettings={onSaveSettings}
+              onSyncCloudRoomNow={onSyncCloudRoomNow}
+            />
+          )}
+
+          {bootstrapData && onApplyCoCaptainSync && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <CoCaptainTwoWaySyncAndShortcutsWebCard
+              data={bootstrapData}
+              activeProfileId={activeProfile.id}
+              onApplyCoCaptainSync={onApplyCoCaptainSync}
+            />
+          )}
+
+          {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <CorridorOnTheWayHomeErrandRadarWebCard
+              clinics={bootstrapData.clinics}
+              shifts={bootstrapData.shifts}
+              timeEntries={bootstrapData.timeEntries || []}
+              familyItems={items}
+              settings={settings}
+              onSaveSettings={onSaveSettings}
+              onToggleFamilyItem={onToggleItem}
+            />
+          )}
+
+          {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <CorridorAndDannyWebDeck
+              items={items}
+              shifts={bootstrapData?.shifts || []}
+              clinics={bootstrapData?.clinics || []}
+              settings={settings}
+              onToggleItem={onToggleItem}
+              onLogDannyCatchup={handleLogDannyCatchup}
+            />
+          )}
+        </>
       )}
 
-      {/* Wave 10.5: BICYFL & Ballfield Season Game Vault + Shareable Family Recap Cards */}
-      {(activeLaneFilter === 'all' ||
-        activeLaneFilter === 'football' ||
-        activeLaneFilter === 'chase' ||
-        activeLaneFilter === 'aubree' ||
-        activeProfile.id === 'chase' ||
-        activeProfile.id === 'aubree') && (
-        <SidelineSeasonGameVaultWebCard settings={settings} onSaveSettings={onSaveSettings} />
+      {familySection === 'sports' && (
+        <>
+          {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <SeasonScheduleImporterAndCarpoolSolverWebCard
+              items={items}
+              shifts={bootstrapData.shifts}
+              clinics={bootstrapData.clinics}
+              settings={settings}
+              onCreateItem={onCreateItem}
+              onSaveSettings={onSaveSettings}
+            />
+          )}
+
+          {bootstrapData && (
+            <EveningClinicToSidelineHandoffWebCard
+              shifts={bootstrapData.shifts}
+              clinics={bootstrapData.clinics}
+              mbSessions={bootstrapData.mbSessions}
+              councilEvents={bootstrapData.councilEvents}
+              familyItems={items}
+              alyssaPhone={settings.alyssaPhone || ''}
+            />
+          )}
+
+          <SidelineSeasonGameVaultWebCard settings={settings} onSaveSettings={onSaveSettings} />
+
+          <BicyflAndDiamondSidelineCard onSaveToFamilyLane={onCreateItem} />
+        </>
       )}
 
-      {/* Lane Filter Bar + "+ Add Task / Plan" Trigger */}
+      {familySection === 'home' && bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+        <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
+      )}
+
+      {/* Lane Filter Bar + "+ Add Task / Plan" Trigger (Home & Lists) */}
+      {familySection === 'home' && (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -572,42 +516,6 @@ export function FamilyHubModule({
             />
           </div>
         </form>
-      )}
-
-      {/* Aubree Star -> Life -> Eagle Advancement Tracker */}
-      {(activeProfile.id === 'aubree' || activeLaneFilter === 'aubree') && (
-        <YouthAdvancementCard
-          title="Aubree · Star → Life → Eagle Scout Tracker"
-          subtitle="Scouting America Life Rank requirements & Eagle Service Project milestones"
-          milestones={AUBREE_STAR_TO_EAGLE_MILESTONES}
-          donePipe={settings.aubreeAdvancementDonePipe}
-          onToggleMilestone={async (id) => {
-            await onSaveSettings({
-              aubreeAdvancementDonePipe: toggleDoneMilestoneId(
-                settings.aubreeAdvancementDonePipe,
-                id
-              ),
-            })
-          }}
-        />
-      )}
-
-      {/* Chase Trail-to-First-Class Scout Rank Tracker */}
-      {(activeProfile.id === 'chase' || activeLaneFilter === 'chase') && (
-        <YouthAdvancementCard
-          title="Chase · Trail to First Class Scout Tracker"
-          subtitle="Scouting America Scout, Tenderfoot, Second Class & First Class skills"
-          milestones={CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES}
-          donePipe={settings.chaseAdvancementDonePipe}
-          onToggleMilestone={async (id) => {
-            await onSaveSettings({
-              chaseAdvancementDonePipe: toggleDoneMilestoneId(
-                settings.chaseAdvancementDonePipe,
-                id
-              ),
-            })
-          }}
-        />
       )}
 
       {/* Spacious Color-Coded Lanes Grid */}
@@ -756,45 +664,46 @@ export function FamilyHubModule({
         })}
       </div>
 
-      {/* Secondary Collapsible Tools Below the 6 Family Lanes */}
-      <BicyflAndDiamondSidelineCard onSaveToFamilyLane={onCreateItem} />
-
-      <CollapsibleSection
-        id="diamond-scorekeeper-launcher"
-        title="Diamond Scorekeeper Companion App"
-        subtitle="Offline field scorebook for Chase's baseball, Aubree's fastpitch softball & MLB/MiLB games"
-        badge="Companion"
-        defaultOpen={false}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
-            Full Pitch-by-Pitch, Quick At-Bat, Booth Scoreboard, pitch-rest alerts &amp; printable paper scorebook.
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              id="open-diamond-pwa-btn"
-              href="https://geisty3-design.github.io/diamond-scorekeeper/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold transition-colors"
-            >
-              Launch Scorekeeper
-            </a>
-            <a
-              id="download-diamond-apk-btn"
-              href="https://github.com/geisty3-design/diamond-scorekeeper/releases/latest/download/DiamondScorekeeper-pixel10.apk"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl surface-card border text-xs font-medium text-[var(--ink-primary)] hover:border-forest-600 transition-colors"
-            >
-              Pixel APK
-            </a>
-          </div>
-        </div>
-      </CollapsibleSection>
-
       {/* Shared Household & Emergency "Fridge Door" Binder */}
       <HouseholdFridgeBinderSection settings={settings} onSaveSettings={onSaveSettings} />
+      </>
+      )}
+
+      {familySection === 'sports' && (
+        <CollapsibleSection
+          id="diamond-scorekeeper-launcher"
+          title="Diamond Scorekeeper Companion App"
+          subtitle="Offline field scorebook for Chase's baseball, Aubree's fastpitch softball & MLB/MiLB games"
+          badge="Companion"
+          defaultOpen={false}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
+              Full Pitch-by-Pitch, Quick At-Bat, Booth Scoreboard, pitch-rest alerts &amp; printable paper scorebook.
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <a
+                id="open-diamond-pwa-btn"
+                href="https://geisty3-design.github.io/diamond-scorekeeper/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold transition-colors"
+              >
+                Launch Scorekeeper
+              </a>
+              <a
+                id="download-diamond-apk-btn"
+                href="https://github.com/geisty3-design/diamond-scorekeeper/releases/latest/download/DiamondScorekeeper-pixel10.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl surface-card border text-xs font-medium text-[var(--ink-primary)] hover:border-forest-600 transition-colors"
+              >
+                Pixel APK
+              </a>
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
     </div>
   )
 }

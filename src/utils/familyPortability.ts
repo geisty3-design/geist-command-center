@@ -19,34 +19,45 @@ export const FAMILY_PROFILES: FamilyProfileSpec[] = [
     badgeTitle: 'Full Command (Admin)',
     subtitle: 'Travel CCMA · Frontier District · Full Private Vault & Family Hub',
     isVaultOwner: true,
-    allowedTabs: ['rhythm', 'calendar', 'clock', 'commute', 'family', 'journal', 'downtime'],
+    allowedTabs: [
+      'rhythm',
+      'work',
+      'driving',
+      'scouting',
+      'family',
+      'journal',
+      'calendar',
+      'clock',
+      'commute',
+      'downtime',
+    ],
     defaultLane: 'all',
   },
   {
     id: 'alyssa',
     shortLabel: 'Alyssa',
     badgeTitle: 'Alyssa · Co-Captain Mode',
-    subtitle: "Shared Family Plans · 2016 Kia Soul Garage · Kids' Sports & Today's Clinic Town",
+    subtitle: "Shared Family Plans · Kids' Scouting · 2016 Kia Soul Driving & Sports",
     isVaultOwner: false,
-    allowedTabs: ['family', 'calendar', 'commute'],
+    allowedTabs: ['family', 'scouting', 'driving', 'calendar', 'commute'],
     defaultLane: 'alyssa',
   },
   {
     id: 'aubree',
     shortLabel: 'Aubree',
     badgeTitle: 'Aubree · Star Scout, Softball & Band',
-    subtitle: 'Star-to-Life/Eagle Advancement · Softball · Marching Band & Checklist',
+    subtitle: 'Star-to-Life/Eagle Scouting · Softball · Marching Band & Checklist',
     isVaultOwner: false,
-    allowedTabs: ['family', 'calendar'],
+    allowedTabs: ['scouting', 'family', 'calendar'],
     defaultLane: 'aubree',
   },
   {
     id: 'chase',
     shortLabel: 'Chase',
     badgeTitle: 'Chase · Scout Rank, Baseball & Football',
-    subtitle: 'Trail-to-First-Class Rank Tracker · Baseball Pitch Counter & BICYFL Football',
+    subtitle: 'Trail-to-First-Class Scouting · Baseball Pitch Counter & BICYFL Football',
     isVaultOwner: false,
-    allowedTabs: ['family', 'calendar'],
+    allowedTabs: ['scouting', 'family', 'calendar'],
     defaultLane: 'chase',
   },
   {
@@ -59,6 +70,26 @@ export const FAMILY_PROFILES: FamilyProfileSpec[] = [
     defaultLane: 'donna',
   },
 ]
+
+export function isScheduledToWorkOnDateWeb(
+  dateIso: string,
+  shifts: { date: string }[],
+  timeEntries: { date: string; clock_out_time?: string; clock_out_epoch_ms?: number }[]
+): boolean {
+  const clean = (dateIso || '').trim()
+  if (!clean) return false
+  if (shifts.some((s) => s.date === clean)) return true
+  if (
+    timeEntries.some(
+      (e) =>
+        (!e.clock_out_time && (!e.clock_out_epoch_ms || e.clock_out_epoch_ms <= 0)) ||
+        e.date === clean
+    )
+  ) {
+    return true
+  }
+  return false
+}
 
 export function resolveFamilyProfile(raw?: string | null): FamilyProfileSpec {
   const clean = (raw || '').trim().toLowerCase()

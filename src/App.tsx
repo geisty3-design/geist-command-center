@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
+  Briefcase,
   Calendar,
   CalendarDays,
   Car,
@@ -30,6 +31,7 @@ import {
 } from './components/FamilyPortabilityWidgets'
 import {
   exportFamilySharedSyncObject,
+  isScheduledToWorkOnDateWeb,
   resolveFamilyProfile,
 } from './utils/familyPortability'
 import { UnifiedCalendarModule } from './components/UnifiedCalendarModule'
@@ -48,7 +50,6 @@ import { FrontierUnitHealthWebCard } from './components/Wave6ScoutingProSuite'
 import {
   BiweeklyPayAndMileageAuditWebCard,
   DEFAULT_REIMB_CUTOVER_ISO,
-  EveningClinicToSidelineHandoffWebCard,
   FrontierScouterQrPassWebButton,
   REIMB_MODE_AUTO_FROM_HERE,
   ScoutMedComplianceAndCampoutWebCard,
@@ -75,7 +76,7 @@ import {
   DriveHomeBrainDumpWebCard,
   PaidLeaveAndPtoWebCard,
 } from './components/Wave10ProSuite'
-import { ScoutbookPlusYouthWebCard } from './components/ScoutbookPlusYouthSuite'
+import { KidsScoutingWebPanel } from './components/KidsScoutingWebPanel'
 import {
   Clinic51CoverageAnalyticsWebCard,
   DualKiaGloveboxAndFuelMpgWebCard,
@@ -113,6 +114,7 @@ import {
   isTimeEntryOnBreak,
   netWorkedSeconds,
   parseDateAndHhMmToEpochMs,
+  todayIso,
 } from './utils/date'
 import {
   type ConnectedGoogleAccount,
@@ -137,14 +139,6 @@ import {
   uploadUniversalSyncToDrive,
 } from './utils/googleMultiAccount'
 
-const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarDays }[] = [
-  { id: 'rhythm', label: 'Today', shortLabel: 'Today', icon: CalendarDays },
-  { id: 'clock', label: 'Clock', shortLabel: 'Clock', icon: Clock },
-  { id: 'commute', label: 'Clinics', shortLabel: 'Clinics', icon: Car },
-  { id: 'family', label: 'Family', shortLabel: 'Family', icon: Users },
-  { id: 'journal', label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
-]
-
 function buildContextualGreeting(): string {
   const now = new Date()
   const hr = now.getHours()
@@ -162,6 +156,9 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<TabId>('rhythm')
+  const [workSubTab, setWorkSubTab] = useState<'clock' | 'shifts' | 'pay'>('clock')
+  const [scoutingSubTab, setScoutingSubTab] = useState<'badges' | 'kids' | 'frontier'>('badges')
+  const [journalSubTab, setJournalSubTab] = useState<'journal' | 'locker'>('journal')
   const [darkMode, setDarkMode] = useState(false)
   const [showSidebarWidget, setShowSidebarWidget] = useState(false)
   const [showSpotlightSearch, setShowSpotlightSearch] = useState(false)
@@ -674,15 +671,80 @@ export default function App() {
     () => resolveFamilyProfile(data?.settings.activeFamilyProfile),
     [data?.settings.activeFamilyProfile]
   )
-  const visibleNavTabs = useMemo(
+
+  const isWorkDayToday = useMemo(
     () =>
-      NAV_TABS.filter((t) => activeProfile.allowedTabs.includes(t.id)).map((t) =>
-        t.id === 'commute' && !activeProfile.isVaultOwner
-          ? { ...t, label: 'Kia Soul Garage', shortLabel: 'Garage' }
-          : t
+      isScheduledToWorkOnDateWeb(
+        todayIso(),
+        data?.shifts || [],
+        data?.timeEntries || []
       ),
-    [activeProfile]
+    [data?.shifts, data?.timeEntries]
   )
+
+  const navigateToTab = useCallback(
+    (next: TabId) => {
+      if (next === 'clock') {
+        setWorkSubTab('clock')
+        setActiveTab('work')
+        return
+      }
+      if (next === 'commute') {
+        if (activeProfile.isVaultOwner && isWorkDayToday) {
+          setWorkSubTab('shifts')
+          setActiveTab('work')
+        } else {
+          setActiveTab('driving')
+        }
+        return
+      }
+      if (next === 'downtime') {
+        setJournalSubTab('locker')
+        setActiveTab('journal')
+        return
+      }
+      setActiveTab(next)
+    },
+    [activeProfile.isVaultOwner, isWorkDayToday]
+  )
+
+  const visibleNavTabs = useMemo(() => {
+    const workOrDrivingTab = isWorkDayToday
+      ? { id: 'work' as TabId, label: 'Work', shortLabel: 'Work', icon: Briefcase }
+      : { id: 'driving' as TabId, label: 'Driving', shortLabel: 'Driving', icon: Car }
+
+    if (activeProfile.id === 'you') {
+      return [
+        { id: 'rhythm' as TabId, label: 'Today', shortLabel: 'Today', icon: CalendarDays },
+        workOrDrivingTab,
+        { id: 'scouting' as TabId, label: 'Scouting', shortLabel: 'Scouting', icon: Compass },
+        { id: 'family' as TabId, label: 'Family', shortLabel: 'Family', icon: Users },
+        { id: 'journal' as TabId, label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
+      ]
+    }
+    if (activeProfile.id === 'alyssa') {
+      return [
+        { id: 'family' as TabId, label: 'Family', shortLabel: 'Family', icon: Users },
+        { id: 'scouting' as TabId, label: 'Scouting', shortLabel: 'Scouting', icon: Compass },
+        { id: 'driving' as TabId, label: 'Driving', shortLabel: 'Driving', icon: Car },
+        { id: 'calendar' as TabId, label: 'Calendar', shortLabel: 'Calendar', icon: Calendar },
+      ]
+    }
+    if (activeProfile.id === 'aubree' || activeProfile.id === 'chase') {
+      return [
+        { id: 'scouting' as TabId, label: 'Scouting', shortLabel: 'Scouting', icon: Compass },
+        { id: 'family' as TabId, label: 'Family', shortLabel: 'Family', icon: Users },
+        { id: 'calendar' as TabId, label: 'Calendar', shortLabel: 'Calendar', icon: Calendar },
+      ]
+    }
+    return [{ id: 'family' as TabId, label: 'Family', shortLabel: 'Family', icon: Users }]
+  }, [activeProfile.id, isWorkDayToday])
+
+  useEffect(() => {
+    if (activeProfile.id !== 'you') {
+      setScoutingSubTab('kids')
+    }
+  }, [activeProfile.id])
 
   useEffect(() => {
     if (!activeProfile.allowedTabs.includes(activeTab)) {
@@ -713,7 +775,435 @@ export default function App() {
   }
 
   const showRightSidebar =
-    activeProfile.isVaultOwner && showSidebarWidget && activeTab !== 'downtime'
+    activeProfile.isVaultOwner &&
+    showSidebarWidget &&
+    activeTab !== 'downtime' &&
+    !(activeTab === 'journal' && journalSubTab === 'locker')
+
+  const isWorkActive = activeTab === 'work' || activeTab === 'clock'
+  const isDrivingActive = activeTab === 'driving' || activeTab === 'commute'
+  const isScoutingActive = activeTab === 'scouting'
+
+  const saveSettingsAndBackup = async (patch: Record<string, string>) => {
+    const res = await api.saveSettings(patch)
+    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+    scheduleAutoDriveBackup()
+  }
+
+  const renderSharedWeeklyRhythmModule = (
+    mode: 'today_only' | 'scouting_badges' | 'scouting_frontier'
+  ) => (
+    <WeeklyRhythmModule
+      displayMode={mode}
+      guardrails={data.guardrails}
+      meritBadges={data.meritBadges}
+      scoutProgress={data.scoutProgress}
+      mbSessions={data.mbSessions}
+      councilEvents={data.councilEvents}
+      settings={data.settings}
+      onSaveSettings={saveSettingsAndBackup}
+      shifts={data.shifts}
+      clinics={data.clinics}
+      familyItems={data.familyItems}
+      googleEvents={googleEvents}
+      syncedGeistKeys={syncedGeistKeys}
+      autoSyncCalendar={autoSyncCalendar}
+      onOpenGoogleHub={() => setShowGoogleHub(true)}
+      onSyncMbSessionToGoogle={handleManualSyncMbSession}
+      onSyncCouncilEventToGoogle={handleManualSyncCouncilEvent}
+      onSyncShiftToGoogle={handleManualSyncShift}
+      onSyncFamilyItemToGoogle={handleManualSyncFamilyItem}
+      frontierFilterMode={data.settings.frontierFilterMode || 'dim'}
+      onChangeFrontierFilter={async (filterMode) => {
+        const res = await api.saveSettings({ frontierFilterMode: filterMode })
+        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+      }}
+      onCreateSession={async (payload) => {
+        const created = await api.createMbSession(payload)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                mbSessions: [...prev.mbSessions, created].sort((a, b) =>
+                  `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
+                ),
+              }
+            : prev
+        )
+        scheduleAutoDriveBackup()
+        if (autoSyncCalendar) {
+          const badge = data.meritBadges.find((b) => b.id === created.badge_id)
+          const syncRes = await syncSingleMbSessionToGoogle(googleAccounts, created, badge, false)
+          if (syncRes.syncedVia === 'oauth') {
+            setGoogleStatus(
+              `Booked & added '${badge?.name || created.badge_id} — ${created.scout_name}' to ${syncRes.accountEmail} Google Calendar!`
+            )
+            await refreshAllGoogleServices()
+          }
+        }
+      }}
+      onDeleteSession={async (id) => {
+        const snapshot = data.mbSessions.find((s) => s.id === id)
+        await api.deleteMbSession(id)
+        setData((prev) =>
+          prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
+        )
+        scheduleAutoDriveBackup()
+        if (snapshot) {
+          queueUndo(`Removed Merit Badge session (${snapshot.scout_name})`, async () => {
+            const restored = await api.createMbSession({
+              date: snapshot.date,
+              start_time: snapshot.start_time,
+              end_time: snapshot.end_time,
+              scout_name: snapshot.scout_name,
+              badge_id: snapshot.badge_id,
+              format: snapshot.format,
+              location_or_link: snapshot.location_or_link,
+              notes: snapshot.notes,
+            })
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    mbSessions: [...prev.mbSessions, restored].sort((a, b) =>
+                      `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
+                    ),
+                  }
+                : prev
+            )
+          })
+        }
+        if (await deleteCalendarEventBySyncKey(googleAccounts, `mb:${id}`)) {
+          await refreshAllGoogleServices()
+        }
+      }}
+      onCreateProgress={async (payload) => {
+        const created = await api.createScoutProgress(payload)
+        setData((prev) =>
+          prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
+        )
+        scheduleAutoDriveBackup()
+      }}
+      onUpdateProgress={async (id, payload) => {
+        const updated = await api.updateScoutProgress(id, payload)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                scoutProgress: prev.scoutProgress.map((p) => (p.id === id ? updated : p)),
+              }
+            : prev
+        )
+        scheduleAutoDriveBackup()
+      }}
+      onDeleteProgress={async (id) => {
+        await api.deleteScoutProgress(id)
+        setData((prev) =>
+          prev
+            ? { ...prev, scoutProgress: prev.scoutProgress.filter((p) => p.id !== id) }
+            : prev
+        )
+        scheduleAutoDriveBackup()
+      }}
+      onCreateCouncilEvent={async (payload) => {
+        const created = await api.createCouncilEvent(payload)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                councilEvents: [...prev.councilEvents, created].sort((a, b) =>
+                  a.date.localeCompare(b.date)
+                ),
+              }
+            : prev
+        )
+        scheduleAutoDriveBackup()
+        if (autoSyncCalendar) {
+          const syncRes = await syncSingleCouncilEventToGoogle(googleAccounts, created, false)
+          if (syncRes.syncedVia === 'oauth') {
+            setGoogleStatus(`Added '${created.title}' to ${syncRes.accountEmail} Google Calendar!`)
+            await refreshAllGoogleServices()
+          }
+        }
+      }}
+      onDeleteCouncilEvent={async (id) => {
+        const snapshot = data.councilEvents.find((e) => e.id === id)
+        await api.deleteCouncilEvent(id)
+        setData((prev) =>
+          prev
+            ? { ...prev, councilEvents: prev.councilEvents.filter((e) => e.id !== id) }
+            : prev
+        )
+        scheduleAutoDriveBackup()
+        if (snapshot) {
+          queueUndo(`Removed event '${snapshot.title}'`, async () => {
+            const restored = await api.createCouncilEvent({
+              title: snapshot.title,
+              date: snapshot.date,
+              time: snapshot.time,
+              district: snapshot.district,
+              role_tag: snapshot.role_tag,
+              location: snapshot.location,
+              notes: snapshot.notes,
+            })
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    councilEvents: [...prev.councilEvents, restored].sort((a, b) =>
+                      a.date.localeCompare(b.date)
+                    ),
+                  }
+                : prev
+            )
+          })
+        }
+        if (await deleteCalendarEventBySyncKey(googleAccounts, `council:${id}`)) {
+          await refreshAllGoogleServices()
+        }
+      }}
+    />
+  )
+
+  const renderSharedClinicCommuteModule = (
+    filter: 'driving' | 'work_shifts' | 'work_pay'
+  ) => (
+    <ClinicCommuteModule
+      sectionFilter={filter}
+      clinics={data.clinics}
+      shifts={data.shifts}
+      vehicles={data.vehicles}
+      serviceLogs={data.serviceLogs}
+      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+      clinicPlaybooks={data.clinicPlaybooks || []}
+      credentials={data.credentials || []}
+      settings={data.settings}
+      onSaveSettings={async (patch) => {
+        const res = await api.saveSettings(patch)
+        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+      }}
+      onSavePlaybook={async (clinicId, payload) => {
+        const saved = await api.saveClinicPlaybook(clinicId, payload)
+        setData((prev) => {
+          if (!prev) return prev
+          const next = [
+            saved,
+            ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+          ]
+          const updated = { ...prev, clinicPlaybooks: next }
+          scheduleAutoDriveBackup(updated)
+          return updated
+        })
+      }}
+      onSaveCredential={async (payload) => {
+        const saved = await api.saveCredential(payload)
+        setData((prev) => {
+          if (!prev) return prev
+          const list = prev.credentials || []
+          const exists = list.some((c) => c.id === saved.id)
+          const next = exists ? list.map((c) => (c.id === saved.id ? saved : c)) : [...list, saved]
+          const updated = { ...prev, credentials: next }
+          scheduleAutoDriveBackup(updated)
+          return updated
+        })
+      }}
+      onDeleteCredential={async (id) => {
+        await api.deleteCredential(id)
+        setData((prev) => {
+          if (!prev) return prev
+          const updated = {
+            ...prev,
+            credentials: (prev.credentials || []).filter((c) => c.id !== id),
+          }
+          scheduleAutoDriveBackup(updated)
+          return updated
+        })
+      }}
+      syncedGeistKeys={syncedGeistKeys}
+      onSyncShiftToGoogle={handleManualSyncShift}
+      onSelectVehicle={async (vehicleId) => {
+        const res = await api.saveSettings({ activeVehicleId: vehicleId })
+        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+      }}
+      onCreateShift={async (payload) => {
+        const { shift, vehicles } = await api.createShift(payload)
+        const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+        fromHere.add(shift.id)
+        const savedSet = await api.saveSettings({
+          reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+        })
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
+                vehicles,
+                settings: savedSet.settings,
+              }
+            : prev
+        )
+        if (autoSyncCalendar) {
+          const clinic = data.clinics.find((c) => c.id === shift.clinic_id)
+          const syncRes = await syncSingleShiftToGoogle(googleAccounts, shift, clinic, false)
+          if (syncRes.syncedVia === 'oauth') {
+            setGoogleStatus(
+              `Logged & added ${clinic?.name || shift.clinic_id} shift to ${syncRes.accountEmail} Google Calendar!`
+            )
+            await refreshAllGoogleServices()
+          }
+        }
+      }}
+      onApplyShiftMileage={async (shiftId) => {
+        const { shift, vehicles } = await api.applyShiftMileage(shiftId)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                shifts: prev.shifts.map((s) => (s.id === shiftId ? shift : s)),
+                vehicles,
+              }
+            : prev
+        )
+      }}
+      timeEntries={data.timeEntries || []}
+      onUpdateShift={async (shiftId, payload) => {
+        const { shift, vehicles } = await api.updateShift(shiftId, payload)
+        setData((prev) => {
+          if (!prev) return prev
+          const updated = {
+            ...prev,
+            shifts: prev.shifts
+              .map((s) => (s.id === shiftId ? shift : s))
+              .sort((a, b) => b.date.localeCompare(a.date)),
+            vehicles,
+          }
+          scheduleAutoDriveBackup(updated)
+          return updated
+        })
+      }}
+      onSyncTimeClockForShift={async ({
+        oldDate,
+        oldClinicId,
+        date,
+        clinic_id,
+        start_time,
+        end_time,
+        break_minutes,
+        notes,
+      }) => {
+        const existingPunch =
+          (data.timeEntries || []).find(
+            (e) => e.date === oldDate && e.clinic_id === oldClinicId
+          ) ||
+          (data.timeEntries || []).find((e) => e.date === date && e.clinic_id === clinic_id)
+        const inEpoch = parseDateAndHhMmToEpochMs(date, start_time)
+        let outEpoch = parseDateAndHhMmToEpochMs(date, end_time)
+        if (outEpoch > 0 && outEpoch < inEpoch) outEpoch += 24 * 3600_000
+        if (existingPunch) {
+          const saved = await api.updateTimeEntry(existingPunch.id, {
+            date,
+            clinic_id,
+            clock_in_time: start_time,
+            clock_out_time: end_time,
+            clock_in_epoch_ms: inEpoch,
+            clock_out_epoch_ms: outEpoch,
+            notes: notes || existingPunch.notes,
+          })
+          setData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  timeEntries: (prev.timeEntries || []).map((e) =>
+                    e.id === saved.id ? saved : e
+                  ),
+                }
+              : prev
+          )
+        } else {
+          const created = await api.createTimeEntry({
+            date,
+            clinic_id,
+            clock_in_time: start_time,
+            clock_out_time: end_time,
+            clock_in_epoch_ms: inEpoch,
+            clock_out_epoch_ms: outEpoch,
+            break_minutes,
+            break_start_epoch_ms: 0,
+            notes,
+          })
+          setData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  timeEntries: [created, ...(prev.timeEntries || [])].sort((a, b) =>
+                    b.date.localeCompare(a.date)
+                  ),
+                }
+              : prev
+          )
+        }
+      }}
+      onDeleteShift={async (shiftId) => {
+        const snapshot = data.shifts.find((s) => s.id === shiftId)
+        const delRes = await api.deleteShift(shiftId)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                shifts: prev.shifts.filter((s) => s.id !== shiftId),
+                vehicles: delRes.vehicles || prev.vehicles,
+              }
+            : prev
+        )
+        if (snapshot) {
+          queueUndo(`Removed clinic shift (${snapshot.date})`, async () => {
+            const { shift, vehicles } = await api.createShift({
+              date: snapshot.date,
+              clinic_id: snapshot.clinic_id,
+              start_time: snapshot.start_time,
+              end_time: snapshot.end_time,
+              buffer_minutes: snapshot.buffer_minutes,
+              vehicle_id: snapshot.vehicle_id,
+              apply_mileage: false,
+              notes: snapshot.notes,
+            })
+            setData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
+                    vehicles,
+                  }
+                : prev
+            )
+          })
+        }
+        if (await deleteCalendarEventBySyncKey(googleAccounts, `shift:${shiftId}`)) {
+          await refreshAllGoogleServices()
+        }
+      }}
+      onUpdateVehicle={async (id, patch) => {
+        const updated = await api.updateVehicle(id, patch)
+        setData((prev) =>
+          prev
+            ? { ...prev, vehicles: prev.vehicles.map((v) => (v.id === id ? updated : v)) }
+            : prev
+        )
+      }}
+      onAddServiceLog={async (payload) => {
+        const { log, vehicles } = await api.addServiceLog(payload)
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                serviceLogs: [log, ...prev.serviceLogs],
+                vehicles,
+              }
+            : prev
+        )
+      }}
+    />
+  )
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -744,11 +1234,14 @@ export default function App() {
 
           {/* Right Utilities — Clean & Uncluttered */}
           <div className="flex items-center gap-2.5">
-            {activeProfile.isVaultOwner && activeTimeEntry && activeTab !== 'clock' && (
+            {activeProfile.isVaultOwner && activeTimeEntry && !isWorkActive && (
               <button
                 id="header-active-clock-pill"
                 type="button"
-                onClick={() => setActiveTab('clock')}
+                onClick={() => {
+                  setWorkSubTab('clock')
+                  setActiveTab('work')
+                }}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs tabular-nums font-bold transition-colors ${
                   isTimeEntryOnBreak(activeTimeEntry)
                     ? 'bg-gold-500 hover:bg-gold-400 text-forest-950'
@@ -827,22 +1320,29 @@ export default function App() {
               <button
                 id="toggle-downtime-locker-btn"
                 type="button"
-                onClick={() =>
-                  setActiveTab((prev) => (prev === 'downtime' ? 'rhythm' : 'downtime'))
-                }
+                onClick={() => {
+                  setJournalSubTab('locker')
+                  setActiveTab('journal')
+                }}
                 title="Downtime Locker & Philly Sports"
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs font-medium transition-colors ${
-                  activeTab === 'downtime'
+                  activeTab === 'downtime' || (activeTab === 'journal' && journalSubTab === 'locker')
                     ? 'bg-forest-800 border-forest-800 text-white'
                     : 'border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
-                <Gamepad2 className={`w-3.5 h-3.5 ${activeTab === 'downtime' ? 'text-gold-300' : ''}`} />
+                <Gamepad2
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === 'downtime' || (activeTab === 'journal' && journalSubTab === 'locker')
+                      ? 'text-gold-300'
+                      : ''
+                  }`}
+                />
                 <span className="hidden lg:inline">Locker</span>
               </button>
             )}
 
-            {activeProfile.isVaultOwner && activeTab !== 'downtime' && (
+            {activeProfile.isVaultOwner && (
               <button
                 id="toggle-downtime-sidebar-btn"
                 type="button"
@@ -875,7 +1375,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Streamlined 5-Tab Primary Navigation Bar */}
+        {/* Streamlined 5-Section Organization Navigation Bar (Work on workdays, Driving on off-days!) */}
         {visibleNavTabs.length > 1 && (
           <nav
             aria-label="Primary Command Center Modules"
@@ -883,9 +1383,24 @@ export default function App() {
           >
             <div className="max-w-[1380px] mx-auto px-5 sm:px-8 flex items-center gap-2 overflow-x-auto py-2.5">
               {visibleNavTabs.map((tab) => {
-                const Icon = tab.icon
+                const isWorkOrDrivingSlot = tab.id === 'work' || tab.id === 'driving'
                 const isActive =
-                  activeTab === tab.id || (tab.id === 'rhythm' && activeTab === 'calendar')
+                  activeTab === tab.id ||
+                  (tab.id === 'rhythm' && activeTab === 'calendar') ||
+                  (tab.id === 'journal' && activeTab === 'downtime') ||
+                  (isWorkOrDrivingSlot && (isWorkActive || isDrivingActive))
+                const DisplayIcon =
+                  isWorkOrDrivingSlot && isWorkActive
+                    ? Briefcase
+                    : isWorkOrDrivingSlot && isDrivingActive
+                      ? Car
+                      : tab.icon
+                const displayLabel =
+                  isWorkOrDrivingSlot && isWorkActive
+                    ? 'Work'
+                    : isWorkOrDrivingSlot && isDrivingActive
+                      ? 'Driving'
+                      : tab.label
                 return (
                   <button
                     key={tab.id}
@@ -899,8 +1414,8 @@ export default function App() {
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)]'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
-                    <span>{tab.label}</span>
+                    <DisplayIcon className={`w-4 h-4 ${isActive ? 'text-gold-300' : ''}`} />
+                    <span>{displayLabel}</span>
                   </button>
                 )
               })}
@@ -939,30 +1454,31 @@ export default function App() {
                   )
                   scheduleAutoDriveBackup()
                 }}
-                onSaveSettings={async (patch) => {
-                  const res = await api.saveSettings(patch)
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                  scheduleAutoDriveBackup()
-                }}
+                onSaveSettings={saveSettingsAndBackup}
               />
             ) : null}
 
+            {/* ============================================================== */}
+            {/* 1. CLEAN TODAY & WEEKLY RHYTHM SECTION                         */}
+            {/* ============================================================== */}
             {activeProfile.id !== 'donna' && (activeTab === 'rhythm' || activeTab === 'calendar') && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex p-1 rounded-2xl surface-card">
-                  <button
-                    id="subtab-today-rhythm"
-                    type="button"
-                    onClick={() => setActiveTab('rhythm')}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-                      activeTab === 'rhythm'
-                        ? 'bg-forest-800 text-white shadow-xs'
-                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                    }`}
-                  >
-                    <CalendarDays className={`w-4 h-4 ${activeTab === 'rhythm' ? 'text-gold-300' : ''}`} />
-                    Today &amp; Rhythm
-                  </button>
+                  {activeProfile.id === 'you' && (
+                    <button
+                      id="subtab-today-rhythm"
+                      type="button"
+                      onClick={() => setActiveTab('rhythm')}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                        activeTab === 'rhythm'
+                          ? 'bg-forest-800 text-white shadow-xs'
+                          : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <CalendarDays className={`w-4 h-4 ${activeTab === 'rhythm' ? 'text-gold-300' : ''}`} />
+                      Today &amp; Rhythm
+                    </button>
+                  )}
                   <button
                     id="subtab-all-calendars"
                     type="button"
@@ -996,7 +1512,7 @@ export default function App() {
                   onRefreshGoogle={() => refreshAllGoogleServices()}
                   onSyncAllToGoogleCalendar={handleSyncAllToGoogleCalendar}
                   onOpenGoogleHub={() => setShowGoogleHub(true)}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onNavigateTab={navigateToTab}
                   onSyncMbSession={handleManualSyncMbSession}
                   onSyncShift={handleManualSyncShift}
                   onSyncCouncilEvent={handleManualSyncCouncilEvent}
@@ -1005,38 +1521,21 @@ export default function App() {
 
                 <WeekAheadReadinessBanner
                   data={data}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
+                  onSaveSettings={saveSettingsAndBackup}
                 />
+
+                {renderSharedWeeklyRhythmModule('today_only')}
 
                 <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />
 
-                <DreambeansQuickWebBar onJumpToJournal={() => setActiveTab('journal')} />
+                <DreambeansQuickWebBar
+                  onJumpToJournal={() => {
+                    setJournalSubTab('journal')
+                    setActiveTab('journal')
+                  }}
+                />
 
-                {activeProfile.isVaultOwner && (
-                  <TodayClinicProviderQuickWebCard
-                    clinics={data.clinics}
-                    shifts={data.shifts}
-                    timeEntries={data.timeEntries || []}
-                    clinicPlaybooks={data.clinicPlaybooks || []}
-                    onSavePlaybook={async (clinicId, payload) => {
-                      const saved = await api.saveClinicPlaybook(clinicId, payload)
-                      setData((prev) => {
-                        if (!prev) return prev
-                        const next = [
-                          saved,
-                          ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
-                        ]
-                        const updated = { ...prev, clinicPlaybooks: next }
-                        scheduleAutoDriveBackup(updated)
-                        return updated
-                      })
-                    }}
-                  />
-                )}
+                <DailyGamePlanSmsAndStandByWebCard data={data} />
 
                 <DriveHomeBrainDumpWebCard
                   data={data}
@@ -1073,64 +1572,13 @@ export default function App() {
                     })
                     scheduleAutoDriveBackup()
                   }}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
+                  onSaveSettings={saveSettingsAndBackup}
                 />
-
-                <ClinicTrailStepAndFitnessWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                {activeProfile.isVaultOwner && <AnnualCommandDossierWebCard data={data} />}
 
                 <V4AdaptiveCommandDeckAndAskWebCard
                   data={data}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
-                />
-
-                <ThreeInOneOcrScannerWebCard
-                  clinics={data.clinics}
-                  settings={data.settings}
-                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                  onCreateShift={async (payload) => {
-                    const { shift, vehicles } = await api.createShift(payload)
-                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
-                    fromHere.add(shift.id)
-                    const savedSet = await api.saveSettings({
-                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            shifts: [shift, ...prev.shifts].sort((a, b) =>
-                              b.date.localeCompare(a.date)
-                            ),
-                            vehicles,
-                            settings: savedSet.settings,
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
+                  onSaveSettings={saveSettingsAndBackup}
+                  onNavigateTab={navigateToTab}
                 />
 
                 <TimeMachineSnapshotAndFamilyBeamWebCard
@@ -1140,376 +1588,10 @@ export default function App() {
                     setData(merged)
                   }}
                 />
-
-                <WeeklyRhythmModule
-                  guardrails={data.guardrails}
-                  meritBadges={data.meritBadges}
-                  scoutProgress={data.scoutProgress}
-                  mbSessions={data.mbSessions}
-                  councilEvents={data.councilEvents}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  shifts={data.shifts}
-                  clinics={data.clinics}
-                  familyItems={data.familyItems}
-                  googleEvents={googleEvents}
-                  syncedGeistKeys={syncedGeistKeys}
-                  autoSyncCalendar={autoSyncCalendar}
-                  onOpenGoogleHub={() => setShowGoogleHub(true)}
-                  onSyncMbSessionToGoogle={handleManualSyncMbSession}
-                  onSyncCouncilEventToGoogle={handleManualSyncCouncilEvent}
-                  onSyncShiftToGoogle={handleManualSyncShift}
-                  onSyncFamilyItemToGoogle={handleManualSyncFamilyItem}
-                  frontierFilterMode={data.settings.frontierFilterMode || 'dim'}
-                  onChangeFrontierFilter={async (mode) => {
-                    const res = await api.saveSettings({ frontierFilterMode: mode })
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                  }}
-                  onCreateSession={async (payload) => {
-                    const created = await api.createMbSession(payload)
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            mbSessions: [...prev.mbSessions, created].sort((a, b) =>
-                              `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
-                            ),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                    if (autoSyncCalendar) {
-                      const badge = data.meritBadges.find((b) => b.id === created.badge_id)
-                      const syncRes = await syncSingleMbSessionToGoogle(googleAccounts, created, badge, false)
-                      if (syncRes.syncedVia === 'oauth') {
-                        setGoogleStatus(
-                          `Booked & added '${badge?.name || created.badge_id} — ${created.scout_name}' to ${syncRes.accountEmail} Google Calendar!`
-                        )
-                        await refreshAllGoogleServices()
-                      }
-                    }
-                  }}
-                  onDeleteSession={async (id) => {
-                    const snapshot = data.mbSessions.find((s) => s.id === id)
-                    await api.deleteMbSession(id)
-                    setData((prev) =>
-                      prev ? { ...prev, mbSessions: prev.mbSessions.filter((s) => s.id !== id) } : prev
-                    )
-                    scheduleAutoDriveBackup()
-                    if (snapshot) {
-                      queueUndo(`Removed Merit Badge session (${snapshot.scout_name})`, async () => {
-                        const restored = await api.createMbSession({
-                          date: snapshot.date,
-                          start_time: snapshot.start_time,
-                          end_time: snapshot.end_time,
-                          scout_name: snapshot.scout_name,
-                          badge_id: snapshot.badge_id,
-                          format: snapshot.format,
-                          location_or_link: snapshot.location_or_link,
-                          notes: snapshot.notes,
-                        })
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                mbSessions: [...prev.mbSessions, restored].sort((a, b) =>
-                                  `${a.date}${a.start_time}`.localeCompare(`${b.date}${b.start_time}`)
-                                ),
-                              }
-                            : prev
-                        )
-                      })
-                    }
-                    if (await deleteCalendarEventBySyncKey(googleAccounts, `mb:${id}`)) {
-                      await refreshAllGoogleServices()
-                    }
-                  }}
-                  onCreateProgress={async (payload) => {
-                    const created = await api.createScoutProgress(payload)
-                    setData((prev) =>
-                      prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                  onUpdateProgress={async (id, payload) => {
-                    const updated = await api.updateScoutProgress(id, payload)
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            scoutProgress: prev.scoutProgress.map((p) => (p.id === id ? updated : p)),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                  onDeleteProgress={async (id) => {
-                    await api.deleteScoutProgress(id)
-                    setData((prev) =>
-                      prev
-                        ? { ...prev, scoutProgress: prev.scoutProgress.filter((p) => p.id !== id) }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                  onCreateCouncilEvent={async (payload) => {
-                    const created = await api.createCouncilEvent(payload)
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            councilEvents: [...prev.councilEvents, created].sort((a, b) =>
-                              a.date.localeCompare(b.date)
-                            ),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                    if (autoSyncCalendar) {
-                      const syncRes = await syncSingleCouncilEventToGoogle(googleAccounts, created, false)
-                      if (syncRes.syncedVia === 'oauth') {
-                        setGoogleStatus(`Added '${created.title}' to ${syncRes.accountEmail} Google Calendar!`)
-                        await refreshAllGoogleServices()
-                      }
-                    }
-                  }}
-                  onDeleteCouncilEvent={async (id) => {
-                    const snapshot = data.councilEvents.find((e) => e.id === id)
-                    await api.deleteCouncilEvent(id)
-                    setData((prev) =>
-                      prev
-                        ? { ...prev, councilEvents: prev.councilEvents.filter((e) => e.id !== id) }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                    if (snapshot) {
-                      queueUndo(`Removed event '${snapshot.title}'`, async () => {
-                        const restored = await api.createCouncilEvent({
-                          title: snapshot.title,
-                          date: snapshot.date,
-                          time: snapshot.time,
-                          district: snapshot.district,
-                          role_tag: snapshot.role_tag,
-                          location: snapshot.location,
-                          notes: snapshot.notes,
-                        })
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                councilEvents: [...prev.councilEvents, restored].sort((a, b) =>
-                                  a.date.localeCompare(b.date)
-                                ),
-                              }
-                            : prev
-                        )
-                      })
-                    }
-                    if (await deleteCalendarEventBySyncKey(googleAccounts, `council:${id}`)) {
-                      await refreshAllGoogleServices()
-                    }
-                  }}
-                />
-
-                <PartialBlueCardFollowUpWebCard
-                  meritBadges={data.meritBadges}
-                  scoutProgress={data.scoutProgress}
-                  mbSessions={data.mbSessions}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onTouchScoutToday={async (scout) => {
-                    const updated = await api.updateScoutProgress(scout.id, { notes: scout.notes })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            scoutProgress: prev.scoutProgress.map((p) => (p.id === scout.id ? updated : p)),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <div className="flex items-center justify-between gap-3 flex-wrap rounded-2xl surface-card border border-[var(--border-subtle)] px-4 py-3">
-                  <div>
-                    <div className="text-xs font-extrabold">Roundtable &amp; Camporee Pass</div>
-                    <div className="text-[11px] text-[var(--ink-secondary)]">
-                      Instant scannable QR card with your 18 Merit Badges &amp; Mon / Tue / Sat availability
-                    </div>
-                  </div>
-                  <FrontierScouterQrPassWebButton
-                    meritBadges={data.meritBadges}
-                    email={data.settings.defaultGoogleAccountEmail || 'Geisty3@gmail.com'}
-                  />
-                </div>
-
-                <EveningClinicToSidelineHandoffWebCard
-                  shifts={data.shifts}
-                  clinics={data.clinics}
-                  mbSessions={data.mbSessions}
-                  councilEvents={data.councilEvents}
-                  familyItems={data.familyItems}
-                  alyssaPhone={data.settings.alyssaPhone || ''}
-                />
-
-                <TabletopCounselingVisualAidsWebCard />
-
-                <ScoutMedComplianceAndCampoutWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <ScoutbookPlusYouthWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <FrontierUnitHealthWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <FrontierCommissionerCard
-                  logs={data.commissionerLogs || []}
-                  onSaveLog={async (payload) => {
-                    const saved = await api.saveCommissionerLog(payload)
-                    setData((prev) => {
-                      if (!prev) return prev
-                      const next = [
-                        saved,
-                        ...(prev.commissionerLogs || []).filter((l) => l.id !== saved.id),
-                      ].sort((a, b) => b.contact_date.localeCompare(a.contact_date))
-                      const updated = { ...prev, commissionerLogs: next }
-                      scheduleAutoDriveBackup(updated)
-                      return updated
-                    })
-                  }}
-                  onDeleteLog={async (id) => {
-                    await api.deleteCommissionerLog(id)
-                    setData((prev) => {
-                      if (!prev) return prev
-                      const updated = {
-                        ...prev,
-                        commissionerLogs: (prev.commissionerLogs || []).filter((l) => l.id !== id),
-                      }
-                      scheduleAutoDriveBackup(updated)
-                      return updated
-                    })
-                  }}
-                />
-
-                <ScoutingVolunteerTaxMileageWebCard
-                  settings={data.settings}
-                  vehicles={data.vehicles}
-                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onAdjustVehicleOdometer={async (vehicleId, deltaMiles) => {
-                    const veh = data.vehicles.find((v) => v.id === vehicleId)
-                    if (!veh) return
-                    const nextOdo = Math.max(0, veh.odometer + deltaMiles)
-                    const savedVeh = await api.updateVehicle(vehicleId, { odometer: nextOdo })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            vehicles: prev.vehicles.map((v) => (v.id === vehicleId ? savedVeh : v)),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <DailyGamePlanSmsAndStandByWebCard data={data} />
-
-                <MeritBadgeSessionRunnerWebCard
-                  meritBadges={data.meritBadges}
-                  scoutProgress={data.scoutProgress}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onCreateOrUpdateScoutProgress={async (payload) => {
-                    if (payload.existingId) {
-                      const saved = await api.updateScoutProgress(payload.existingId, {
-                        status: payload.status,
-                        prereqs_done: payload.prereqs_done,
-                        notes: payload.notes,
-                        troop: payload.troop,
-                      })
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              scoutProgress: prev.scoutProgress.map((s) =>
-                                s.id === saved.id ? saved : s
-                              ),
-                            }
-                          : prev
-                      )
-                    } else {
-                      const created = await api.createScoutProgress({
-                        badge_id: payload.badge_id,
-                        scout_name: payload.scout_name,
-                        troop: payload.troop,
-                        status: payload.status,
-                        prereqs_done: payload.prereqs_done,
-                        notes: payload.notes,
-                      })
-                      setData((prev) =>
-                        prev
-                          ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] }
-                          : prev
-                      )
-                    }
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <div className="mt-6">
-                  <EagleProjectWorkbookAndThreePartBlueCardWebCard
-                    meritBadges={data.meritBadges}
-                    scoutProgress={data.scoutProgress}
-                    settings={data.settings}
-                    showBlueCardStudio={true}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                      scheduleAutoDriveBackup()
-                    }}
-                  />
-                </div>
               </>
             )}
 
-            {activeTab === 'calendar' && (
+            {activeProfile.id !== 'donna' && activeTab === 'calendar' && (
               <UnifiedCalendarModule
                 data={data}
                 googleEvents={googleEvents}
@@ -1599,301 +1681,250 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'clock' && (
-              <>
-                <ForgotClockOutGuardrailWebBanner
-                  timeEntries={data.timeEntries || []}
-                  shifts={data.shifts}
-                  clinics={data.clinics}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onBackdateClockOut={async (entry, endTime24, breakMinutes) => {
-                    const inEpoch =
-                      entry.clock_in_epoch_ms ||
-                      parseDateAndHhMmToEpochMs(entry.date, entry.clock_in_time || '08:00')
-                    let outEpoch = parseDateAndHhMmToEpochMs(entry.date, endTime24)
-                    if (outEpoch <= inEpoch) outEpoch += 24 * 3600_000
-                    const saved = await api.updateTimeEntry(entry.id, {
-                      clock_out_time: endTime24,
-                      clock_out_epoch_ms: outEpoch,
-                      break_minutes: Math.max(0, breakMinutes),
-                      break_start_epoch_ms: 0,
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            timeEntries: (prev.timeEntries || []).map((e) =>
-                              e.id === entry.id ? saved : e
-                            ),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                />
+            {/* ============================================================== */}
+            {/* 2. DEDICATED WORK SECTION (DERMATOLOGY PARTNERS)               */}
+            {/* ============================================================== */}
+            {activeProfile.isVaultOwner && isWorkActive && (
+              <div className="space-y-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
+                    {(
+                      [
+                        ['clock', 'Clock & Hours'],
+                        ['shifts', 'Shifts & 51 Clinics'],
+                        ['pay', 'Pay & Tax'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setWorkSubTab(key)}
+                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                          workSubTab === key
+                            ? 'bg-forest-800 text-white shadow-xs'
+                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
 
-                <TimeClockModule
-                clinics={data.clinics}
-                shifts={data.shifts}
-                timeEntries={data.timeEntries || []}
-                clinicPlaybooks={data.clinicPlaybooks || []}
-                settings={data.settings}
-                activeVehicleName={
-                  data.vehicles.find((v) => v.id === (data.settings.activeVehicleId || 'kia-2023'))?.name ||
-                  'My 2023 Kia Soul'
-                }
-                onSaveSettings={async (patch) => {
-                  const res = await api.saveSettings(patch)
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                }}
-                onSavePlaybook={async (clinicId, payload) => {
-                  const saved = await api.saveClinicPlaybook(clinicId, payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const next = [
-                      saved,
-                      ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
-                    ]
-                    const updated = { ...prev, clinicPlaybooks: next }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                }}
-                onCreateTimeEntry={async (payload) => {
-                  const created = await api.createTimeEntry(payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const next = [created, ...(prev.timeEntries || []).filter((e) => e.id !== created.id)].sort(
-                      (a, b) =>
-                        b.date.localeCompare(a.date) ||
-                        (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
-                        b.clock_in_time.localeCompare(a.clock_in_time)
-                    )
-                    const updated = { ...prev, timeEntries: next }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                  return created
-                }}
-                onUpdateTimeEntry={async (id, payload) => {
-                  const saved = await api.updateTimeEntry(id, payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const next = (prev.timeEntries || [])
-                      .map((e) => (e.id === id ? saved : e))
-                      .sort(
-                        (a, b) =>
-                          b.date.localeCompare(a.date) ||
-                          (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
-                          b.clock_in_time.localeCompare(a.clock_in_time)
-                      )
-                    const updated = { ...prev, timeEntries: next }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                  return saved
-                }}
-                onDeleteTimeEntry={async (id) => {
-                  const snapshot = (data.timeEntries || []).find((e) => e.id === id)
-                  await api.deleteTimeEntry(id)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const updated = {
-                      ...prev,
-                      timeEntries: (prev.timeEntries || []).filter((e) => e.id !== id),
-                    }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                  if (snapshot) {
-                    queueUndo(`Removed timesheet entry (${snapshot.date})`, async () => {
-                      const restored = await api.createTimeEntry(snapshot)
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              timeEntries: [
-                                restored,
-                                ...(prev.timeEntries || []).filter((e) => e.id !== restored.id),
-                              ].sort((a, b) => b.date.localeCompare(a.date)),
-                            }
-                          : prev
-                      )
-                    })
-                  }
-                }}
-                onAutoApplyShiftMileageOnClockOut={async ({ date, clinic_id, start_time, end_time }) => {
-                  const existingShift = data.shifts.find(
-                    (s) => s.date === date && s.clinic_id === clinic_id
-                  )
-                  if (existingShift) {
-                    if (!existingShift.mileage_applied) {
-                      const { shift, vehicles } = await api.applyShiftMileage(existingShift.id)
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              shifts: prev.shifts.map((s) => (s.id === shift.id ? shift : s)),
-                              vehicles,
-                            }
-                          : prev
-                      )
-                    }
-                  } else {
-                    const { shift, vehicles } = await api.createShift({
-                      date,
-                      clinic_id,
-                      start_time,
-                      end_time,
-                      buffer_minutes: 15,
-                      vehicle_id: data.settings.activeVehicleId || 'kia-2023',
-                      apply_mileage: true,
-                      notes: 'Auto-logged from Time Clock',
-                    })
-                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
-                    fromHere.add(shift.id)
-                    const savedSet = await api.saveSettings({
-                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
-                            vehicles,
-                            settings: savedSet.settings,
-                          }
-                        : prev
-                    )
-                  }
-                }}
-              />
-              </>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('driving')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl surface-card text-xs font-bold text-forest-800 dark:text-gold-300 hover:bg-[var(--surface-muted)]"
+                  >
+                    <Car className="w-3.5 h-3.5" />
+                    Driving &amp; Kia →
+                  </button>
+                </div>
 
-            {(activeTab === 'clock' || activeTab === 'commute') && (
-              <div className="my-6 space-y-6">
-                <GpsAutoClockAndShiftMileageLinkerWebCard
-                  clinics={data.clinics}
-                  timeEntries={data.timeEntries || []}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <PaidLeaveAndPtoWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <BiweeklyPayAndMileageAuditWebCard
-                  timeEntries={data.timeEntries || []}
-                  shifts={data.shifts}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <NetPayForecasterAndExpensePacketWebCard
-                  timeEntries={data.timeEntries || []}
-                  shifts={data.shifts}
-                  clinics={data.clinics}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                {activeTab === 'commute' && (
-                  <>
-                    <DualKiaGloveboxAndFuelMpgWebCard
-                      vehicles={data.vehicles}
-                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                {workSubTab === 'clock' && (
+                  <div className="space-y-6">
+                    <ForgotClockOutGuardrailWebBanner
+                      timeEntries={data.timeEntries || []}
+                      shifts={data.shifts}
+                      clinics={data.clinics}
                       settings={data.settings}
-                      onSaveSettings={async (patch) => {
-                        const res = await api.saveSettings(patch)
-                        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      onSaveSettings={saveSettingsAndBackup}
+                      onBackdateClockOut={async (entry, endTime24, breakMinutes) => {
+                        const inEpoch =
+                          entry.clock_in_epoch_ms ||
+                          parseDateAndHhMmToEpochMs(entry.date, entry.clock_in_time || '08:00')
+                        let outEpoch = parseDateAndHhMmToEpochMs(entry.date, endTime24)
+                        if (outEpoch <= inEpoch) outEpoch += 24 * 3600_000
+                        const saved = await api.updateTimeEntry(entry.id, {
+                          clock_out_time: endTime24,
+                          clock_out_epoch_ms: outEpoch,
+                          break_minutes: Math.max(0, breakMinutes),
+                          break_start_epoch_ms: 0,
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                timeEntries: (prev.timeEntries || []).map((e) =>
+                                  e.id === entry.id ? saved : e
+                                ),
+                              }
+                            : prev
+                        )
                         scheduleAutoDriveBackup()
                       }}
                     />
 
-                    <Clinic51CoverageAnalyticsWebCard
+                    <TimeClockModule
                       clinics={data.clinics}
                       shifts={data.shifts}
                       timeEntries={data.timeEntries || []}
+                      clinicPlaybooks={data.clinicPlaybooks || []}
+                      settings={data.settings}
+                      activeVehicleName={
+                        data.vehicles.find((v) => v.id === (data.settings.activeVehicleId || 'kia-2023'))?.name ||
+                        'My 2023 Kia Soul'
+                      }
+                      onSaveSettings={async (patch) => {
+                        const res = await api.saveSettings(patch)
+                        setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                      }}
+                      onSavePlaybook={async (clinicId, payload) => {
+                        const saved = await api.saveClinicPlaybook(clinicId, payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = [
+                            saved,
+                            ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                          ]
+                          const updated = { ...prev, clinicPlaybooks: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                      }}
+                      onCreateTimeEntry={async (payload) => {
+                        const created = await api.createTimeEntry(payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = [
+                            created,
+                            ...(prev.timeEntries || []).filter((e) => e.id !== created.id),
+                          ].sort(
+                            (a, b) =>
+                              b.date.localeCompare(a.date) ||
+                              (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+                              b.clock_in_time.localeCompare(a.clock_in_time)
+                          )
+                          const updated = { ...prev, timeEntries: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                        return created
+                      }}
+                      onUpdateTimeEntry={async (id, payload) => {
+                        const saved = await api.updateTimeEntry(id, payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = (prev.timeEntries || [])
+                            .map((e) => (e.id === id ? saved : e))
+                            .sort(
+                              (a, b) =>
+                                b.date.localeCompare(a.date) ||
+                                (b.clock_in_epoch_ms || 0) - (a.clock_in_epoch_ms || 0) ||
+                                b.clock_in_time.localeCompare(a.clock_in_time)
+                            )
+                          const updated = { ...prev, timeEntries: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                        return saved
+                      }}
+                      onDeleteTimeEntry={async (id) => {
+                        const snapshot = (data.timeEntries || []).find((e) => e.id === id)
+                        await api.deleteTimeEntry(id)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const updated = {
+                            ...prev,
+                            timeEntries: (prev.timeEntries || []).filter((e) => e.id !== id),
+                          }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                        if (snapshot) {
+                          queueUndo(`Removed timesheet entry (${snapshot.date})`, async () => {
+                            const restored = await api.createTimeEntry(snapshot)
+                            setData((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    timeEntries: [
+                                      restored,
+                                      ...(prev.timeEntries || []).filter((e) => e.id !== restored.id),
+                                    ].sort((a, b) => b.date.localeCompare(a.date)),
+                                  }
+                                : prev
+                            )
+                          })
+                        }
+                      }}
+                      onAutoApplyShiftMileageOnClockOut={async ({ date, clinic_id, start_time, end_time }) => {
+                        const existingShift = data.shifts.find(
+                          (s) => s.date === date && s.clinic_id === clinic_id
+                        )
+                        if (existingShift) {
+                          if (!existingShift.mileage_applied) {
+                            const { shift, vehicles } = await api.applyShiftMileage(existingShift.id)
+                            setData((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    shifts: prev.shifts.map((s) => (s.id === shift.id ? shift : s)),
+                                    vehicles,
+                                  }
+                                : prev
+                            )
+                          }
+                        } else {
+                          const { shift, vehicles } = await api.createShift({
+                            date,
+                            clinic_id,
+                            start_time,
+                            end_time,
+                            buffer_minutes: 15,
+                            vehicle_id: data.settings.activeVehicleId || 'kia-2023',
+                            apply_mileage: true,
+                            notes: 'Auto-logged from Time Clock',
+                          })
+                          const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                          fromHere.add(shift.id)
+                          const savedSet = await api.saveSettings({
+                            reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                          })
+                          setData((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  shifts: [shift, ...prev.shifts].sort((a, b) => b.date.localeCompare(a.date)),
+                                  vehicles,
+                                  settings: savedSet.settings,
+                                }
+                              : prev
+                          )
+                        }
+                      }}
                     />
-                  </>
+
+                    <GpsAutoClockAndShiftMileageLinkerWebCard
+                      clinics={data.clinics}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <TodayClinicProviderQuickWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      clinicPlaybooks={data.clinicPlaybooks || []}
+                      onSavePlaybook={async (clinicId, payload) => {
+                        const saved = await api.saveClinicPlaybook(clinicId, payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = [
+                            saved,
+                            ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
+                          ]
+                          const updated = { ...prev, clinicPlaybooks: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                      }}
+                    />
+                  </div>
                 )}
 
-                <PaystubReconcilerWebCard
-                  timeEntries={data.timeEntries || []}
-                  shifts={data.shifts}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <DermClinicalPocketWebCard
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <YearEndTaxPayrollScoutingCloseoutWebCard
-                  shifts={data.shifts}
-                  timeEntries={data.timeEntries || []}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                />
-
-                <AnnualCommandDossierWebCard data={data} />
-              </div>
-            )}
-
-            {activeTab === 'commute' && (
-              <>
-                <div className="mb-6 space-y-6">
-                  <KiaDashCockpitAndParkedPinWebCard
-                    clinics={data.clinics}
-                    shifts={data.shifts}
-                    familyItems={data.familyItems}
-                    settings={data.settings}
-                    activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                      scheduleAutoDriveBackup()
-                    }}
-                  />
-
-                  {activeProfile.isVaultOwner && (
+                {workSubTab === 'shifts' && (
+                  <div className="space-y-6">
                     <MonthlyClinicRotationPainterWebCard
                       clinics={data.clinics}
                       shifts={data.shifts}
@@ -1953,8 +1984,157 @@ export default function App() {
                         return payloads.length
                       }}
                     />
+
+                    {renderSharedClinicCommuteModule('work_shifts')}
+
+                    <SplitFloatDayWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      onCreateSplitShift={async (payload) => {
+                        const { shift, vehicles } = await api.createShift(payload)
+                        const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                        fromHere.add(shift.id)
+                        const savedSet = await api.saveSettings({
+                          reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                shifts: [shift, ...prev.shifts].sort((a, b) =>
+                                  b.date.localeCompare(a.date)
+                                ),
+                                vehicles,
+                                settings: savedSet.settings,
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+
+                    <ThreeInOneOcrScannerWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      onCreateShift={async (payload) => {
+                        const { shift, vehicles } = await api.createShift(payload)
+                        const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                        fromHere.add(shift.id)
+                        const savedSet = await api.saveSettings({
+                          reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                        })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                shifts: [shift, ...prev.shifts].sort((a, b) =>
+                                  b.date.localeCompare(a.date)
+                                ),
+                                vehicles,
+                                settings: savedSet.settings,
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <Clinic51CoverageAnalyticsWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                    />
+
+                    <DermClinicalPocketWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+                  </div>
+                )}
+
+                {workSubTab === 'pay' && (
+                  <div className="space-y-6">
+                    {renderSharedClinicCommuteModule('work_pay')}
+
+                    <BiweeklyPayAndMileageAuditWebCard
+                      timeEntries={data.timeEntries || []}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <PaystubReconcilerWebCard
+                      timeEntries={data.timeEntries || []}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <PaidLeaveAndPtoWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <NetPayForecasterAndExpensePacketWebCard
+                      timeEntries={data.timeEntries || []}
+                      shifts={data.shifts}
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <YearEndTaxPayrollScoutingCloseoutWebCard
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <AnnualCommandDossierWebCard data={data} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* 3. DEDICATED DRIVING SECTION (AUTO-PROMOTED ON NON-WORK DAYS!) */}
+            {/* ============================================================== */}
+            {activeProfile.id !== 'donna' && isDrivingActive && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-forest-800 text-white text-xs font-extrabold">
+                    <Car className="w-4 h-4 text-gold-300" />
+                    {!isWorkDayToday && activeProfile.isVaultOwner
+                      ? 'Off-Day Driving & Kia Mode'
+                      : 'Driving & Dual-Kia Garage'}
+                  </span>
+
+                  {activeProfile.isVaultOwner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWorkSubTab('shifts')
+                        setActiveTab('work')
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl surface-card text-xs font-bold text-forest-800 dark:text-gold-300 hover:bg-[var(--surface-muted)]"
+                    >
+                      <Briefcase className="w-3.5 h-3.5" />
+                      Work &amp; Shifts →
+                    </button>
                   )}
                 </div>
+
+                <KiaDashCockpitAndParkedPinWebCard
+                  clinics={data.clinics}
+                  shifts={data.shifts}
+                  familyItems={data.familyItems}
+                  settings={data.settings}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
 
                 <WebGpsRouteAndMileageCard
                   clinics={data.clinics}
@@ -1986,11 +2166,7 @@ export default function App() {
                     )
                     scheduleAutoDriveBackup()
                   }}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
+                  onSaveSettings={saveSettingsAndBackup}
                   onAdjustVehicleOdometer={async (vehicleId, deltaMiles) => {
                     const veh = data.vehicles.find((v) => v.id === vehicleId)
                     if (!veh) return
@@ -2008,330 +2184,250 @@ export default function App() {
                   }}
                 />
 
-                <div className="my-6 space-y-6">
-                  <PaWeatherLearnedLeaveByAndNavWebCard
-                    clinics={data.clinics}
-                    shifts={data.shifts}
-                    settings={data.settings}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                      scheduleAutoDriveBackup()
-                    }}
-                  />
-
-                  <CorridorOnTheWayHomeErrandRadarWebCard
-                    clinics={data.clinics}
-                    shifts={data.shifts}
-                    timeEntries={data.timeEntries || []}
-                    familyItems={data.familyItems}
-                    settings={data.settings}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                      scheduleAutoDriveBackup()
-                    }}
-                  />
-                </div>
-
-                <SplitFloatDayWebCard
+                <PaWeatherLearnedLeaveByAndNavWebCard
                   clinics={data.clinics}
+                  shifts={data.shifts}
                   settings={data.settings}
-                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                  onCreateSplitShift={async (payload) => {
-                    const { shift, vehicles } = await api.createShift(payload)
-                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
-                    fromHere.add(shift.id)
-                    const savedSet = await api.saveSettings({
-                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            shifts: [shift, ...prev.shifts].sort((a, b) =>
-                              b.date.localeCompare(a.date)
-                            ),
-                            vehicles,
-                            settings: savedSet.settings,
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
+                  onSaveSettings={saveSettingsAndBackup}
                 />
 
-                <ClinicCommuteModule
-                clinics={data.clinics}
-                shifts={data.shifts}
-                vehicles={data.vehicles}
-                serviceLogs={data.serviceLogs}
-                activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                clinicPlaybooks={data.clinicPlaybooks || []}
-                credentials={data.credentials || []}
-                settings={data.settings}
-                onSaveSettings={async (patch) => {
-                  const res = await api.saveSettings(patch)
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                }}
-                onSavePlaybook={async (clinicId, payload) => {
-                  const saved = await api.saveClinicPlaybook(clinicId, payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const next = [
-                      saved,
-                      ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
-                    ]
-                    const updated = { ...prev, clinicPlaybooks: next }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                }}
-                onSaveCredential={async (payload) => {
-                  const saved = await api.saveCredential(payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const list = prev.credentials || []
-                    const exists = list.some((c) => c.id === saved.id)
-                    const next = exists
-                      ? list.map((c) => (c.id === saved.id ? saved : c))
-                      : [...list, saved]
-                    const updated = { ...prev, credentials: next }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                }}
-                onDeleteCredential={async (id) => {
-                  await api.deleteCredential(id)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const updated = {
-                      ...prev,
-                      credentials: (prev.credentials || []).filter((c) => c.id !== id),
-                    }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                }}
-                syncedGeistKeys={syncedGeistKeys}
-                onSyncShiftToGoogle={handleManualSyncShift}
-                onSelectVehicle={async (vehicleId) => {
-                  const res = await api.saveSettings({ activeVehicleId: vehicleId })
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                }}
-                onCreateShift={async (payload) => {
-                  const { shift, vehicles } = await api.createShift(payload)
-                  const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
-                  fromHere.add(shift.id)
-                  const savedSet = await api.saveSettings({
-                    reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
-                  })
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          shifts: [shift, ...prev.shifts].sort((a, b) =>
-                            b.date.localeCompare(a.date)
-                          ),
-                          vehicles,
-                          settings: savedSet.settings,
-                        }
-                      : prev
-                  )
-                  if (autoSyncCalendar) {
-                    const clinic = data.clinics.find((c) => c.id === shift.clinic_id)
-                    const syncRes = await syncSingleShiftToGoogle(googleAccounts, shift, clinic, false)
-                    if (syncRes.syncedVia === 'oauth') {
-                      setGoogleStatus(
-                        `Logged & added ${clinic?.name || shift.clinic_id} shift to ${syncRes.accountEmail} Google Calendar!`
-                      )
-                      await refreshAllGoogleServices()
-                    }
-                  }
-                }}
-                onApplyShiftMileage={async (shiftId) => {
-                  const { shift, vehicles } = await api.applyShiftMileage(shiftId)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          shifts: prev.shifts.map((s) => (s.id === shiftId ? shift : s)),
-                          vehicles,
-                        }
-                      : prev
-                  )
-                }}
-                timeEntries={data.timeEntries || []}
-                onUpdateShift={async (shiftId, payload) => {
-                  const { shift, vehicles } = await api.updateShift(shiftId, payload)
-                  setData((prev) => {
-                    if (!prev) return prev
-                    const updated = {
-                      ...prev,
-                      shifts: prev.shifts
-                        .map((s) => (s.id === shiftId ? shift : s))
-                        .sort((a, b) => b.date.localeCompare(a.date)),
-                      vehicles,
-                    }
-                    scheduleAutoDriveBackup(updated)
-                    return updated
-                  })
-                }}
-                onSyncTimeClockForShift={async ({
-                  oldDate,
-                  oldClinicId,
-                  date,
-                  clinic_id,
-                  start_time,
-                  end_time,
-                  break_minutes,
-                  notes,
-                }) => {
-                  const existingPunch =
-                    (data.timeEntries || []).find(
-                      (e) => e.date === oldDate && e.clinic_id === oldClinicId
-                    ) ||
-                    (data.timeEntries || []).find(
-                      (e) => e.date === date && e.clinic_id === clinic_id
-                    )
-                  const inEpoch = parseDateAndHhMmToEpochMs(date, start_time)
-                  let outEpoch = parseDateAndHhMmToEpochMs(date, end_time)
-                  if (outEpoch > 0 && outEpoch < inEpoch) outEpoch += 24 * 3600_000
-                  if (existingPunch) {
-                    const saved = await api.updateTimeEntry(existingPunch.id, {
-                      date,
-                      clinic_id,
-                      clock_in_time: start_time,
-                      clock_out_time: end_time,
-                      clock_in_epoch_ms: inEpoch,
-                      clock_out_epoch_ms: outEpoch,
-                      notes: notes || existingPunch.notes,
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            timeEntries: (prev.timeEntries || []).map((e) =>
-                              e.id === saved.id ? saved : e
-                            ),
-                          }
-                        : prev
-                    )
-                  } else {
-                    const created = await api.createTimeEntry({
-                      date,
-                      clinic_id,
-                      clock_in_time: start_time,
-                      clock_out_time: end_time,
-                      clock_in_epoch_ms: inEpoch,
-                      clock_out_epoch_ms: outEpoch,
-                      break_minutes,
-                      break_start_epoch_ms: 0,
-                      notes,
-                    })
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            timeEntries: [created, ...(prev.timeEntries || [])].sort((a, b) =>
-                              b.date.localeCompare(a.date)
-                            ),
-                          }
-                        : prev
-                    )
-                  }
-                }}
-                onDeleteShift={async (shiftId) => {
-                  const snapshot = data.shifts.find((s) => s.id === shiftId)
-                  const delRes = await api.deleteShift(shiftId)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          shifts: prev.shifts.filter((s) => s.id !== shiftId),
-                          vehicles: delRes.vehicles || prev.vehicles,
-                        }
-                      : prev
-                  )
-                  if (snapshot) {
-                    queueUndo(`Removed clinic shift (${snapshot.date})`, async () => {
-                      const { shift, vehicles } = await api.createShift({
-                        date: snapshot.date,
-                        clinic_id: snapshot.clinic_id,
-                        start_time: snapshot.start_time,
-                        end_time: snapshot.end_time,
-                        buffer_minutes: snapshot.buffer_minutes,
-                        vehicle_id: snapshot.vehicle_id,
-                        apply_mileage: false,
-                        notes: snapshot.notes,
-                      })
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              shifts: [shift, ...prev.shifts].sort((a, b) =>
-                                b.date.localeCompare(a.date)
-                              ),
-                              vehicles,
-                            }
-                          : prev
-                      )
-                    })
-                  }
-                  if (await deleteCalendarEventBySyncKey(googleAccounts, `shift:${shiftId}`)) {
-                    await refreshAllGoogleServices()
-                  }
-                }}
-                onUpdateVehicle={async (id, patch) => {
-                  const updated = await api.updateVehicle(id, patch)
-                  setData((prev) =>
-                    prev
-                      ? { ...prev, vehicles: prev.vehicles.map((v) => (v.id === id ? updated : v)) }
-                      : prev
-                  )
-                }}
-                onAddServiceLog={async (payload) => {
-                  const { log, vehicles } = await api.addServiceLog(payload)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          serviceLogs: [log, ...prev.serviceLogs],
-                          vehicles,
-                        }
-                      : prev
-                  )
-                }}
-              />
+                <CorridorOnTheWayHomeErrandRadarWebCard
+                  clinics={data.clinics}
+                  shifts={data.shifts}
+                  timeEntries={data.timeEntries || []}
+                  familyItems={data.familyItems}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
 
-              <ScoutingVolunteerTaxMileageWebCard
-                settings={data.settings}
-                vehicles={data.vehicles}
-                activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
-                onSaveSettings={async (patch) => {
-                  const res = await api.saveSettings(patch)
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                  scheduleAutoDriveBackup()
-                }}
-                onAdjustVehicleOdometer={async (vehicleId, deltaMiles) => {
-                  const veh = data.vehicles.find((v) => v.id === vehicleId)
-                  if (!veh) return
-                  const nextOdo = Math.max(0, veh.odometer + deltaMiles)
-                  const savedVeh = await api.updateVehicle(vehicleId, { odometer: nextOdo })
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          vehicles: prev.vehicles.map((v) => (v.id === vehicleId ? savedVeh : v)),
-                        }
-                      : prev
-                  )
-                  scheduleAutoDriveBackup()
-                }}
-              />
-              </>
+                {renderSharedClinicCommuteModule('driving')}
+
+                <DualKiaGloveboxAndFuelMpgWebCard
+                  vehicles={data.vehicles}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
+              </div>
             )}
 
+            {/* ============================================================== */}
+            {/* 4. DEDICATED SCOUTING SECTION (CHAD + AUBREE & CHASE)          */}
+            {/* ============================================================== */}
+            {activeProfile.id !== 'donna' && isScoutingActive && (
+              <div className="space-y-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
+                    {(activeProfile.id === 'you'
+                      ? ([
+                          ['badges', '18 Merit Badges'],
+                          ['kids', "Kids' Scouting (Aubree & Chase)"],
+                          ['frontier', 'Frontier & Council'],
+                        ] as const)
+                      : ([
+                          ['kids', "Kids' Scouting (Aubree & Chase)"],
+                          ['badges', '18 Merit Badges'],
+                          ['frontier', 'Frontier & Council'],
+                        ] as const)
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setScoutingSubTab(key)}
+                        className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                          scoutingSubTab === key
+                            ? 'bg-forest-800 text-white shadow-xs'
+                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {scoutingSubTab === 'badges' && (
+                  <div className="space-y-6">
+                    {renderSharedWeeklyRhythmModule('scouting_badges')}
+
+                    <MeritBadgeSessionRunnerWebCard
+                      meritBadges={data.meritBadges}
+                      scoutProgress={data.scoutProgress}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onCreateOrUpdateScoutProgress={async (payload) => {
+                        if (payload.existingId) {
+                          const saved = await api.updateScoutProgress(payload.existingId, {
+                            status: payload.status,
+                            prereqs_done: payload.prereqs_done,
+                            notes: payload.notes,
+                            troop: payload.troop,
+                          })
+                          setData((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  scoutProgress: prev.scoutProgress.map((s) =>
+                                    s.id === saved.id ? saved : s
+                                  ),
+                                }
+                              : prev
+                          )
+                        } else {
+                          const created = await api.createScoutProgress({
+                            badge_id: payload.badge_id,
+                            scout_name: payload.scout_name,
+                            troop: payload.troop,
+                            status: payload.status,
+                            prereqs_done: payload.prereqs_done,
+                            notes: payload.notes,
+                          })
+                          setData((prev) =>
+                            prev
+                              ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] }
+                              : prev
+                          )
+                        }
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+
+                    <EagleProjectWorkbookAndThreePartBlueCardWebCard
+                      meritBadges={data.meritBadges}
+                      scoutProgress={data.scoutProgress}
+                      settings={data.settings}
+                      showBlueCardStudio={true}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <PartialBlueCardFollowUpWebCard
+                      meritBadges={data.meritBadges}
+                      scoutProgress={data.scoutProgress}
+                      mbSessions={data.mbSessions}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onTouchScoutToday={async (scout) => {
+                        const updated = await api.updateScoutProgress(scout.id, { notes: scout.notes })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                scoutProgress: prev.scoutProgress.map((p) =>
+                                  p.id === scout.id ? updated : p
+                                ),
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+
+                    <TabletopCounselingVisualAidsWebCard />
+
+                    <ClinicTrailStepAndFitnessWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+                  </div>
+                )}
+
+                {scoutingSubTab === 'kids' && (
+                  <KidsScoutingWebPanel
+                    data={data}
+                    activeProfile={activeProfile}
+                    onSaveSettings={saveSettingsAndBackup}
+                  />
+                )}
+
+                {scoutingSubTab === 'frontier' && (
+                  <div className="space-y-6">
+                    {renderSharedWeeklyRhythmModule('scouting_frontier')}
+
+                    <div className="flex items-center justify-between gap-3 flex-wrap rounded-2xl surface-card border border-[var(--border-subtle)] px-4 py-3">
+                      <div>
+                        <div className="text-xs font-extrabold">Roundtable &amp; Camporee Pass</div>
+                        <div className="text-[11px] text-[var(--ink-secondary)]">
+                          Instant scannable QR card with your 18 Merit Badges &amp; Mon / Tue / Sat availability
+                        </div>
+                      </div>
+                      <FrontierScouterQrPassWebButton
+                        meritBadges={data.meritBadges}
+                        email={data.settings.defaultGoogleAccountEmail || 'Geisty3@gmail.com'}
+                      />
+                    </div>
+
+                    <FrontierUnitHealthWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <FrontierCommissionerCard
+                      logs={data.commissionerLogs || []}
+                      onSaveLog={async (payload) => {
+                        const saved = await api.saveCommissionerLog(payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = [
+                            saved,
+                            ...(prev.commissionerLogs || []).filter((l) => l.id !== saved.id),
+                          ].sort((a, b) => b.contact_date.localeCompare(a.contact_date))
+                          const updated = { ...prev, commissionerLogs: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                      }}
+                      onDeleteLog={async (id) => {
+                        await api.deleteCommissionerLog(id)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const updated = {
+                            ...prev,
+                            commissionerLogs: (prev.commissionerLogs || []).filter(
+                              (l) => l.id !== id
+                            ),
+                          }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                      }}
+                    />
+
+                    <ScoutMedComplianceAndCampoutWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <ScoutingVolunteerTaxMileageWebCard
+                      settings={data.settings}
+                      vehicles={data.vehicles}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onAdjustVehicleOdometer={async (vehicleId, deltaMiles) => {
+                        const veh = data.vehicles.find((v) => v.id === vehicleId)
+                        if (!veh) return
+                        const nextOdo = Math.max(0, veh.odometer + deltaMiles)
+                        const savedVeh = await api.updateVehicle(vehicleId, { odometer: nextOdo })
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                vehicles: prev.vehicles.map((v) =>
+                                  v.id === vehicleId ? savedVeh : v
+                                ),
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* 5. PURE FAMILY & HOME SECTION                                  */}
+            {/* ============================================================== */}
             {activeProfile.id !== 'donna' && activeTab === 'family' && (
               <FamilyHubModule
                 items={data.familyItems}
@@ -2341,7 +2437,11 @@ export default function App() {
                 onOpenGarage={async () => {
                   const res = await api.saveSettings({ activeVehicleId: 'kia-2016' })
                   setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                  setActiveTab('commute')
+                  setActiveTab('driving')
+                }}
+                onOpenScouting={() => {
+                  setScoutingSubTab('kids')
+                  setActiveTab('scouting')
                 }}
                 hasDriveAccount={googleAccounts.some((a) => a.syncDrive && isAccountTokenActive(a))}
                 syncingCloudRoom={syncingCloudRoom}
@@ -2420,103 +2520,86 @@ export default function App() {
                     await refreshAllGoogleServices()
                   }
                 }}
-                onSaveSettings={async (patch) => {
-                  const res = await api.saveSettings(patch)
-                  setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                  scheduleAutoDriveBackup()
-                }}
+                onSaveSettings={saveSettingsAndBackup}
               />
             )}
 
-            {activeProfile.id !== 'donna' && activeTab === 'journal' && (
-              data.settings.vaultPin && !vaultUnlocked ? (
-                <PrivateVaultPinGateCard
-                  savedPin={data.settings.vaultPin}
-                  onUnlocked={() => setVaultUnlocked(true)}
-                />
-              ) : (
-                <>
-                <AnchorJournalModule
-                  entries={data.journalEntries}
-                  settings={data.settings}
-                  onSaveSettings={async (patch) => {
-                    const res = await api.saveSettings(patch)
-                    setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                    scheduleAutoDriveBackup()
-                  }}
-                  onCreateFamilyItem={async (payload) => {
-                    const created = await api.createFamilyItem(payload)
-                    setData((prev) =>
-                      prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
-                    )
-                    scheduleAutoDriveBackup()
-                  }}
-                  onSaveEntry={async (payload) => {
-                    const saved = await api.saveJournalEntry(payload)
-                    setData((prev) => {
-                      if (!prev) return prev
-                      const exists = prev.journalEntries.some((e) => e.id === saved.id)
-                      const nextEntries = exists
-                        ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
-                        : [saved, ...prev.journalEntries]
-                      nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
-                      return { ...prev, journalEntries: nextEntries }
-                    })
-                    scheduleAutoDriveBackup()
-                  }}
-                  onDeleteEntry={async (id) => {
-                    const snapshot = data.journalEntries.find((e) => e.id === id)
-                    await api.deleteJournalEntry(id)
-                    setData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            journalEntries: prev.journalEntries.filter((e) => e.id !== id),
-                          }
-                        : prev
-                    )
-                    scheduleAutoDriveBackup()
-                    if (snapshot) {
-                      queueUndo(`Removed ${snapshot.mode} reflection (${snapshot.entry_date})`, async () => {
-                        const restored = await api.saveJournalEntry({
-                          entry_date: snapshot.entry_date,
-                          mode: snapshot.mode,
-                          prompt_1: snapshot.prompt_1,
-                          prompt_2: snapshot.prompt_2,
-                          prompt_3: snapshot.prompt_3,
-                          prompt_4: snapshot.prompt_4,
-                          prompt_5: snapshot.prompt_5,
-                        })
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                journalEntries: [restored, ...prev.journalEntries].sort((a, b) =>
-                                  b.entry_date.localeCompare(a.entry_date)
-                                ),
-                              }
-                            : prev
-                        )
-                      })
-                    }
-                  }}
-                />
-                <div className="mt-6 space-y-6">
-                  <DriveHomeBrainDumpWebCard
-                    data={data}
-                    onSavePlaybook={async (clinicId, payload) => {
-                      const saved = await api.saveClinicPlaybook(clinicId, payload)
-                      setData((prev) => {
-                        if (!prev) return prev
-                        const next = [
-                          saved,
-                          ...(prev.clinicPlaybooks || []).filter((p) => p.clinic_id !== clinicId),
-                        ]
-                        const updated = { ...prev, clinicPlaybooks: next }
-                        scheduleAutoDriveBackup(updated)
-                        return updated
-                      })
+            {/* ============================================================== */}
+            {/* 6. JOURNAL & DOWNTIME LOCKER SECTION                           */}
+            {/* ============================================================== */}
+            {activeProfile.id !== 'donna' && (activeTab === 'journal' || activeTab === 'downtime') && (
+              <div className="space-y-6">
+                <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJournalSubTab('journal')
+                      setActiveTab('journal')
                     }}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                      activeTab === 'journal' && journalSubTab === 'journal'
+                        ? 'bg-forest-800 text-white shadow-xs'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    Anchor &amp; DreamBeans
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJournalSubTab('locker')
+                      setActiveTab('journal')
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                      activeTab === 'downtime' || journalSubTab === 'locker'
+                        ? 'bg-forest-800 text-white shadow-xs'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    Downtime Locker
+                  </button>
+                </div>
+
+                {activeTab === 'downtime' || journalSubTab === 'locker' ? (
+                  <DowntimeLockerModule
+                    games={data.downtimeGames}
+                    teams={data.phillyTeams}
+                    phillySyncStatus={phillySyncStatus}
+                    phillySyncing={phillySyncing}
+                    onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
+                    onSaveGame={async (id, patch) => {
+                      const updated = await api.updateDowntimeGame(id, patch)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                            }
+                          : prev
+                      )
+                    }}
+                    onSaveTeam={async (id, patch) => {
+                      const updated = await api.updatePhillyTeam(id, patch)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
+                            }
+                          : prev
+                      )
+                    }}
+                  />
+                ) : data.settings.vaultPin && !vaultUnlocked ? (
+                  <PrivateVaultPinGateCard
+                    savedPin={data.settings.vaultPin}
+                    onUnlocked={() => setVaultUnlocked(true)}
+                  />
+                ) : (
+                  <AnchorJournalModule
+                    entries={data.journalEntries}
+                    settings={data.settings}
+                    onSaveSettings={saveSettingsAndBackup}
                     onCreateFamilyItem={async (payload) => {
                       const created = await api.createFamilyItem(payload)
                       setData((prev) =>
@@ -2524,7 +2607,7 @@ export default function App() {
                       )
                       scheduleAutoDriveBackup()
                     }}
-                    onSaveJournalEntry={async (payload) => {
+                    onSaveEntry={async (payload) => {
                       const saved = await api.saveJournalEntry(payload)
                       setData((prev) => {
                         if (!prev) return prev
@@ -2537,56 +2620,45 @@ export default function App() {
                       })
                       scheduleAutoDriveBackup()
                     }}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
+                    onDeleteEntry={async (id) => {
+                      const snapshot = data.journalEntries.find((e) => e.id === id)
+                      await api.deleteJournalEntry(id)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              journalEntries: prev.journalEntries.filter((e) => e.id !== id),
+                            }
+                          : prev
+                      )
                       scheduleAutoDriveBackup()
+                      if (snapshot) {
+                        queueUndo(`Removed ${snapshot.mode} reflection (${snapshot.entry_date})`, async () => {
+                          const restored = await api.saveJournalEntry({
+                            entry_date: snapshot.entry_date,
+                            mode: snapshot.mode,
+                            prompt_1: snapshot.prompt_1,
+                            prompt_2: snapshot.prompt_2,
+                            prompt_3: snapshot.prompt_3,
+                            prompt_4: snapshot.prompt_4,
+                            prompt_5: snapshot.prompt_5,
+                          })
+                          setData((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  journalEntries: [restored, ...prev.journalEntries].sort((a, b) =>
+                                    b.entry_date.localeCompare(a.entry_date)
+                                  ),
+                                }
+                              : prev
+                          )
+                        })
+                      }
                     }}
                   />
-
-                  <ClinicTrailStepAndFitnessWebCard
-                    settings={data.settings}
-                    onSaveSettings={async (patch) => {
-                      const res = await api.saveSettings(patch)
-                      setData((prev) => (prev ? { ...prev, settings: res.settings } : prev))
-                      scheduleAutoDriveBackup()
-                    }}
-                  />
-                </div>
-                </>
-              )
-            )}
-
-            {activeProfile.id !== 'donna' && activeTab === 'downtime' && (
-              <DowntimeLockerModule
-                games={data.downtimeGames}
-                teams={data.phillyTeams}
-                phillySyncStatus={phillySyncStatus}
-                phillySyncing={phillySyncing}
-                onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
-                onSaveGame={async (id, patch) => {
-                  const updated = await api.updateDowntimeGame(id, patch)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
-                        }
-                      : prev
-                  )
-                }}
-                onSaveTeam={async (id, patch) => {
-                  const updated = await api.updatePhillyTeam(id, patch)
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
-                        }
-                      : prev
-                  )
-                }}
-              />
+                )}
+              </div>
             )}
           </main>
 
@@ -2618,7 +2690,7 @@ export default function App() {
                       : prev
                   )
                 }}
-                onOpenFullTab={() => setActiveTab('downtime')}
+                onOpenFullTab={() => navigateToTab('downtime')}
                 onCollapse={() => setShowSidebarWidget(false)}
               />
             </div>
@@ -2638,7 +2710,7 @@ export default function App() {
         <Iphone15PlusBottomThumbBar
           tabs={visibleNavTabs}
           activeTab={activeTab}
-          onSelectTab={(tab) => setActiveTab(tab)}
+          onSelectTab={navigateToTab}
         />
       )}
 
@@ -2711,7 +2783,12 @@ export default function App() {
         <GlobalCommandSearchModal
           data={data}
           googleEvents={googleEvents}
-          onNavigateTab={(tab) => setActiveTab(tab)}
+          onNavigateTab={(tab) => {
+            if (tab === 'work') {
+              setWorkSubTab('shifts')
+            }
+            navigateToTab(tab)
+          }}
           onClose={() => setShowSpotlightSearch(false)}
         />
       )}

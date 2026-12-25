@@ -93,6 +93,7 @@ interface WeeklyRhythmModuleProps {
   onDeleteProgress: (id: string) => Promise<void>
   onCreateCouncilEvent: (payload: Omit<CouncilEvent, 'id'>) => Promise<void>
   onDeleteCouncilEvent: (id: string) => Promise<void>
+  displayMode?: 'today_only' | 'scouting_badges' | 'scouting_frontier'
 }
 
 export function WeeklyRhythmModule({
@@ -123,7 +124,11 @@ export function WeeklyRhythmModule({
   onDeleteProgress,
   onCreateCouncilEvent,
   onDeleteCouncilEvent,
+  displayMode = 'today_only',
 }: WeeklyRhythmModuleProps) {
+  const showTodayRhythm = displayMode === 'today_only'
+  const showScoutingBadges = displayMode === 'scouting_badges'
+  const showScoutingFrontier = displayMode === 'scouting_frontier'
   const [weekAnchor, setWeekAnchor] = useState<string>(todayIso())
   const weekDays = useMemo(() => getWeekDatesMonToSun(weekAnchor), [weekAnchor])
 
@@ -482,52 +487,65 @@ export function WeeklyRhythmModule({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Scouting America · Hawk Mountain Council · Frontier District
+            {showTodayRhythm
+              ? 'Birdsboro, PA · Daily & Weekly Rhythm'
+              : 'Scouting America · Hawk Mountain Council · Frontier District'}
           </p>
           <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
-            Weekly Rhythm &amp; Merit Badge Scheduler
+            {showTodayRhythm
+              ? 'Protected Weekly Rhythm'
+              : showScoutingFrontier
+                ? 'Frontier District & Council Hub'
+                : '18 Merit Badges & Counseling Scheduler'}
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
-            Protect Roundtable, Scouts night, rest, and family time while keeping all 18 Merit Badges organized.
+            {showTodayRhythm
+              ? 'Your 7-day guardrail calendar across Google Calendar, work shifts, family plans, and evening locks.'
+              : showScoutingFrontier
+                ? 'Promotes Frontier District Roundtable & Unit Commissioner events while quieting outside council clutter.'
+                : 'Enforce Mon / Tue / Sat counseling guardrails, track prerequisites, and manage all 18 Merit Badges.'}
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            id="week-prev-btn"
-            type="button"
-            onClick={() => shiftWeek(-7)}
-            className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
-            aria-label="Previous week"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            id="week-today-btn"
-            type="button"
-            onClick={() => setWeekAnchor(todayIso())}
-            className="px-3.5 py-2 rounded-xl surface-card text-xs font-medium hover:bg-[var(--surface-muted)] transition-colors"
-          >
-            This Week
-          </button>
-          <button
-            id="week-next-btn"
-            type="button"
-            onClick={() => shiftWeek(7)}
-            className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
-            aria-label="Next week"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+        {(showTodayRhythm || showScoutingBadges) && (
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              id="week-prev-btn"
+              type="button"
+              onClick={() => shiftWeek(-7)}
+              className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
+              aria-label="Previous week"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              id="week-today-btn"
+              type="button"
+              onClick={() => setWeekAnchor(todayIso())}
+              className="px-3.5 py-2 rounded-xl surface-card text-xs font-medium hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              This Week
+            </button>
+            <button
+              id="week-next-btn"
+              type="button"
+              onClick={() => shiftWeek(7)}
+              className="p-2.5 rounded-xl surface-card hover:bg-[var(--surface-muted)] transition-colors"
+              aria-label="Next week"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Section 1: Weekly Rhythm Guardrail Calendar */}
+      {(showTodayRhythm || showScoutingBadges) && (
       <section aria-labelledby="weekly-rhythm-heading" className="surface-card rounded-3xl p-6 sm:p-7 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-forest-700 dark:text-gold-400" />
             <h2 id="weekly-rhythm-heading" className="text-lg font-semibold">
-              Protected Weekly Rhythm
+              {showScoutingBadges ? 'Merit Badge Guardrail Calendar' : '7-Day Weekly Rhythm'}
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -741,7 +759,8 @@ export function WeeklyRhythmModule({
           )}
         </div>
 
-        {/* Merit Badge Session Booking Drawer + Upcoming List */}
+        {/* Merit Badge Session Booking Drawer + Upcoming List (ONLY inside Scouting -> 18 Badges!) */}
+        {showScoutingBadges && (
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Live guardrail indicator for chosen date */}
@@ -766,7 +785,7 @@ export function WeeklyRhythmModule({
               </div>
             )}
 
-            <details className="w-full group">
+            <details className="w-full group" open>
               <summary
                 className={`list-none cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors ${
                   selectedGuardrail && !selectedGuardrail.allowed
@@ -1056,16 +1075,19 @@ export function WeeklyRhythmModule({
             )}
           </div>
         </div>
+        )}
       </section>
+      )}
 
-      {/* Section 2: Hawk Mountain Council Event Filter (Collapsible) */}
+      {/* Section 2: Hawk Mountain Council Event Filter (ONLY inside Scouting -> Frontier & Council!) */}
+      {showScoutingFrontier && (
       <CollapsibleSection
         id="council-events-section"
         title="Hawk Mountain Council Events"
         subtitle="Promotes Frontier District events for your Unit Commissioner & Roundtable roles while quieting outside districts"
         badge={`${frontierEvents.length} Frontier`}
         icon={<Compass className="w-4 h-4 text-gold-600 dark:text-gold-400" />}
-        defaultOpen={false}
+        defaultOpen={true}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-muted)] text-xs">
@@ -1315,8 +1337,10 @@ export function WeeklyRhythmModule({
           </div>
         )}
       </CollapsibleSection>
+      )}
 
-      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress (Embroidered Patch Medallions) */}
+      {/* Section 3: 18 Pre-loaded Merit Badges & Scout Progress (ONLY inside Scouting -> 18 Badges!) */}
+      {showScoutingBadges && (
       <CollapsibleSection
         id="merit-badges-section"
         title="18 Merit Badges"
@@ -1553,6 +1577,7 @@ export function WeeklyRhythmModule({
           )}
         </div>
       </CollapsibleSection>
+      )}
     </div>
   )
 }

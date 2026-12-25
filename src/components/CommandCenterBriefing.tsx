@@ -5,7 +5,6 @@ import {
   Car,
   CheckCircle2,
   Cloud,
-  Mail,
   RefreshCw,
   Users,
 } from 'lucide-react'
@@ -73,7 +72,7 @@ export function CommandCenterBriefing({
   googleAccounts,
   googleEvents,
   googleTasks: _googleTasks,
-  googleGmail,
+  googleGmail: _googleGmail,
   googleSyncing,
   googleStatus,
   autoSyncCalendar,
@@ -468,26 +467,54 @@ export function CommandCenterBriefing({
         )}
       </div>
 
-      {/* 4 Cross-Module Live Command Center Status Cards */}
+      {/* 4 Organization Section Quick-Jump Cards (Day-Aware Work vs. Driving + Scouting + Family + Journal) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {(() => {
+          const isWorkDayToday =
+            data.shifts.some((s) => s.date === today) ||
+            (data.timeEntries || []).some(
+              (e) =>
+                (!e.clock_out_time && (!e.clock_out_epoch_ms || e.clock_out_epoch_ms <= 0)) ||
+                e.date === today
+            )
+          return (
+            <button
+              type="button"
+              onClick={() => onNavigateTab(isWorkDayToday ? 'work' : 'driving')}
+              className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
+                <Car className="w-3.5 h-3.5" />
+                {isWorkDayToday ? 'Work · Derm Partners' : 'Off-Day Driving & Kia'}
+              </div>
+              <p className="text-xs font-semibold truncate">
+                {isWorkDayToday && nextShift
+                  ? `${clinicById[nextShift.clinic_id]?.name || nextShift.clinic_id} (Leave ${formatTime12h(nextShift.leave_by)})`
+                  : `${activeVehicle?.name || '2023 Kia Soul'} · Dual-Kia Garage`}
+              </p>
+              <p className="text-[11px] text-forest-100/80 truncate">
+                {isWorkDayToday
+                  ? `Clock, 51 Clinics & Pay · Oil ${oilLeft.toLocaleString()} mi`
+                  : `No work shift today · Oil ${oilLeft.toLocaleString()} mi left`}
+              </p>
+            </button>
+          )
+        })()}
+
         <button
           type="button"
-          onClick={() => onNavigateTab('commute')}
+          onClick={() => onNavigateTab('scouting')}
           className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
-            <Car className="w-3.5 h-3.5" />
-            Clinic &amp; Kia Soul
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Scouting &amp; Kids&apos; Trail
           </div>
           <p className="text-xs font-semibold truncate">
-            {nextShift
-              ? `${clinicById[nextShift.clinic_id]?.name || nextShift.clinic_id} (${formatDisplayDate(nextShift.date)})`
-              : `${data.clinics.length} Derm Partners Clinics`}
+            {data.meritBadges.length} Merit Badges · Aubree &amp; Chase
           </p>
           <p className="text-[11px] text-forest-100/80 truncate">
-            {nextShift
-              ? `Leave 19508 by ${formatTime12h(nextShift.leave_by)} · Oil ${oilLeft.toLocaleString()} mi`
-              : `Oil change: ${oilLeft.toLocaleString()} mi left`}
+            Scoutbook Plus · Blue Cards · Frontier District
           </p>
         </button>
 
@@ -498,15 +525,15 @@ export function CommandCenterBriefing({
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
             <Users className="w-3.5 h-3.5" />
-            Family &amp; Support Hub
+            Family &amp; Home Hub
           </div>
           <p className="text-xs font-semibold truncate">
-            {openFamilyCount} Family Open
+            {openFamilyCount} Family Plans Open
           </p>
           <p className="text-[11px] text-forest-100/80 truncate">
             {daysSinceDanny >= dannyCadence
               ? `Brother Danny (SC): Call due (${daysSinceDanny}d)`
-              : `Danny (SC): Caught up ${daysSinceDanny}d ago`}
+              : `Alyssa · Sports · Mom & Danny (${daysSinceDanny}d)`}
           </p>
         </button>
 
@@ -517,32 +544,13 @@ export function CommandCenterBriefing({
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
             <BookOpen className="w-3.5 h-3.5" />
-            Anchor Journal
+            Journal &amp; Locker
           </div>
           <p className="text-xs font-semibold">
             {streaks.currentStreak}d Active Streak
           </p>
           <p className="text-[11px] text-forest-100/80">
-            Morning {morningDone ? '✓' : '○'} · Evening {eveningDone ? '✓' : '○'}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenGoogleHub}
-          className="text-left rounded-xl bg-white/10 hover:bg-white/15 p-3 transition-colors space-y-1"
-        >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-300">
-            <Mail className="w-3.5 h-3.5" />
-            Google Workspace Hub
-          </div>
-          <p className="text-xs font-semibold truncate">
-            {googleGmail.length > 0
-              ? `${googleGmail.length} Priority Emails`
-              : `${googleAccounts.length} Google Account${googleAccounts.length === 1 ? '' : 's'}`}
-          </p>
-          <p className="text-[11px] text-forest-100/80 truncate">
-            {googleGmail[0]?.subject || 'Calendar · Drive · Gmail'}
+            Morning {morningDone ? '✓' : '○'} · Evening {eveningDone ? '✓' : '○'} · Philly &amp; CFB
           </p>
         </button>
       </div>
