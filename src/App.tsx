@@ -106,6 +106,12 @@ import {
   YearEndTaxPayrollScoutingCloseoutWebCard,
   buildBatchRotationShiftPayloads,
 } from './components/Version50FlagshipSuite'
+import {
+  FloatShiftWorthItWebCard,
+  PaTurnpikeFuelProfitAndCorridorWebCard,
+  SundayWeekLockInWizardWebCard,
+  YptSafePrerequisiteMessageWebCard,
+} from './components/Version52FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1575,6 +1581,67 @@ export default function App() {
                   onSaveSettings={saveSettingsAndBackup}
                 />
 
+                <SundayWeekLockInWizardWebCard
+                  data={data}
+                  onBatchSaveWeekShifts={async (painted, removedDates) => {
+                    let nextShifts = [...data.shifts]
+                    let latestVehicles = data.vehicles
+                    const fromHere = parsePipeIds(data.settings.reimbCreatedFromHereIdsPipe)
+                    for (const remDate of removedDates) {
+                      const matches = nextShifts.filter((s) => s.date === remDate)
+                      for (const m of matches) {
+                        await api.deleteShift(m.id)
+                      }
+                      nextShifts = nextShifts.filter((s) => s.date !== remDate)
+                    }
+                    for (const [iso, cid] of Object.entries(painted)) {
+                      const existing = nextShifts.find((s) => s.date === iso)
+                      if (existing) {
+                        const { shift, vehicles } = await api.updateShift(existing.id, {
+                          date: iso,
+                          clinic_id: cid,
+                          start_time: existing.start_time || '08:00',
+                          end_time: existing.end_time || '16:30',
+                          buffer_minutes: existing.buffer_minutes ?? 15,
+                          vehicle_id:
+                            existing.vehicle_id || data.settings.activeVehicleId || 'kia-2023',
+                          mileage_applied: existing.mileage_applied,
+                          notes: existing.notes || 'Week Lock-In Wizard',
+                        })
+                        fromHere.add(shift.id)
+                        nextShifts = nextShifts.map((s) => (s.id === shift.id ? shift : s))
+                        latestVehicles = vehicles
+                      } else {
+                        const { shift, vehicles } = await api.createShift({
+                          date: iso,
+                          clinic_id: cid,
+                          start_time: '08:00',
+                          end_time: '16:30',
+                          buffer_minutes: 15,
+                          vehicle_id: data.settings.activeVehicleId || 'kia-2023',
+                          apply_mileage: false,
+                          notes: 'Week Lock-In Wizard',
+                        })
+                        fromHere.add(shift.id)
+                        nextShifts.push(shift)
+                        latestVehicles = vehicles
+                      }
+                    }
+                    const savedSet = await api.saveSettings({
+                      reimbCreatedFromHereIdsPipe: encodePipeIds(fromHere),
+                    })
+                    nextShifts.sort((a, b) => b.date.localeCompare(a.date))
+                    const updated = {
+                      ...data,
+                      shifts: nextShifts,
+                      vehicles: latestVehicles,
+                      settings: savedSet.settings,
+                    }
+                    setData(updated)
+                    scheduleAutoDriveBackup(updated)
+                  }}
+                />
+
                 <V4AdaptiveCommandDeckAndAskWebCard
                   data={data}
                   onSaveSettings={saveSettingsAndBackup}
@@ -1987,6 +2054,12 @@ export default function App() {
 
                     {renderSharedClinicCommuteModule('work_shifts')}
 
+                    <FloatShiftWorthItWebCard
+                      clinics={data.clinics}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                    />
+
                     <SplitFloatDayWebCard
                       clinics={data.clinics}
                       settings={data.settings}
@@ -2058,6 +2131,12 @@ export default function App() {
                 {workSubTab === 'pay' && (
                   <div className="space-y-6">
                     {renderSharedClinicCommuteModule('work_pay')}
+
+                    <FloatShiftWorthItWebCard
+                      clinics={data.clinics}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                    />
 
                     <BiweeklyPayAndMileageAuditWebCard
                       timeEntries={data.timeEntries || []}
@@ -2200,6 +2279,13 @@ export default function App() {
                   onSaveSettings={saveSettingsAndBackup}
                 />
 
+                <PaTurnpikeFuelProfitAndCorridorWebCard
+                  shifts={data.shifts}
+                  settings={data.settings}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
+
                 {renderSharedClinicCommuteModule('driving')}
 
                 <DualKiaGloveboxAndFuelMpgWebCard
@@ -2249,6 +2335,8 @@ export default function App() {
                 {scoutingSubTab === 'badges' && (
                   <div className="space-y-6">
                     {renderSharedWeeklyRhythmModule('scouting_badges')}
+
+                    <YptSafePrerequisiteMessageWebCard meritBadges={data.meritBadges} />
 
                     <MeritBadgeSessionRunnerWebCard
                       meritBadges={data.meritBadges}

@@ -21,6 +21,7 @@ import { ChaseScoutingRankWebCard } from './Wave10ProSuite'
 import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
 import { EagleProjectWorkbookAndThreePartBlueCardWebCard } from './Version50FlagshipSuite'
+import { CampoutFamilyPackingLoadoutWebCard } from './Version52FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -157,6 +158,11 @@ export function KidsScoutingWebPanel({
           defaultScout={selectedKid}
         />
       </div>
+
+      <CampoutFamilyPackingLoadoutWebCard
+        settings={data.settings}
+        onSaveSettings={onSaveSettings}
+      />
 
       <CourtOfHonorPhotographicWebWall data={data} />
     </div>

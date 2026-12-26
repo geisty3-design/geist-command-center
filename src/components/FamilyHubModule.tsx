@@ -40,6 +40,10 @@ import {
   ZeroTapCoCaptainCloudRoomWebCard,
 } from './Version50FlagshipSuite'
 import {
+  BicyflSidelineScoreboardWebCard,
+  PasteAnyScheduleImporterWebCard,
+} from './Version52FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -670,39 +674,49 @@ export function FamilyHubModule({
       )}
 
       {familySection === 'sports' && (
-        <CollapsibleSection
-          id="diamond-scorekeeper-launcher"
-          title="Diamond Scorekeeper Companion App"
-          subtitle="Offline field scorebook for Chase's baseball, Aubree's fastpitch softball & MLB/MiLB games"
-          badge="Companion"
-          defaultOpen={false}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
-              Full Pitch-by-Pitch, Quick At-Bat, Booth Scoreboard, pitch-rest alerts &amp; printable paper scorebook.
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <a
-                id="open-diamond-pwa-btn"
-                href="https://geisty3-design.github.io/diamond-scorekeeper/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold transition-colors"
-              >
-                Launch Scorekeeper
-              </a>
-              <a
-                id="download-diamond-apk-btn"
-                href="https://github.com/geisty3-design/diamond-scorekeeper/releases/latest/download/DiamondScorekeeper-pixel10.apk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl surface-card border text-xs font-medium text-[var(--ink-primary)] hover:border-forest-600 transition-colors"
-              >
-                Pixel APK
-              </a>
+        <div className="space-y-6">
+          <BicyflSidelineScoreboardWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+            onCreateFamilyItem={onCreateItem}
+          />
+
+          <PasteAnyScheduleImporterWebCard onCreateFamilyItem={onCreateItem} />
+
+          <CollapsibleSection
+            id="diamond-scorekeeper-launcher"
+            title="Diamond Scorekeeper Companion App"
+            subtitle="Offline field scorebook for Chase's baseball, Aubree's fastpitch softball & MLB/MiLB games"
+            badge="Companion"
+            defaultOpen={false}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
+                Full Pitch-by-Pitch, Quick At-Bat, Booth Scoreboard, pitch-rest alerts &amp; printable paper scorebook.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <a
+                  id="open-diamond-pwa-btn"
+                  href="https://geisty3-design.github.io/diamond-scorekeeper/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Launch Scorekeeper
+                </a>
+                <a
+                  id="download-diamond-apk-btn"
+                  href="https://github.com/geisty3-design/diamond-scorekeeper/releases/latest/download/DiamondScorekeeper-pixel10.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl surface-card border text-xs font-medium text-[var(--ink-primary)] hover:border-forest-600 transition-colors"
+                >
+                  Pixel APK
+                </a>
+              </div>
             </div>
-          </div>
-        </CollapsibleSection>
+          </CollapsibleSection>
+        </div>
       )}
     </div>
   )
