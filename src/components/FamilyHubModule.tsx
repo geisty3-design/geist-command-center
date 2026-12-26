@@ -45,6 +45,10 @@ import {
 } from './Version52FlagshipSuite'
 import { BusyNightDinnerAndSharedGroceryWebCard } from './Version53FlagshipSuite'
 import {
+  AwayGameFieldDirectoryWebCard,
+  MomRideAndTellDannyWebCard,
+} from './Version54FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -289,6 +293,13 @@ export function FamilyHubModule({
 
       {familySection === 'support' && (
         <>
+          {(activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <MomRideAndTellDannyWebCard
+              settings={settings}
+              onSaveSettings={onSaveSettings}
+            />
+          )}
+
           <AlyssaIphone15PlusCoCaptainCard
             activeProfileId={activeProfile.id}
             familyItems={items}
@@ -346,6 +357,11 @@ export function FamilyHubModule({
 
       {familySection === 'sports' && (
         <>
+          <AwayGameFieldDirectoryWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
             <SeasonScheduleImporterAndCarpoolSolverWebCard
               items={items}

@@ -118,6 +118,12 @@ import {
   PaInspectionAndMilestonePaceWebCard,
   ProviderTrayAndRoomingPrefsWebCard,
 } from './components/Version53FlagshipSuite'
+import {
+  ClockOutWrapUpAndTomorrowPrepWebCard,
+  FirstUnlockMorningBriefingWebCard,
+  OffDayKiaDestinationsWebCard,
+  PostSessionBlueCardSenderWebCard,
+} from './components/Version54FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1587,6 +1593,20 @@ export default function App() {
                   onSaveSettings={saveSettingsAndBackup}
                 />
 
+                <FirstUnlockMorningBriefingWebCard
+                  clinics={data.clinics}
+                  shifts={data.shifts}
+                  vehicles={data.vehicles}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  mbSessions={data.mbSessions}
+                  meritBadges={data.meritBadges}
+                  familyItems={data.familyItems}
+                  journalEntries={data.journalEntries}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                  onOpenJournal={() => setActiveTab('journal')}
+                />
+
                 <SundayWeekLockInWizardWebCard
                   data={data}
                   onBatchSaveWeekShifts={async (painted, removedDates) => {
@@ -2060,6 +2080,14 @@ export default function App() {
 
                     {renderSharedClinicCommuteModule('work_shifts')}
 
+                    <ClockOutWrapUpAndTomorrowPrepWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <FloatShiftWorthItWebCard
                       clinics={data.clinics}
                       timeEntries={data.timeEntries || []}
@@ -2306,6 +2334,11 @@ export default function App() {
                   onSaveSettings={saveSettingsAndBackup}
                 />
 
+                <OffDayKiaDestinationsWebCard
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
+
                 {renderSharedClinicCommuteModule('driving')}
 
                 <DualKiaGloveboxAndFuelMpgWebCard
@@ -2357,6 +2390,13 @@ export default function App() {
                     {renderSharedWeeklyRhythmModule('scouting_badges')}
 
                     <YptSafePrerequisiteMessageWebCard meritBadges={data.meritBadges} />
+
+                    <PostSessionBlueCardSenderWebCard
+                      meritBadges={data.meritBadges}
+                      mbSessions={data.mbSessions}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
 
                     <MeritBadgeSessionRunnerWebCard
                       meritBadges={data.meritBadges}

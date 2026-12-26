@@ -207,6 +207,10 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v53PaKiaCompliance',
   'v53BorMasteredPipe',
   'v53EagleRefsLedger',
+  'v54CustomOffDayStops',
+  'v54AwayFieldDirectory',
+  'v54MomAppointments',
+  'v54TellDannyQueue',
 ])
 
 const PRIVATE_BLOCKED_KEYS = new Set([
