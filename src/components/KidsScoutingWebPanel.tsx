@@ -22,6 +22,7 @@ import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
 import { EagleProjectWorkbookAndThreePartBlueCardWebCard } from './Version50FlagshipSuite'
 import { CampoutFamilyPackingLoadoutWebCard } from './Version52FlagshipSuite'
+import { BoardOfReviewCoachAndEagleRefsWebCard } from './Version53FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -96,6 +97,13 @@ export function KidsScoutingWebPanel({
         settings={data.settings}
         defaultScoutKey={selectedKid}
         showBlueCardStudio={false}
+        onSaveSettings={onSaveSettings}
+      />
+
+      <BoardOfReviewCoachAndEagleRefsWebCard
+        key={`bor-${selectedKid}`}
+        selectedKid={selectedKid}
+        settings={data.settings}
         onSaveSettings={onSaveSettings}
       />
 

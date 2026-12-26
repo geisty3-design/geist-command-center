@@ -199,6 +199,14 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v50EagleWorkbook_aubree_json',
   'v50EagleWorkbook_chase_json',
   'v50LastParkedKiaJson',
+  'drivingFuelAndTollsLedger_v52',
+  'scoutingPackingChecks_v52',
+  'bicyflLiveScoreboard_v52',
+  'v53WeeklyDinnerPlan',
+  'v53SharedGroceryList',
+  'v53PaKiaCompliance',
+  'v53BorMasteredPipe',
+  'v53EagleRefsLedger',
 ])
 
 const PRIVATE_BLOCKED_KEYS = new Set([

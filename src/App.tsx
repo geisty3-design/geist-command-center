@@ -112,6 +112,12 @@ import {
   SundayWeekLockInWizardWebCard,
   YptSafePrerequisiteMessageWebCard,
 } from './components/Version52FlagshipSuite'
+import {
+  DynastyRecruitingAndDraftBoardWebCard,
+  FrontierUnitVisitAndRoundtableWebCard,
+  PaInspectionAndMilestonePaceWebCard,
+  ProviderTrayAndRoomingPrefsWebCard,
+} from './components/Version53FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2060,6 +2066,12 @@ export default function App() {
                       settings={data.settings}
                     />
 
+                    <ProviderTrayAndRoomingPrefsWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <SplitFloatDayWebCard
                       clinics={data.clinics}
                       settings={data.settings}
@@ -2286,6 +2298,14 @@ export default function App() {
                   onSaveSettings={saveSettingsAndBackup}
                 />
 
+                <PaInspectionAndMilestonePaceWebCard
+                  vehicles={data.vehicles}
+                  shifts={data.shifts}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
+
                 {renderSharedClinicCommuteModule('driving')}
 
                 <DualKiaGloveboxAndFuelMpgWebCard
@@ -2447,6 +2467,31 @@ export default function App() {
                     <FrontierUnitHealthWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <FrontierUnitVisitAndRoundtableWebCard
+                      commissionerLogs={data.commissionerLogs || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onLogUnitVisitToday={async (unitName) => {
+                        const saved = await api.saveCommissionerLog({
+                          unit_name: unitName,
+                          contact_date: todayIso(),
+                          touchpoint_type: 'Unit Visit',
+                          health_status: 'Strong',
+                          notes: 'Logged 1-tap unit visit from Frontier Rotation Planner',
+                        })
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const next = [
+                            saved,
+                            ...(prev.commissionerLogs || []).filter((l) => l.id !== saved.id),
+                          ].sort((a, b) => b.contact_date.localeCompare(a.contact_date))
+                          const updated = { ...prev, commissionerLogs: next }
+                          scheduleAutoDriveBackup(updated)
+                          return updated
+                        })
+                      }}
                     />
 
                     <FrontierCommissionerCard
@@ -2649,35 +2694,42 @@ export default function App() {
                 </div>
 
                 {activeTab === 'downtime' || journalSubTab === 'locker' ? (
-                  <DowntimeLockerModule
-                    games={data.downtimeGames}
-                    teams={data.phillyTeams}
-                    phillySyncStatus={phillySyncStatus}
-                    phillySyncing={phillySyncing}
-                    onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
-                    onSaveGame={async (id, patch) => {
-                      const updated = await api.updateDowntimeGame(id, patch)
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
-                            }
-                          : prev
-                      )
-                    }}
-                    onSaveTeam={async (id, patch) => {
-                      const updated = await api.updatePhillyTeam(id, patch)
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
-                            }
-                          : prev
-                      )
-                    }}
-                  />
+                  <div className="space-y-6">
+                    <DowntimeLockerModule
+                      games={data.downtimeGames}
+                      teams={data.phillyTeams}
+                      phillySyncStatus={phillySyncStatus}
+                      phillySyncing={phillySyncing}
+                      onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
+                      onSaveGame={async (id, patch) => {
+                        const updated = await api.updateDowntimeGame(id, patch)
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                              }
+                            : prev
+                        )
+                      }}
+                      onSaveTeam={async (id, patch) => {
+                        const updated = await api.updatePhillyTeam(id, patch)
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                phillyTeams: prev.phillyTeams.map((t) => (t.id === id ? updated : t)),
+                              }
+                            : prev
+                        )
+                      }}
+                    />
+
+                    <DynastyRecruitingAndDraftBoardWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+                  </div>
                 ) : data.settings.vaultPin && !vaultUnlocked ? (
                   <PrivateVaultPinGateCard
                     savedPin={data.settings.vaultPin}

@@ -43,6 +43,7 @@ import {
   BicyflSidelineScoreboardWebCard,
   PasteAnyScheduleImporterWebCard,
 } from './Version52FlagshipSuite'
+import { BusyNightDinnerAndSharedGroceryWebCard } from './Version53FlagshipSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
@@ -520,6 +521,16 @@ export function FamilyHubModule({
             />
           </div>
         </form>
+      )}
+
+      {bootstrapData && (
+        <BusyNightDinnerAndSharedGroceryWebCard
+          shifts={bootstrapData.shifts}
+          clinics={bootstrapData.clinics}
+          familyItems={items}
+          settings={settings}
+          onSaveSettings={onSaveSettings}
+        />
       )}
 
       {/* Spacious Color-Coded Lanes Grid */}

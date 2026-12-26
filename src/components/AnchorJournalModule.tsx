@@ -23,6 +23,7 @@ import {
   DreambeansAndPixelJournalWebCard,
   formatAnchorForPixelJournalWeb,
 } from './DreambeansJournalBridgeSuite'
+import { WeeklyJournalRollupWebCard } from './Version53FlagshipSuite'
 
 export const MORNING_PROMPTS = [
   'What am I grateful for today?',
@@ -208,6 +209,8 @@ export function AnchorJournalModule({
         selectedDate={selectedDate}
         onSelectDate={(iso) => setSelectedDate(iso)}
       />
+
+      <WeeklyJournalRollupWebCard entries={entries} />
 
       {/* Main Split: Distraction-Free Editor + Searchable Archive */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
