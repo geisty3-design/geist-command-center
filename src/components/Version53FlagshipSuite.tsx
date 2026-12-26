@@ -682,19 +682,33 @@ interface KiaComplianceWire {
   inspectionYm: string
   registrationYm: string
   weeklyMiles: number
+  regValidFromIso: string
+  regExpiresIso: string
+  insuranceCarrierCycle: string
+  insuranceEffectiveIso: string
+  insuranceSixMonthExpiresIso: string
+  nextGreaseOilDueDateIso: string
 }
 
-function parseKiaCompliance(raw?: string): Record<string, KiaComplianceWire> {
+export function parseKiaCompliance(raw?: string): Record<string, KiaComplianceWire> {
   if (!raw) return {}
   const out: Record<string, KiaComplianceWire> = {}
   for (const row of raw.split(';;')) {
     const p = row.split('|')
     if (p.length >= 4 && p[0]) {
-      out[p[0]] = {
-        vehicleId: p[0],
-        inspectionYm: p[1],
-        registrationYm: p[2],
-        weeklyMiles: Math.min(2500, Math.max(25, Number.parseInt(p[3], 10) || 250)),
+      const vid = p[0]
+      const is2023 = vid === 'kia-2023'
+      out[vid] = {
+        vehicleId: vid,
+        inspectionYm: p[1] || (is2023 ? '2027-10' : ''),
+        registrationYm: p[2] || (is2023 ? '2027-09' : ''),
+        weeklyMiles: Math.min(2500, Math.max(25, Number.parseInt(p[3], 10) || (is2023 ? 310 : 140))),
+        regValidFromIso: p[4] || (is2023 ? '2026-10-09' : ''),
+        regExpiresIso: p[5] || (is2023 ? '2027-09-30' : ''),
+        insuranceCarrierCycle: p[6] || (is2023 ? 'State Farm (Monthly)' : ''),
+        insuranceEffectiveIso: p[7] || (is2023 ? '2026-08-28' : ''),
+        insuranceSixMonthExpiresIso: p[8] || (is2023 ? '2027-02-28' : ''),
+        nextGreaseOilDueDateIso: (p[9] || '').trim(),
       }
     }
   }
@@ -709,6 +723,12 @@ function encodeKiaCompliance(map: Record<string, KiaComplianceWire>): string {
         cleanV53Token(c.inspectionYm),
         cleanV53Token(c.registrationYm),
         String(c.weeklyMiles),
+        cleanV53Token(c.regValidFromIso),
+        cleanV53Token(c.regExpiresIso),
+        cleanV53Token(c.insuranceCarrierCycle),
+        cleanV53Token(c.insuranceEffectiveIso),
+        cleanV53Token(c.insuranceSixMonthExpiresIso),
+        cleanV53Token(c.nextGreaseOilDueDateIso),
       ].join('|')
     )
     .join(';;')
@@ -720,12 +740,14 @@ export function PaInspectionAndMilestonePaceWebCard({
   activeVehicleId,
   settings,
   onSaveSettings,
+  onUpdateVehicle,
 }: {
   vehicles: Vehicle[]
   shifts: Shift[]
   activeVehicleId: string
   settings: Record<string, string>
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
+  onUpdateVehicle?: (id: string, patch: Partial<Vehicle>) => Promise<void>
 }) {
   const configs = useMemo(() => parseKiaCompliance(settings[PA_COMPLIANCE_KEY]), [settings])
 
@@ -734,8 +756,10 @@ export function PaInspectionAndMilestonePaceWebCard({
     const windowStart = addDaysIso(today, -27)
     const nowYear = Number(today.slice(0, 4))
     const nowMonth = Number(today.slice(5, 7))
+    const todayMs = parseLocalDate(today).getTime()
 
     return vehicles.map((v) => {
+      const is2023 = v.id === 'kia-2023'
       const cfg = configs[v.id]
       const miles28d = shifts
         .filter((s) => s.vehicle_id === v.id && s.date >= windowStart && s.date <= today)
@@ -744,12 +768,19 @@ export function PaInspectionAndMilestonePaceWebCard({
         miles28d >= 40 ? Math.ceil(miles28d / 4) : v.id.includes('2016') ? 140 : 310
       const weeklyPace = Math.max(25, cfg?.weeklyMiles || measuredWeekly)
 
-      const defaultYm =
-        v.inspection_due && /^20\d{2}-\d{2}/.test(v.inspection_due)
+      const defaultYm = is2023
+        ? '2027-10'
+        : v.inspection_due && /^20\d{2}-\d{2}/.test(v.inspection_due)
           ? v.inspection_due.slice(0, 7)
           : `${nowYear + 1}-04`
-      const inspYm = cfg?.inspectionYm && /^20\d{2}-\d{2}$/.test(cfg.inspectionYm) ? cfg.inspectionYm : defaultYm
-      const regYm = cfg?.registrationYm && /^20\d{2}-\d{2}$/.test(cfg.registrationYm) ? cfg.registrationYm : defaultYm
+      const inspYm =
+        cfg?.inspectionYm && /^20\d{2}-\d{2}$/.test(cfg.inspectionYm) ? cfg.inspectionYm : defaultYm
+
+      const regValidFrom = cfg?.regValidFromIso || (is2023 ? '2026-10-09' : '')
+      const regExpires = cfg?.regExpiresIso || (is2023 ? '2027-09-30' : '')
+      const regYm =
+        (cfg?.registrationYm && /^20\d{2}-\d{2}$/.test(cfg.registrationYm) && cfg.registrationYm) ||
+        (regExpires && /^20\d{2}-\d{2}/.test(regExpires) ? regExpires.slice(0, 7) : defaultYm)
 
       const [iy, im] = inspYm.split('-').map(Number)
       const monthsLeft = (iy - nowYear) * 12 + (im - nowMonth)
@@ -762,13 +793,34 @@ export function PaInspectionAndMilestonePaceWebCard({
               ? 'Due Next Month'
               : `In ${monthsLeft} mo (${inspYm})`
 
+      const regWindowLabel =
+        regValidFrom && regExpires
+          ? `Valid ${regValidFrom} → ${regExpires}`
+          : regExpires
+            ? `Expires ${regExpires}`
+            : regYm
+
+      const insCarrier = cfg?.insuranceCarrierCycle || (is2023 ? 'State Farm (Monthly)' : 'State Farm')
+      const insEff = cfg?.insuranceEffectiveIso || (is2023 ? '2026-08-28' : '')
+      const insExp = cfg?.insuranceSixMonthExpiresIso || (is2023 ? '2027-02-28' : '')
+      const insDaysLeft = insExp
+        ? Math.round((parseLocalDate(insExp).getTime() - todayMs) / 86400000)
+        : null
+      const insSummary =
+        insEff && insExp
+          ? `${insCarrier} · 6-Mo Term ${insEff} → ${insExp}${insDaysLeft !== null ? ` (${insDaysLeft}d left)` : ''}`
+          : insCarrier
+
       const projectDate = (remMiles: number) => {
         if (remMiles <= 0) return today
         const days = Math.ceil((remMiles / weeklyPace) * 7)
         return addDaysIso(today, days)
       }
 
-      const oilRem = v.last_oil_odometer + v.oil_interval_miles - v.odometer
+      const nextOilDueOdo = v.last_oil_odometer + v.oil_interval_miles
+      const oilRem = nextOilDueOdo - v.odometer
+      const customOilDate = cfg?.nextGreaseOilDueDateIso || ''
+      const oilDate = customOilDate || projectDate(oilRem)
       const tireRem = v.last_tire_odometer + v.tire_interval_miles - v.odometer
       const nextMajor =
         MAJOR_MILESTONES.find((m) => m > v.odometer) || (Math.floor(v.odometer / 30000) + 1) * 30000
@@ -777,10 +829,19 @@ export function PaInspectionAndMilestonePaceWebCard({
         v,
         inspYm,
         regYm,
+        regValidFrom,
+        regExpires,
+        regWindowLabel,
+        insCarrier,
+        insEff,
+        insExp,
+        insSummary,
         inspBadge,
         weeklyPace,
+        nextOilDueOdo,
+        customOilDate,
         oilRem,
-        oilDate: projectDate(oilRem),
+        oilDate,
         tireRem,
         tireDate: projectDate(tireRem),
         nextMajor,
@@ -790,14 +851,20 @@ export function PaInspectionAndMilestonePaceWebCard({
   }, [configs, shifts, vehicles])
 
   const activePred = predictions.find((p) => p.v.id === activeVehicleId) || predictions[0]
-  const [inspInput, setInspInput] = useState(activePred?.inspYm || '2027-04')
-  const [regInput, setRegInput] = useState(activePred?.regYm || '2027-06')
+  const [inspInput, setInspInput] = useState(activePred?.inspYm || '2027-10')
+  const [regFromInput, setRegFromInput] = useState(activePred?.regValidFrom || '2026-10-09')
+  const [regExpInput, setRegExpInput] = useState(activePred?.regExpires || '2027-09-30')
+  const [insCarrierInput, setInsCarrierInput] = useState(activePred?.insCarrier || 'State Farm (Monthly)')
+  const [insEffInput, setInsEffInput] = useState(activePred?.insEff || '2026-08-28')
+  const [insExpInput, setInsExpInput] = useState(activePred?.insExp || '2027-02-28')
+  const [nextOilOdoInput, setNextOilOdoInput] = useState(String(activePred?.nextOilDueOdo || 5000))
+  const [nextOilDateInput, setNextOilDateInput] = useState(activePred?.customOilDate || '')
   const [paceInput, setPaceInput] = useState(String(activePred?.weeklyPace || 310))
 
   return (
     <CollapsibleV53Card
-      title="PA State Inspection / Reg Radar & Service Pace Predictor"
-      subtitle="Tracks PA inspection/emissions sticker months & predicts exact Oil, Tire Rotation & 30k/60k/100k service dates"
+      title="PA Inspection, State Farm, Reg & Grease/Oil Radar"
+      subtitle={activePred?.insSummary || 'Tracks PA inspection/emissions, registration, State Farm & Next Grease/Oil Due'}
       badge={activePred?.inspBadge || 'Dual-Kia'}
       defaultOpen={false}
     >
@@ -817,11 +884,14 @@ export function PaInspectionAndMilestonePaceWebCard({
                 </span>
                 <span className="font-mono font-bold">~{p.weeklyPace} mi/wk</span>
               </div>
-              <div className="font-semibold">
-                PA Inspection: {p.inspBadge} · PA Reg: {p.regYm}
+              <div className="font-semibold">PA Safety &amp; Emissions: {p.inspBadge}</div>
+              <div className="font-semibold">PA Registration: {p.regWindowLabel}</div>
+              <div className={`font-bold ${isSelected ? 'text-gold-300' : 'text-forest-700 dark:text-gold-400'}`}>
+                Insurance: {p.insSummary}
               </div>
               <div className={isSelected ? 'text-forest-100/90' : 'text-[var(--ink-secondary)]'}>
-                • Next Oil Change: {p.oilRem} mi left → Est. {p.oilDate}
+                • Next Grease &amp; Oil: Due @ {p.nextOilDueOdo.toLocaleString()} mi ({p.oilRem} mi left) →{' '}
+                {p.customOilDate ? `Due ${p.customOilDate}` : `Est. ${p.oilDate}`}
               </div>
               <div className={isSelected ? 'text-forest-100/90' : 'text-[var(--ink-secondary)]'}>
                 • Next Tire Rotation: {p.tireRem} mi left → Est. {p.tireDate}
@@ -835,52 +905,128 @@ export function PaInspectionAndMilestonePaceWebCard({
       </div>
 
       {activePred && (
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
-          <label className="text-xs font-semibold space-y-1">
-            <span>PA Insp (YYYY-MM)</span>
-            <input
-              type="text"
-              value={inspInput}
-              onChange={(e) => setInspInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
-            />
-          </label>
-          <label className="text-xs font-semibold space-y-1">
-            <span>PA Reg (YYYY-MM)</span>
-            <input
-              type="text"
-              value={regInput}
-              onChange={(e) => setRegInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
-            />
-          </label>
-          <label className="text-xs font-semibold space-y-1">
-            <span>Est. Weekly Miles</span>
-            <input
-              type="number"
-              value={paceInput}
-              onChange={(e) => setPaceInput(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
-            />
-          </label>
+        <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <label className="text-xs font-semibold space-y-1">
+              <span>Next Grease &amp; Oil Due (mi)</span>
+              <input
+                type="number"
+                value={nextOilOdoInput}
+                onChange={(e) => setNextOilOdoInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>Grease &amp; Oil Due Date</span>
+              <input
+                type="date"
+                value={nextOilDateInput}
+                onChange={(e) => setNextOilDateInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>PA Insp/Emiss (YYYY-MM)</span>
+              <input
+                type="text"
+                value={inspInput}
+                onChange={(e) => setInspInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>Est. Weekly Miles</span>
+              <input
+                type="number"
+                value={paceInput}
+                onChange={(e) => setPaceInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+            <label className="text-xs font-semibold space-y-1">
+              <span>PA Reg Valid From</span>
+              <input
+                type="date"
+                value={regFromInput}
+                onChange={(e) => setRegFromInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>PA Reg Expires</span>
+              <input
+                type="date"
+                value={regExpInput}
+                onChange={(e) => setRegExpInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>Insurance &amp; Billing</span>
+              <input
+                type="text"
+                value={insCarrierInput}
+                onChange={(e) => setInsCarrierInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>State Farm 6-Mo Eff</span>
+              <input
+                type="date"
+                value={insEffInput}
+                onChange={(e) => setInsEffInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="text-xs font-semibold space-y-1">
+              <span>State Farm 6-Mo Exp</span>
+              <input
+                type="date"
+                value={insExpInput}
+                onChange={(e) => setInsExpInput(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs"
+              />
+            </label>
+          </div>
+
           <button
             type="button"
             onClick={async () => {
+              const regClean = regExpInput.trim()
+              const regYm = /^20\d{2}-\d{2}/.test(regClean) ? regClean.slice(0, 7) : activePred.regYm
               const next = {
                 ...configs,
                 [activePred.v.id]: {
                   vehicleId: activePred.v.id,
-                  inspectionYm: inspInput.trim(),
-                  registrationYm: regInput.trim(),
+                  inspectionYm: inspInput.trim() || activePred.inspYm,
+                  registrationYm: regYm,
                   weeklyMiles: Math.min(2500, Math.max(25, Number.parseInt(paceInput, 10) || 250)),
+                  regValidFromIso: regFromInput.trim(),
+                  regExpiresIso: regClean,
+                  insuranceCarrierCycle: insCarrierInput.trim(),
+                  insuranceEffectiveIso: insEffInput.trim(),
+                  insuranceSixMonthExpiresIso: insExpInput.trim(),
+                  nextGreaseOilDueDateIso: nextOilDateInput.trim(),
                 },
               }
               await onSaveSettings({ [PA_COMPLIANCE_KEY]: encodeKiaCompliance(next) })
+              const parsedNextOil = Number.parseInt(nextOilOdoInput, 10)
+              if (onUpdateVehicle && parsedNextOil > 0) {
+                const newLastOil = Math.max(0, parsedNextOil - activePred.v.oil_interval_miles)
+                await onUpdateVehicle(activePred.v.id, {
+                  last_oil_odometer: newLastOil,
+                  inspection_due: inspInput.trim() || activePred.v.inspection_due,
+                })
+              }
             }}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-forest-800 text-white text-xs font-extrabold"
           >
             <Wrench className="w-3.5 h-3.5 text-gold-300" />
-            Save PA Sticker
+            Save Grease/Oil, PA Stickers &amp; State Farm
           </button>
         </div>
       )}

@@ -211,6 +211,8 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v54AwayFieldDirectory',
   'v54MomAppointments',
   'v54TellDannyQueue',
+  'v55KidsDuesLedger',
+  'v55PaydayAnchorIso',
 ])
 
 const PRIVATE_BLOCKED_KEYS = new Set([

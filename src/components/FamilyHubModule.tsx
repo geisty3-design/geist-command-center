@@ -48,6 +48,7 @@ import {
   AwayGameFieldDirectoryWebCard,
   MomRideAndTellDannyWebCard,
 } from './Version54FlagshipSuite'
+import { KidsDuesAndFundraiserWebCard } from './Version55FlagshipSuite'
 import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
@@ -548,6 +549,11 @@ export function FamilyHubModule({
           onSaveSettings={onSaveSettings}
         />
       )}
+
+      <KidsDuesAndFundraiserWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* Spacious Color-Coded Lanes Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">

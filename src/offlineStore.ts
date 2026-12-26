@@ -302,6 +302,35 @@ function readDb(): BootstrapData {
         }
         writeDb(parsed)
       }
+      if (parsed.settings?.kia2023ComplianceSeeded_v550 !== 'true') {
+        parsed.vehicles = (parsed.vehicles || []).map((v) =>
+          v.id === 'kia-2023' && !v.inspection_due
+            ? { ...v, inspection_due: '2027-10' }
+            : v
+        )
+        const existingRaw = String(parsed.settings?.v53PaKiaCompliance || '')
+        const otherRows = existingRaw
+          .split(';;')
+          .filter((r) => r && !r.startsWith('kia-2023|'))
+        const kia2023Row = [
+          'kia-2023',
+          '2027-10',
+          '2027-09',
+          '310',
+          '2026-10-09',
+          '2027-09-30',
+          'State Farm (Monthly)',
+          '2026-08-28',
+          '2027-02-28',
+          '',
+        ].join('|')
+        parsed.settings = {
+          ...(parsed.settings || {}),
+          v53PaKiaCompliance: [kia2023Row, ...otherRows].join(';;'),
+          kia2023ComplianceSeeded_v550: 'true',
+        }
+        writeDb(parsed)
+      }
       return parsed
     }
   } catch {

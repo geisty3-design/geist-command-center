@@ -935,10 +935,10 @@ export function ClinicCommuteModule({
                   style={{ width: `${oilPct}%` }}
                 />
               </div>
-              <p className="text-[11px] text-[var(--ink-secondary)]">
-                Last oil service at {activeVehicle.last_oil_odometer.toLocaleString()} mi · Next due at{' '}
-                {(activeVehicle.last_oil_odometer + activeVehicle.oil_interval_miles).toLocaleString()} mi
-              </p>
+              <InlineGreaseOilDueEditor
+                vehicle={activeVehicle}
+                onUpdateVehicle={onUpdateVehicle}
+              />
             </div>
 
             {/* Tire Rotation Progress */}
@@ -2048,4 +2048,75 @@ function PreviousShiftsInspectorWebSection({
     </section>
   )
 }
+
+function InlineGreaseOilDueEditor({
+  vehicle,
+  onUpdateVehicle,
+}: {
+  vehicle: Vehicle
+  onUpdateVehicle: (id: string, patch: Partial<Vehicle>) => Promise<void>
+}) {
+  const nextDue = vehicle.last_oil_odometer + vehicle.oil_interval_miles
+  const [editing, setEditing] = useState(false)
+  const [nextDueInput, setNextDueInput] = useState(String(nextDue))
+  const [intervalInput, setIntervalInput] = useState(String(vehicle.oil_interval_miles))
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <span>
+          Last grease &amp; oil at {vehicle.last_oil_odometer.toLocaleString()} mi · Next due at{' '}
+          <strong className="text-[var(--ink-primary)]">{nextDue.toLocaleString()} mi</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setNextDueInput(String(nextDue))
+            setIntervalInput(String(vehicle.oil_interval_miles))
+            setEditing((v) => !v)
+          }}
+          className="text-forest-700 dark:text-gold-400 font-bold hover:underline"
+        >
+          {editing ? 'Close' : 'Edit when next grease & oil is due'}
+        </button>
+      </div>
+      {editing && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <input
+            type="number"
+            value={nextDueInput}
+            onChange={(e) => setNextDueInput(e.target.value)}
+            placeholder="Next Due Odometer (mi)"
+            className="w-36 px-2.5 py-1.5 rounded-xl surface-card border text-xs"
+          />
+          <input
+            type="number"
+            value={intervalInput}
+            onChange={(e) => setIntervalInput(e.target.value)}
+            placeholder="Interval (mi)"
+            className="w-28 px-2.5 py-1.5 rounded-xl surface-card border text-xs"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              const targetDue = Number.parseInt(nextDueInput, 10)
+              const targetInt = Math.min(20000, Math.max(1000, Number.parseInt(intervalInput, 10) || vehicle.oil_interval_miles))
+              if (targetDue > 0) {
+                await onUpdateVehicle(vehicle.id, {
+                  last_oil_odometer: Math.max(0, targetDue - targetInt),
+                  oil_interval_miles: targetInt,
+                })
+                setEditing(false)
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-bold"
+          >
+            Save Due Mileage
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 

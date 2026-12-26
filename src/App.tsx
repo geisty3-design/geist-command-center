@@ -124,6 +124,13 @@ import {
   OffDayKiaDestinationsWebCard,
   PostSessionBlueCardSenderWebCard,
 } from './components/Version54FlagshipSuite'
+import {
+  BiweeklyPaydayAndRenewalRadarWebCard,
+  DualKiaTrueCostAnalyzerWebCard,
+  MileageDepositMatcherWebCard,
+  PayRateHistoryRaiseLedgerWebCard,
+  ScoutingVolunteerReceiptVaultWebCard,
+} from './components/Version55FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1607,6 +1614,12 @@ export default function App() {
                   onOpenJournal={() => setActiveTab('journal')}
                 />
 
+                <BiweeklyPaydayAndRenewalRadarWebCard
+                  vehicles={data.vehicles}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                />
+
                 <SundayWeekLockInWizardWebCard
                   data={data}
                   onBatchSaveWeekShifts={async (painted, removedDates) => {
@@ -2172,6 +2185,24 @@ export default function App() {
                   <div className="space-y-6">
                     {renderSharedClinicCommuteModule('work_pay')}
 
+                    <PayRateHistoryRaiseLedgerWebCard
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <MileageDepositMatcherWebCard
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <BiweeklyPaydayAndRenewalRadarWebCard
+                      vehicles={data.vehicles}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <FloatShiftWorthItWebCard
                       clinics={data.clinics}
                       timeEntries={data.timeEntries || []}
@@ -2327,6 +2358,23 @@ export default function App() {
                 />
 
                 <PaInspectionAndMilestonePaceWebCard
+                  vehicles={data.vehicles}
+                  shifts={data.shifts}
+                  activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                  settings={data.settings}
+                  onSaveSettings={saveSettingsAndBackup}
+                  onUpdateVehicle={async (id, patch) => {
+                    const updated = await api.updateVehicle(id, patch)
+                    setData((prev) =>
+                      prev
+                        ? { ...prev, vehicles: prev.vehicles.map((v) => (v.id === id ? updated : v)) }
+                        : prev
+                    )
+                    scheduleAutoDriveBackup()
+                  }}
+                />
+
+                <DualKiaTrueCostAnalyzerWebCard
                   vehicles={data.vehicles}
                   shifts={data.shifts}
                   activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
@@ -2505,6 +2553,11 @@ export default function App() {
                     </div>
 
                     <FrontierUnitHealthWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <ScoutingVolunteerReceiptVaultWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
