@@ -136,6 +136,13 @@ import {
   FrontierKey3AndCharterRenewalWebCard,
   MultiScoutWorkshopModeWebCard,
 } from './components/Version56FlagshipSuite'
+import {
+  CampoutDutyAndGrubPlannerWebCard,
+  ClinicArrivalAndScrubsVaultWebCard,
+  ClinicProcedureTallyWebCard,
+  DualKiaSeasonalLifecycleWebCard,
+  HouseholdBillsAndAutopayWebCard,
+} from './components/Version57FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1666,6 +1673,11 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <HouseholdBillsAndAutopayWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />
 
                     <DriveHomeBrainDumpWebCard
@@ -2068,6 +2080,21 @@ export default function App() {
                             })
                           }}
                         />
+
+                        <ClinicArrivalAndScrubsVaultWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ClinicProcedureTallyWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2246,6 +2273,21 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <ClinicArrivalAndScrubsVaultWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ClinicProcedureTallyWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2410,6 +2452,13 @@ export default function App() {
                         )
                         scheduleAutoDriveBackup()
                       }}
+                    />
+
+                    <DualKiaSeasonalLifecycleWebCard
+                      vehicles={data.vehicles}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
                     />
 
                     <DualKiaGloveboxAndFuelMpgWebCard
@@ -2803,6 +2852,11 @@ export default function App() {
                         />
 
                         <FrontierUnitHealthWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <CampoutDutyAndGrubPlannerWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />

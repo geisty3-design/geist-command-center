@@ -25,6 +25,7 @@ import {
   EaglePalmSimulatorWebCard,
   OaAndNationalOutdoorAwardsWebCard,
 } from './Version56FlagshipSuite'
+import { CampoutDutyAndGrubPlannerWebCard } from './Version57FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -207,6 +208,11 @@ export function KidsScoutingWebPanel({
           <OaAndNationalOutdoorAwardsWebCard
             key={`oanoa-${selectedKid}`}
             selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <CampoutDutyAndGrubPlannerWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
           />

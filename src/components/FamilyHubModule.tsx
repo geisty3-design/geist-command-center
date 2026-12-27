@@ -50,6 +50,10 @@ import {
 } from './Version54FlagshipSuite'
 import { KidsDuesAndFundraiserWebCard } from './Version55FlagshipSuite'
 import {
+  HouseholdBillsAndAutopayWebCard,
+  YouthGearAndUniformReadinessWebCard,
+} from './Version57FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -305,6 +309,11 @@ export function FamilyHubModule({
             onSaveSettings={onSaveSettings}
           />
 
+          <HouseholdBillsAndAutopayWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
             <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
           )}
@@ -382,6 +391,11 @@ export function FamilyHubModule({
 
       {familySection === 'sports' && (
         <>
+          <YouthGearAndUniformReadinessWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <AwayGameFieldDirectoryWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
