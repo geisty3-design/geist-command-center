@@ -219,6 +219,15 @@ export function deriveWebLiveEagleReadiness(
     }
   }
 
+  const directElectiveBySlot = new Map<string, SbHit>()
+  const remainingElectives = [...overflowOrElective]
+  for (const eSpec of WEB_EAGLE_21_SPECS.filter((s) => !s.eagle)) {
+    const idx = remainingElectives.findIndex((h) => eSpec.candidateBadgeIds.includes(h.badgeId))
+    if (idx >= 0) {
+      directElectiveBySlot.set(eSpec.slotId, remainingElectives.splice(idx, 1)[0])
+    }
+  }
+
   let elecCursor = 0
   const medallions: WebLiveMedallion[] = WEB_EAGLE_21_SPECS.map((spec) => {
     const manualHit = manualIds.has(spec.slotId) || manualIds.has(spec.legacyWebId)
@@ -240,9 +249,12 @@ export function deriveWebLiveEagleReadiness(
         notes: sb?.notes || inProg?.notes || '',
       }
     }
-    const sbElec = overflowOrElective[elecCursor]
-    if (sbElec) {
+    const directElec = directElectiveBySlot.get(spec.slotId)
+    const sbElec = directElec || remainingElectives[elecCursor]
+    if (!directElec && sbElec) {
       elecCursor++
+    }
+    if (sbElec) {
       return {
         spec,
         displayTitle: sbElec.name,
