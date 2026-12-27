@@ -290,7 +290,7 @@ export function ClinicCommuteModule({
     e.preventDefault()
     if (!activeVehicle || !odoDraft.trim()) return
     const nextOdo = Number(odoDraft)
-    if (Number.isNaN(nextOdo) || nextOdo <= 0) return
+    if (Number.isNaN(nextOdo) || nextOdo < 0) return
     await onUpdateVehicle(activeVehicle.id, { odometer: nextOdo })
     setOdoDraft('')
   }
@@ -869,31 +869,55 @@ export function ClinicCommuteModule({
               </button>
             </div>
 
-            {/* Odometer Readout + Quick Update */}
-            <div className="rounded-xl surface-muted p-3.5 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                  Current Odometer (Full Miles)
-                </p>
-                <p id="vehicle-odometer-display" className="text-2xl font-mono font-semibold text-[var(--ink-primary)]">
-                  {activeVehicle.odometer.toLocaleString()} <span className="text-xs font-normal text-[var(--ink-secondary)]">mi</span>
-                </p>
+            {/* Odometer Readout + Quick +/- & Set Exact Update */}
+            <div className="rounded-xl surface-muted p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                    Current Odometer (Full Miles)
+                  </p>
+                  <p id="vehicle-odometer-display" className="text-2xl font-mono font-semibold text-[var(--ink-primary)]">
+                    {activeVehicle.odometer.toLocaleString()}{' '}
+                    <span className="text-xs font-normal text-[var(--ink-secondary)]">mi</span>
+                  </p>
+                </div>
+                <form onSubmit={handleSaveOdometer} className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Exact mi"
+                    value={odoDraft}
+                    onChange={(e) => setOdoDraft(e.target.value)}
+                    className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium"
+                  >
+                    Set
+                  </button>
+                </form>
               </div>
-              <form onSubmit={handleSaveOdometer} className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  placeholder="Update mi"
-                  value={odoDraft}
-                  onChange={(e) => setOdoDraft(e.target.value)}
-                  className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
-                />
-                <button
-                  type="submit"
-                  className="px-2.5 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium"
-                >
-                  Set
-                </button>
-              </form>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([-50, -10, -1, 1, 10, 50] as const).map((delta) => (
+                  <button
+                    key={delta}
+                    type="button"
+                    onClick={() =>
+                      onUpdateVehicle(activeVehicle.id, {
+                        odometer: Math.max(0, activeVehicle.odometer + delta),
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors ${
+                      delta < 0
+                        ? 'bg-red-500/12 text-red-700 dark:text-red-300 hover:bg-red-500/20'
+                        : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25'
+                    }`}
+                  >
+                    {delta > 0 ? `+${delta} mi` : `${delta} mi`}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <VehicleHealthGaugesCard
@@ -957,6 +981,10 @@ export function ClinicCommuteModule({
                   style={{ width: `${tirePct}%` }}
                 />
               </div>
+              <InlineTireRotationDueEditor
+                vehicle={activeVehicle}
+                onUpdateVehicle={onUpdateVehicle}
+              />
               <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)] pt-1">
                 <span>PA Inspection / Emissions Due:</span>
                 <span className="font-mono font-medium text-[var(--ink-primary)]">
@@ -2105,6 +2133,79 @@ function InlineGreaseOilDueEditor({
                 await onUpdateVehicle(vehicle.id, {
                   last_oil_odometer: Math.max(0, targetDue - targetInt),
                   oil_interval_miles: targetInt,
+                })
+                setEditing(false)
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-bold"
+          >
+            Save Due Mileage
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function InlineTireRotationDueEditor({
+  vehicle,
+  onUpdateVehicle,
+}: {
+  vehicle: Vehicle
+  onUpdateVehicle: (id: string, patch: Partial<Vehicle>) => Promise<void>
+}) {
+  const nextDue = vehicle.last_tire_odometer + vehicle.tire_interval_miles
+  const [editing, setEditing] = useState(false)
+  const [nextDueInput, setNextDueInput] = useState(String(nextDue))
+  const [intervalInput, setIntervalInput] = useState(String(vehicle.tire_interval_miles))
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <span>
+          Last rotation at {vehicle.last_tire_odometer.toLocaleString()} mi · Next due at{' '}
+          <strong className="text-[var(--ink-primary)]">{nextDue.toLocaleString()} mi</strong>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setNextDueInput(String(nextDue))
+            setIntervalInput(String(vehicle.tire_interval_miles))
+            setEditing((v) => !v)
+          }}
+          className="text-forest-700 dark:text-gold-400 font-bold hover:underline"
+        >
+          {editing ? 'Close' : 'Edit when next tire rotation is due'}
+        </button>
+      </div>
+      {editing && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <input
+            type="number"
+            value={nextDueInput}
+            onChange={(e) => setNextDueInput(e.target.value)}
+            placeholder="Next Due Odometer (mi)"
+            className="w-36 px-2.5 py-1.5 rounded-xl surface-card border text-xs"
+          />
+          <input
+            type="number"
+            value={intervalInput}
+            onChange={(e) => setIntervalInput(e.target.value)}
+            placeholder="Interval (mi)"
+            className="w-28 px-2.5 py-1.5 rounded-xl surface-card border text-xs"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              const targetDue = Number.parseInt(nextDueInput, 10)
+              const targetInt = Math.min(
+                25000,
+                Math.max(1000, Number.parseInt(intervalInput, 10) || vehicle.tire_interval_miles)
+              )
+              if (targetDue > 0) {
+                await onUpdateVehicle(vehicle.id, {
+                  last_tire_odometer: Math.max(0, targetDue - targetInt),
+                  tire_interval_miles: targetInt,
                 })
                 setEditing(false)
               }

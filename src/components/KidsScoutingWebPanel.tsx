@@ -13,10 +13,7 @@ import {
   FrostedPill,
   PhotographicWebHero,
 } from './Wave4PhotographicSuite'
-import {
-  AubreeEagleBinderWebCard,
-  OutdoorActivityWebCard,
-} from './Wave6ScoutingProSuite'
+import { AubreeEagleBinderWebCard } from './Wave6ScoutingProSuite'
 import { ChaseScoutingRankWebCard } from './Wave10ProSuite'
 import { ScoutbookPlusYouthWebCard } from './ScoutbookPlusYouthSuite'
 import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite'
@@ -43,9 +40,12 @@ export function KidsScoutingWebPanel({
   const [selectedKid, setSelectedKid] = useState<'aubree' | 'chase'>(
     activeProfile.id === 'chase' ? 'chase' : 'aubree'
   )
+  const [kidsSection, setKidsSection] = useState<'binder' | 'eagle' | 'oa_outdoor' | 'coh'>(
+    'binder'
+  )
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <PhotographicWebHero photoSrc="./media/photo_trail_compass.jpg" minHeightClass="min-h-[180px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <FrostedPill>SCOUTING AMERICA · YOUTH ADVANCEMENT</FrostedPill>
@@ -58,7 +58,7 @@ export function KidsScoutingWebPanel({
               Aubree &amp; Chase Scouting
             </h1>
             <p className="text-xs sm:text-sm text-forest-100/90 mt-1">
-              Full Scoutbook Plus Binder, 21-Badge Eagle Readiness, Eagle Project Workbook, Rank Trail &amp; Camping Logs
+              Scoutbook Plus Binder &amp; Editable Totals, Eagle Path, Kittatinny Lodge #5 OA &amp; Court of Honor
             </p>
           </div>
           <div className="inline-flex p-1 rounded-full backdrop-blur-md bg-black/48 border border-white/20">
@@ -88,115 +88,147 @@ export function KidsScoutingWebPanel({
         </div>
       </PhotographicWebHero>
 
-      <ScoutbookPlusYouthWebCard
-        key={`sb-${selectedKid}`}
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-        defaultScoutKey={selectedKid}
-      />
+      {/* Clean 4-Section Pill Switcher */}
+      <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
+        {(
+          [
+            ['binder', 'Binder & Totals'],
+            ['eagle', 'Eagle & Ranks'],
+            ['oa_outdoor', 'OA & Outdoor'],
+            ['coh', 'Court of Honor'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setKidsSection(key)}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              kidsSection === key
+                ? 'bg-forest-800 text-white shadow-xs'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-      <EagleProjectWorkbookAndThreePartBlueCardWebCard
-        key={`wb-${selectedKid}`}
-        meritBadges={data.meritBadges}
-        scoutProgress={data.scoutProgress}
-        settings={data.settings}
-        defaultScoutKey={selectedKid}
-        showBlueCardStudio={false}
-        onSaveSettings={onSaveSettings}
-      />
-
-      <BoardOfReviewCoachAndEagleRefsWebCard
-        key={`bor-${selectedKid}`}
-        selectedKid={selectedKid}
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-      />
-
-      <EaglePalmSimulatorWebCard
-        key={`palms-${selectedKid}`}
-        selectedKid={selectedKid}
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-      />
-
-      <OaAndNationalOutdoorAwardsWebCard
-        key={`oanoa-${selectedKid}`}
-        selectedKid={selectedKid}
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-      />
-
-      <CourtOfHonorRecognitionWebCard
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-      />
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <AubreeEagleBinderWebCard
-          key={`eb-${selectedKid}`}
+      {kidsSection === 'binder' && (
+        <ScoutbookPlusYouthWebCard
+          key={`sb-${selectedKid}`}
           settings={data.settings}
           onSaveSettings={onSaveSettings}
           defaultScoutKey={selectedKid}
-        />
-
-        {selectedKid === 'chase' ? (
-          <ChaseScoutingRankWebCard settings={data.settings} onSaveSettings={onSaveSettings} />
-        ) : (
-          <YouthAdvancementCard
-            title="Aubree · Star → Life → Eagle Milestones"
-            subtitle="Scouting America Life Rank requirements & Eagle Service Project milestones"
-            milestones={AUBREE_STAR_TO_EAGLE_MILESTONES}
-            donePipe={data.settings.aubreeAdvancementDonePipe}
-            onToggleMilestone={async (id) => {
-              await onSaveSettings({
-                aubreeAdvancementDonePipe: toggleDoneMilestoneId(
-                  data.settings.aubreeAdvancementDonePipe,
-                  id
-                ),
-              })
-            }}
-          />
-        )}
-      </div>
-
-      {selectedKid === 'chase' && (
-        <YouthAdvancementCard
-          title="Chase · Trail to First Class Skills"
-          subtitle="Scouting America Scout, Tenderfoot, Second Class & First Class skills"
-          milestones={CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES}
-          donePipe={data.settings.chaseAdvancementDonePipe}
-          onToggleMilestone={async (id) => {
-            await onSaveSettings({
-              chaseAdvancementDonePipe: toggleDoneMilestoneId(
-                data.settings.chaseAdvancementDonePipe,
-                id
-              ),
-            })
-          }}
         />
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <CubScoutAdventuresAndEagle512728WebCard
-          key={`e512-${selectedKid}`}
-          settings={data.settings}
-          onSaveSettings={onSaveSettings}
-          defaultScoutKey={selectedKid}
-        />
-        <OutdoorActivityWebCard
-          key={`out-${selectedKid}`}
-          settings={data.settings}
-          onSaveSettings={onSaveSettings}
-          defaultScout={selectedKid}
-        />
-      </div>
+      {kidsSection === 'eagle' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <AubreeEagleBinderWebCard
+              key={`eb-${selectedKid}`}
+              settings={data.settings}
+              onSaveSettings={onSaveSettings}
+              defaultScoutKey={selectedKid}
+            />
 
-      <CampoutFamilyPackingLoadoutWebCard
-        settings={data.settings}
-        onSaveSettings={onSaveSettings}
-      />
+            {selectedKid === 'chase' ? (
+              <ChaseScoutingRankWebCard settings={data.settings} onSaveSettings={onSaveSettings} />
+            ) : (
+              <YouthAdvancementCard
+                title="Aubree · Star → Life → Eagle Milestones"
+                subtitle="Scouting America Life Rank requirements & Eagle Service Project milestones"
+                milestones={AUBREE_STAR_TO_EAGLE_MILESTONES}
+                donePipe={data.settings.aubreeAdvancementDonePipe}
+                onToggleMilestone={async (id) => {
+                  await onSaveSettings({
+                    aubreeAdvancementDonePipe: toggleDoneMilestoneId(
+                      data.settings.aubreeAdvancementDonePipe,
+                      id
+                    ),
+                  })
+                }}
+              />
+            )}
+          </div>
 
-      <CourtOfHonorPhotographicWebWall data={data} />
+          {selectedKid === 'chase' && (
+            <YouthAdvancementCard
+              title="Chase · Trail to First Class Skills"
+              subtitle="Scouting America Scout, Tenderfoot, Second Class & First Class skills"
+              milestones={CHASE_TRAIL_TO_FIRST_CLASS_MILESTONES}
+              donePipe={data.settings.chaseAdvancementDonePipe}
+              onToggleMilestone={async (id) => {
+                await onSaveSettings({
+                  chaseAdvancementDonePipe: toggleDoneMilestoneId(
+                    data.settings.chaseAdvancementDonePipe,
+                    id
+                  ),
+                })
+              }}
+            />
+          )}
+
+          <EaglePalmSimulatorWebCard
+            key={`palms-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <EagleProjectWorkbookAndThreePartBlueCardWebCard
+            key={`wb-${selectedKid}`}
+            meritBadges={data.meritBadges}
+            scoutProgress={data.scoutProgress}
+            settings={data.settings}
+            defaultScoutKey={selectedKid}
+            showBlueCardStudio={false}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <BoardOfReviewCoachAndEagleRefsWebCard
+            key={`bor-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <CubScoutAdventuresAndEagle512728WebCard
+            key={`e512-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultScoutKey={selectedKid}
+          />
+        </div>
+      )}
+
+      {kidsSection === 'oa_outdoor' && (
+        <div className="space-y-6">
+          <OaAndNationalOutdoorAwardsWebCard
+            key={`oanoa-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <CampoutFamilyPackingLoadoutWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+        </div>
+      )}
+
+      {kidsSection === 'coh' && (
+        <div className="space-y-6">
+          <CourtOfHonorRecognitionWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <CourtOfHonorPhotographicWebWall data={data} />
+        </div>
+      )}
     </div>
   )
 }
+

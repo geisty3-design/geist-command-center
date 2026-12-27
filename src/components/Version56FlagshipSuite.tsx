@@ -342,14 +342,26 @@ export function OaAndNationalOutdoorAwardsWebCard({
       return ageDays >= 0 && ageDays <= 730
     })
 
-    const hasLongTerm5Night = tripsIn2Yr.some((c) => {
-      const total = Math.max(0, c.tentNights || 0) + Math.max(0, c.cabinNights || 0)
-      return c.isLongTermSummerCamp && total >= 5
-    })
+    const manualSummerNights = Math.max(
+      0,
+      tripsIn2Yr
+        .filter((c) => c.isLongTermSummerCamp)
+        .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0) +
+        (profile.manualSummerCampNightsAdjust || 0)
+    )
+    const hasLongTerm5Night =
+      tripsIn2Yr.some((c) => {
+        const total = Math.max(0, c.tentNights || 0) + Math.max(0, c.cabinNights || 0)
+        return c.isLongTermSummerCamp && total >= 5
+      }) || manualSummerNights >= 5
     const longTermCounted = hasLongTerm5Night ? 5 : 0
-    const shortTermTent2Yr = tripsIn2Yr
-      .filter((c) => !c.isLongTermSummerCamp)
-      .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
+    const shortTermTent2Yr = Math.max(
+      0,
+      tripsIn2Yr
+        .filter((c) => !c.isLongTermSummerCamp)
+        .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0) +
+        (profile.manualTentNightsAdjust || 0)
+    )
 
     const qualifyingOaNights = longTermCounted + shortTermTent2Yr
     const oaRemaining = Math.max(0, 15 - qualifyingOaNights)
@@ -363,26 +375,37 @@ export function OaAndNationalOutdoorAwardsWebCard({
     const hasBadge = (...keys: string[]) =>
       keys.some((k) => Array.from(completedSet).some((v) => v === k || v.includes(k)))
 
-    const totalCampingNights = profile.campingTrips.reduce(
-      (s, c) => s + Math.max(0, c.tentNights || 0) + Math.max(0, c.cabinNights || 0),
-      0
-    )
+    const loggedTent = profile.campingTrips.reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
+    const loggedCabin = profile.campingTrips.reduce((s, c) => s + Math.max(0, c.cabinNights || 0), 0)
+    const totalCampingNights =
+      Math.max(0, loggedTent + (profile.manualTentNightsAdjust || 0) + (profile.manualSummerCampNightsAdjust || 0)) +
+      Math.max(0, loggedCabin + (profile.manualCabinNightsAdjust || 0))
     const hasCampingMb = hasBadge('camping')
     const campingEarned = isFirstClassPlus && hasCampingMb && totalCampingNights >= 25
     const campingGold = campingEarned && totalCampingNights >= 50 ? Math.floor((totalCampingNights - 25) / 25) : 0
 
-    const totalHikeMiles =
-      Math.round(profile.hikes.reduce((s, h) => s + Math.max(0, h.miles || 0), 0) * 10) / 10
+    const totalHikeMiles = Math.max(
+      0,
+      Math.round(
+        (profile.hikes.reduce((s, h) => s + Math.max(0, h.miles || 0), 0) +
+          (profile.manualHikingMilesAdjust || 0)) *
+          10
+      ) / 10
+    )
     const hasHikeMb = hasBadge('hiking', 'backpacking')
     const hikingEarned = isFirstClassPlus && hasHikeMb && totalHikeMiles >= 100
     const hikingGold = hikingEarned && totalHikeMiles >= 200 ? Math.floor((totalHikeMiles - 100) / 100) : 0
 
-    const conservationHours =
+    const conservationHours = Math.max(
+      0,
       Math.round(
-        profile.serviceProjects
+        (profile.serviceProjects
           .filter((p) => p.isConservation)
-          .reduce((s, p) => s + Math.max(0, p.hours || 0), 0) * 10
+          .reduce((s, p) => s + Math.max(0, p.hours || 0), 0) +
+          (profile.manualConservationHoursAdjust || 0)) *
+          10
       ) / 10
+    )
     const hasConsMb = hasBadge(
       'environmental-science',
       'environmental science',

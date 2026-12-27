@@ -161,7 +161,7 @@ export function FamilyHubModule({
   onDeleteItem,
   onSaveSettings,
 }: FamilyHubModuleProps) {
-  const [familySection, setFamilySection] = useState<'home' | 'sports' | 'support'>('home')
+  const [familySection, setFamilySection] = useState<'home' | 'meals_dues' | 'sports' | 'support'>('home')
   const [activeLaneFilter, setActiveLaneFilter] = useState<'all' | FamilyLane>(() =>
     activeProfile.id === 'aubree'
       ? 'aubree'
@@ -263,11 +263,12 @@ export function FamilyHubModule({
         </div>
       </PhotographicWebHero>
 
-      {/* Clean 3-Pill Family Sub-Sections so Family never feels cluttered */}
+      {/* Clean 4-Pill Family Sub-Sections so Family never feels cluttered */}
       <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
         {(
           [
             ['home', 'Home & Lists'],
+            ['meals_dues', 'Meals & Dues'],
             ['sports', 'Sports & Carpool'],
             ['support', 'Mom, Danny & Sync'],
           ] as const
@@ -286,6 +287,29 @@ export function FamilyHubModule({
           </button>
         ))}
       </div>
+
+      {familySection === 'meals_dues' && (
+        <div className="space-y-6">
+          {bootstrapData && (
+            <BusyNightDinnerAndSharedGroceryWebCard
+              shifts={bootstrapData.shifts}
+              clinics={bootstrapData.clinics}
+              familyItems={items}
+              settings={settings}
+              onSaveSettings={onSaveSettings}
+            />
+          )}
+
+          <KidsDuesAndFundraiserWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          {bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
+            <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
+          )}
+        </div>
+      )}
 
       {/* Alyssa Co-Captain Hero Card */}
       {familySection === 'home' && activeProfile.id === 'alyssa' && bootstrapData && onOpenGarage && (
@@ -389,10 +413,6 @@ export function FamilyHubModule({
 
           <BicyflAndDiamondSidelineCard onSaveToFamilyLane={onCreateItem} />
         </>
-      )}
-
-      {familySection === 'home' && bootstrapData && (activeProfile.id === 'you' || activeProfile.id === 'alyssa') && (
-        <DailyGamePlanSmsAndStandByWebCard data={bootstrapData} />
       )}
 
       {/* Lane Filter Bar + "+ Add Task / Plan" Trigger (Home & Lists) */}
@@ -539,21 +559,6 @@ export function FamilyHubModule({
           </div>
         </form>
       )}
-
-      {bootstrapData && (
-        <BusyNightDinnerAndSharedGroceryWebCard
-          shifts={bootstrapData.shifts}
-          clinics={bootstrapData.clinics}
-          familyItems={items}
-          settings={settings}
-          onSaveSettings={onSaveSettings}
-        />
-      )}
-
-      <KidsDuesAndFundraiserWebCard
-        settings={settings}
-        onSaveSettings={onSaveSettings}
-      />
 
       {/* Spacious Color-Coded Lanes Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">

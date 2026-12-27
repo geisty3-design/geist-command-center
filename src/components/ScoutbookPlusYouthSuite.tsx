@@ -118,6 +118,13 @@ export interface WebScoutbookYouthProfile {
   oaBrotherhoodDateIso: string
   eagleProjectTitle: string
   eagleProjectBeneficiary: string
+  manualTentNightsAdjust: number
+  manualCabinNightsAdjust: number
+  manualSummerCampNightsAdjust: number
+  manualHikingMilesAdjust: number
+  manualServiceHoursAdjust: number
+  manualConservationHoursAdjust: number
+  manualLeadershipDaysAdjust: number
   ranks: WebYouthRankRecord[]
   meritBadges: WebYouthMeritBadgeRecord[]
   positions: WebYouthPositionRecord[]
@@ -248,6 +255,13 @@ function emptyProfile(scoutKey: string): WebScoutbookYouthProfile {
     oaBrotherhoodDateIso: '',
     eagleProjectTitle: '',
     eagleProjectBeneficiary: '',
+    manualTentNightsAdjust: 0,
+    manualCabinNightsAdjust: 0,
+    manualSummerCampNightsAdjust: 0,
+    manualHikingMilesAdjust: 0,
+    manualServiceHoursAdjust: 0,
+    manualConservationHoursAdjust: 0,
+    manualLeadershipDaysAdjust: 0,
     ranks: [],
     meritBadges: [],
     positions: [],
@@ -269,6 +283,13 @@ export function parseProfile(rawJson: string | undefined, scoutKey: string): Web
       ...o,
       scoutKey,
       displayName: o.displayName || base.displayName,
+      manualTentNightsAdjust: Number(o.manualTentNightsAdjust) || 0,
+      manualCabinNightsAdjust: Number(o.manualCabinNightsAdjust) || 0,
+      manualSummerCampNightsAdjust: Number(o.manualSummerCampNightsAdjust) || 0,
+      manualHikingMilesAdjust: Number(o.manualHikingMilesAdjust) || 0,
+      manualServiceHoursAdjust: Number(o.manualServiceHoursAdjust) || 0,
+      manualConservationHoursAdjust: Number(o.manualConservationHoursAdjust) || 0,
+      manualLeadershipDaysAdjust: Number(o.manualLeadershipDaysAdjust) || 0,
       ranks: Array.isArray(o.ranks) ? o.ranks : [],
       meritBadges: Array.isArray(o.meritBadges) ? o.meritBadges : [],
       positions: Array.isArray(o.positions) ? o.positions : [],
@@ -556,25 +577,46 @@ export function ScoutbookPlusYouthWebCard({
     }
     const totalToward21 = Math.min(21, Math.min(14, eagleSlots) + Math.min(7, electiveSlots))
 
-    const tentNights = profile.campingTrips.reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
-    const cabinNights = profile.campingTrips.reduce((s, c) => s + Math.max(0, c.cabinNights || 0), 0)
-    const shortTent = profile.campingTrips.filter((c) => !c.isLongTermSummerCamp).reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
-    const bestLongTerm = profile.campingTrips
+    const loggedShortTent = profile.campingTrips
+      .filter((c) => !c.isLongTermSummerCamp)
+      .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
+    const loggedSummerTent = profile.campingTrips
+      .filter((c) => c.isLongTermSummerCamp)
+      .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
+    const loggedCabin = profile.campingTrips.reduce((s, c) => s + Math.max(0, c.cabinNights || 0), 0)
+
+    const shortTermTentNights = Math.max(0, loggedShortTent + (profile.manualTentNightsAdjust || 0))
+    const summerCampTentNights = Math.max(0, loggedSummerTent + (profile.manualSummerCampNightsAdjust || 0))
+    const tentNights = shortTermTentNights + summerCampTentNights
+    const cabinNights = Math.max(0, loggedCabin + (profile.manualCabinNightsAdjust || 0))
+    const totalCampingNights = tentNights + cabinNights
+
+    const bestLoggedLongTerm = profile.campingTrips
       .filter((c) => c.isLongTermSummerCamp)
       .reduce((mx, c) => Math.max(mx, Math.min(6, Math.max(0, c.tentNights || 0))), 0)
-    const campingMbNights = shortTent + bestLongTerm
-    const oaEligible = tentNights >= 15
+    const bestLongTerm = Math.max(bestLoggedLongTerm, Math.min(6, summerCampTentNights))
+    const campingMbNights = shortTermTentNights + bestLongTerm
+    const oaEligible = (summerCampTentNights >= 5 ? 5 : 0) + shortTermTentNights >= 15 || tentNights >= 15
 
-    const hikingMiles = Math.round(profile.hikes.reduce((s, h) => s + Math.max(0, h.miles || 0), 0) * 10) / 10
-    const serviceHours = Math.round(profile.serviceProjects.reduce((s, p) => s + Math.max(0, p.hours || 0), 0) * 10) / 10
-    const conservationHours = Math.round(
-      profile.serviceProjects.filter((p) => p.isConservation).reduce((s, p) => s + Math.max(0, p.hours || 0), 0) * 10
-    ) / 10
+    const loggedHikeMiles = profile.hikes.reduce((s, h) => s + Math.max(0, h.miles || 0), 0)
+    const hikingMiles = Math.max(0, Math.round((loggedHikeMiles + (profile.manualHikingMilesAdjust || 0)) * 10) / 10)
 
-    const porDays = profile.positions.reduce((s, p) => {
+    const loggedSvcHours = profile.serviceProjects.reduce((s, p) => s + Math.max(0, p.hours || 0), 0)
+    const serviceHours = Math.max(0, Math.round((loggedSvcHours + (profile.manualServiceHoursAdjust || 0)) * 10) / 10)
+
+    const loggedConsHours = profile.serviceProjects
+      .filter((p) => p.isConservation)
+      .reduce((s, p) => s + Math.max(0, p.hours || 0), 0)
+    const conservationHours = Math.max(
+      0,
+      Math.round((loggedConsHours + (profile.manualConservationHoursAdjust || 0)) * 10) / 10
+    )
+
+    const loggedPorDays = profile.positions.reduce((s, p) => {
       if (!p.startDateIso) return s
       return s + Math.max(0, daysBetween(p.startDateIso, p.endDateIso || today) + 1)
     }, 0)
+    const porDays = Math.max(0, loggedPorDays + (profile.manualLeadershipDaysAdjust || 0))
     const porMonths = Math.round((porDays / 30.4375) * 10) / 10
     const activePor = profile.positions.find((p) => !p.endDateIso)?.positionTitle || 'None active'
 
@@ -602,8 +644,18 @@ export function ScoutbookPlusYouthWebCard({
       eagleSlots,
       electiveSlots,
       totalToward21,
+      loggedShortTent,
+      loggedSummerTent,
+      loggedCabin,
+      loggedHikeMiles,
+      loggedSvcHours,
+      loggedConsHours,
+      loggedPorDays,
+      shortTermTentNights,
+      summerCampTentNights,
       tentNights,
       cabinNights,
+      totalCampingNights,
       campingMbNights,
       oaEligible,
       hikingMiles,
@@ -615,6 +667,80 @@ export function ScoutbookPlusYouthWebCard({
       needsCoh,
     }
   }, [profile, today])
+
+  const [showQuickTotalsEditor, setShowQuickTotalsEditor] = useState(false)
+  const [exactDrafts, setExactDrafts] = useState<Record<string, string>>({})
+
+  type OverallMetricKey =
+    | 'tent_nights'
+    | 'summer_camp_nights'
+    | 'cabin_nights'
+    | 'hiking_miles'
+    | 'service_hours'
+    | 'conservation_hours'
+    | 'leadership_days'
+
+  const getCurrentMetricValue = (metric: OverallMetricKey): number => {
+    switch (metric) {
+      case 'tent_nights':
+        return audit.shortTermTentNights
+      case 'summer_camp_nights':
+        return audit.summerCampTentNights
+      case 'cabin_nights':
+        return audit.cabinNights
+      case 'hiking_miles':
+        return audit.hikingMiles
+      case 'service_hours':
+        return audit.serviceHours
+      case 'conservation_hours':
+        return audit.conservationHours
+      case 'leadership_days':
+        return audit.porDays
+    }
+  }
+
+  const applyExactOverallMetric = async (metric: OverallMetricKey, rawTarget: number) => {
+    const target = Math.max(0, rawTarget)
+    switch (metric) {
+      case 'tent_nights':
+        await saveProfile({ ...profile, manualTentNightsAdjust: Math.round(target) - audit.loggedShortTent })
+        break
+      case 'summer_camp_nights':
+        await saveProfile({
+          ...profile,
+          manualSummerCampNightsAdjust: Math.round(target) - audit.loggedSummerTent,
+        })
+        break
+      case 'cabin_nights':
+        await saveProfile({ ...profile, manualCabinNightsAdjust: Math.round(target) - audit.loggedCabin })
+        break
+      case 'hiking_miles':
+        await saveProfile({
+          ...profile,
+          manualHikingMilesAdjust: Math.round((target - audit.loggedHikeMiles) * 10) / 10,
+        })
+        break
+      case 'service_hours':
+        await saveProfile({
+          ...profile,
+          manualServiceHoursAdjust: Math.round((target - audit.loggedSvcHours) * 10) / 10,
+        })
+        break
+      case 'conservation_hours':
+        await saveProfile({
+          ...profile,
+          manualConservationHoursAdjust: Math.round((target - audit.loggedConsHours) * 10) / 10,
+        })
+        break
+      case 'leadership_days':
+        await saveProfile({ ...profile, manualLeadershipDaysAdjust: Math.round(target) - audit.loggedPorDays })
+        break
+    }
+  }
+
+  const adjustOverallMetric = async (metric: OverallMetricKey, delta: number) => {
+    await applyExactOverallMetric(metric, Math.max(0, getCurrentMetricValue(metric) + delta))
+  }
 
   const [tab, setTab] = useState<
     'ranks' | 'badges' | 'positions' | 'camping' | 'hikes_service' | 'awards_profile' | 'import_export'
@@ -775,7 +901,7 @@ export function ScoutbookPlusYouthWebCard({
             <p className="text-xs text-[var(--ink-secondary)]">
               {profile.displayName}: <strong>{audit.currentRank}</strong> &rarr; {audit.nextRank} ·{' '}
               <strong>{audit.totalToward21}/21</strong> Eagle Slots ·{' '}
-              <strong>{audit.tentNights}</strong> Tent Nights · <strong>{audit.porMonths} mo</strong> Leadership
+              <strong>{audit.tentNights}</strong> Tent Nights ({audit.totalCampingNights} total) · <strong>{audit.porMonths} mo</strong> Leadership
             </p>
           </div>
         </div>
@@ -808,17 +934,25 @@ export function ScoutbookPlusYouthWebCard({
 
       {expanded && (
         <div className="space-y-4 pt-1">
-          {/* KPI Strip */}
+          {/* KPI Strip (Click Camping or Leadership tile to open instant +/- & Set-Exact totals editor) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-2xl bg-forest-800/10 dark:bg-forest-800/30 p-3.5">
+            <button
+              type="button"
+              onClick={() => setTab('ranks')}
+              className="text-left rounded-2xl bg-forest-800/10 dark:bg-forest-800/30 p-3.5 hover:ring-2 hover:ring-forest-700/40 transition-all"
+            >
               <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Current Rank</div>
               <div className="text-lg font-extrabold">{audit.currentRank}</div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
-                {audit.highestDate ? `BOR ${audit.highestDate} (${audit.monthsInRank} mo)` : 'Click Ranks below to add date'}
+                {audit.highestDate ? `BOR ${audit.highestDate} (${audit.monthsInRank} mo)` : 'Click to add rank dates'}
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
+            <button
+              type="button"
+              onClick={() => setTab('badges')}
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-forest-700/40 transition-all"
+            >
               <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Eagle 21-Slot Track</div>
               <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
                 {audit.totalToward21} / 21
@@ -826,25 +960,181 @@ export function ScoutbookPlusYouthWebCard({
               <div className="text-[11px] text-[var(--ink-secondary)]">
                 {audit.eagleSlots}/14 Eagle · {audit.electiveSlots} Elective ({audit.completedCount} total)
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Camping &amp; Hiking</div>
+            <button
+              type="button"
+              onClick={() => setShowQuickTotalsEditor((v) => !v)}
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-gold-500/60 transition-all"
+            >
+              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
+                <span>Camping &amp; Hiking</span>
+                <span className="text-gold-600 dark:text-gold-300">± Edit</span>
+              </div>
               <div className="text-lg font-extrabold font-mono">{audit.campingMbNights}/20 MB Nts</div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
-                {audit.tentNights} tent · {audit.hikingMiles} mi hiked{audit.oaEligible ? ' · OA 15-Nt ✓' : ''}
+                {audit.tentNights} tent ({audit.cabinNights} cabin) · {audit.hikingMiles} mi{audit.oaEligible ? ' · OA ✓' : ''}
               </div>
-            </div>
+            </button>
 
-            <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Leadership &amp; Service</div>
+            <button
+              type="button"
+              onClick={() => setShowQuickTotalsEditor((v) => !v)}
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-gold-500/60 transition-all"
+            >
+              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
+                <span>Leadership &amp; Service</span>
+                <span className="text-gold-600 dark:text-gold-300">± Edit</span>
+              </div>
               <div className="text-lg font-extrabold font-mono text-gold-600 dark:text-gold-300">
                 {audit.porMonths} mo · {audit.serviceHours}h
               </div>
               <div className="text-[11px] text-[var(--ink-secondary)] truncate">
                 {audit.activePor} · {audit.conservationHours}h conserv.
               </div>
-            </div>
+            </button>
+          </div>
+
+          {/* Direct +/- Add/Subtract & Set-Exact Overall Totals Drawer */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setShowQuickTotalsEditor((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-muted)] hover:bg-forest-800 hover:text-white text-xs font-extrabold transition-colors"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              {showQuickTotalsEditor
+                ? 'Hide Overall Totals Quick Editor'
+                : '± Edit Camping Nights, Hiking, Service & Leadership Totals'}
+            </button>
+
+            {showQuickTotalsEditor && (
+              <div className="rounded-2xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] p-4 space-y-3">
+                <div>
+                  <div className="text-xs font-extrabold text-[var(--ink-primary)]">
+                    Add, Subtract or Set Exact Overall Totals ({profile.displayName})
+                  </div>
+                  <div className="text-[11px] text-[var(--ink-secondary)]">
+                    Updates Scoutbook Plus, Camping MB 20-night progress, Kittatinny Lodge #5 OA 15-night eligibility &amp; National Outdoor Awards live — without needing to log every older trip one by one.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      {
+                        key: 'tent_nights' as OverallMetricKey,
+                        label: 'Weekend / Short-Term Tent Nights',
+                        unit: 'nights',
+                        value: audit.shortTermTentNights,
+                        steps: [-1, 1, 2, 5],
+                      },
+                      {
+                        key: 'summer_camp_nights' as OverallMetricKey,
+                        label: 'Summer Camp Tent Nights (5+ = OA Long-Term)',
+                        unit: 'nights',
+                        value: audit.summerCampTentNights,
+                        steps: [-1, 1, 5, 6],
+                      },
+                      {
+                        key: 'cabin_nights' as OverallMetricKey,
+                        label: 'Cabin / Lock-In Nights',
+                        unit: 'nights',
+                        value: audit.cabinNights,
+                        steps: [-1, 1, 2],
+                      },
+                      {
+                        key: 'hiking_miles' as OverallMetricKey,
+                        label: 'Overall Hiking Miles',
+                        unit: 'mi',
+                        value: audit.hikingMiles,
+                        steps: [-1, 1, 5, 10],
+                      },
+                      {
+                        key: 'service_hours' as OverallMetricKey,
+                        label: 'Overall Service Hours',
+                        unit: 'hrs',
+                        value: audit.serviceHours,
+                        steps: [-1, -0.5, 0.5, 1, 5],
+                      },
+                      {
+                        key: 'conservation_hours' as OverallMetricKey,
+                        label: 'Conservation Service Hours (NOA)',
+                        unit: 'hrs',
+                        value: audit.conservationHours,
+                        steps: [-1, 0.5, 1, 5],
+                      },
+                      {
+                        key: 'leadership_days' as OverallMetricKey,
+                        label: 'Leadership Tenure Days (30d ≈ 1 mo)',
+                        unit: 'days',
+                        value: audit.porDays,
+                        steps: [-30, -7, 7, 30],
+                      },
+                    ]
+                  ).map((row) => {
+                    const draft = exactDrafts[row.key] ?? ''
+                    return (
+                      <div
+                        key={row.key}
+                        className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold">{row.label}</span>
+                          <span className="font-mono text-sm font-extrabold text-forest-800 dark:text-gold-300">
+                            {row.value} {row.unit}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {row.steps.map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => adjustOverallMetric(row.key, st)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-mono font-extrabold ${
+                                  st < 0
+                                    ? 'bg-red-500/12 text-red-700 dark:text-red-300 hover:bg-red-500/20'
+                                    : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                }`}
+                              >
+                                {st > 0 ? `+${st}` : st}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              step="any"
+                              min={0}
+                              value={draft}
+                              onChange={(e) =>
+                                setExactDrafts((prev) => ({ ...prev, [row.key]: e.target.value }))
+                              }
+                              placeholder="Exact"
+                              className="w-18 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2 py-1 text-xs font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!draft.trim()) return
+                                const parsed = Number(draft)
+                                if (Number.isNaN(parsed) || parsed < 0) return
+                                await applyExactOverallMetric(row.key, parsed)
+                                setExactDrafts((prev) => ({ ...prev, [row.key]: '' }))
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-forest-800 text-white text-[11px] font-extrabold"
+                            >
+                              Set
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {audit.needsCoh.length > 0 && (
@@ -1449,7 +1739,7 @@ export function ScoutbookPlusYouthWebCard({
               {profile.campingTrips.map((c) => (
                 <div
                   key={c.id}
-                  className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                  className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <div>
                     <div className="font-extrabold">
@@ -1461,22 +1751,98 @@ export function ScoutbookPlusYouthWebCard({
                       )}
                     </div>
                     <div className="text-[11px] text-[var(--ink-secondary)]">
-                      {c.startDateIso} · {c.tentNights} tent / {c.cabinNights} cabin nights
+                      {c.startDateIso} · <strong>{c.tentNights}</strong> tent / <strong>{c.cabinNights}</strong> cabin nights
                       {c.location ? ` · ${c.location}` : ''}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      saveProfile({
-                        ...profile,
-                        campingTrips: profile.campingTrips.filter((x) => x.id !== c.id),
-                      })
-                    }
-                    className="p-1.5 text-[var(--ink-secondary)] hover:text-red-500"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.map((x) =>
+                            x.id === c.id ? { ...x, tentNights: Math.max(0, (x.tentNights || 0) - 1) } : x
+                          ),
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-lg bg-red-500/12 text-red-700 dark:text-red-300 text-[11px] font-mono font-bold"
+                    >
+                      -1 Tent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.map((x) =>
+                            x.id === c.id ? { ...x, tentNights: (x.tentNights || 0) + 1 } : x
+                          ),
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[11px] font-mono font-bold"
+                    >
+                      +1 Tent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.map((x) =>
+                            x.id === c.id ? { ...x, cabinNights: Math.max(0, (x.cabinNights || 0) - 1) } : x
+                          ),
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-lg bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[11px] font-mono font-bold"
+                    >
+                      -1 Cabin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.map((x) =>
+                            x.id === c.id ? { ...x, cabinNights: (x.cabinNights || 0) + 1 } : x
+                          ),
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-lg bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[11px] font-mono font-bold"
+                    >
+                      +1 Cabin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.map((x) =>
+                            x.id === c.id ? { ...x, isLongTermSummerCamp: !x.isLongTermSummerCamp } : x
+                          ),
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
+                        c.isLongTermSummerCamp
+                          ? 'bg-gold-500 text-forest-950'
+                          : 'bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      Summer Camp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveProfile({
+                          ...profile,
+                          campingTrips: profile.campingTrips.filter((x) => x.id !== c.id),
+                        })
+                      }
+                      className="p-1.5 text-[var(--ink-secondary)] hover:text-red-500"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1616,23 +1982,83 @@ export function ScoutbookPlusYouthWebCard({
 
               <div className="space-y-1.5">
                 {profile.hikes.map((h) => (
-                  <div key={h.id} className="flex items-center justify-between rounded-xl bg-[var(--surface-muted)] px-3 py-2 text-xs">
+                  <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] px-3 py-2 text-xs">
                     <span>🥾 <strong>{h.trailName}</strong> — {h.miles} mi ({h.dateIso})</span>
-                    <button type="button" onClick={() => saveProfile({ ...profile, hikes: profile.hikes.filter((x) => x.id !== h.id) })}>
-                      <Trash2 className="w-3.5 h-3.5 text-[var(--ink-secondary)] hover:text-red-500" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveProfile({
+                            ...profile,
+                            hikes: profile.hikes.map((x) =>
+                              x.id === h.id ? { ...x, miles: Math.max(0, Math.round(((x.miles || 0) - 1) * 10) / 10) } : x
+                            ),
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-lg bg-red-500/12 text-red-700 dark:text-red-300 text-[11px] font-mono font-bold"
+                      >
+                        -1m
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveProfile({
+                            ...profile,
+                            hikes: profile.hikes.map((x) =>
+                              x.id === h.id ? { ...x, miles: Math.round(((x.miles || 0) + 1) * 10) / 10 } : x
+                            ),
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[11px] font-mono font-bold"
+                      >
+                        +1m
+                      </button>
+                      <button type="button" onClick={() => saveProfile({ ...profile, hikes: profile.hikes.filter((x) => x.id !== h.id) })} className="p-1">
+                        <Trash2 className="w-3.5 h-3.5 text-[var(--ink-secondary)] hover:text-red-500" />
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {profile.serviceProjects.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between rounded-xl bg-[var(--surface-muted)] px-3 py-2 text-xs">
+                  <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-muted)] px-3 py-2 text-xs">
                     <span>
                       🤝 <strong>{s.projectTitle}</strong> — {s.hours}h ({s.dateIso})
                       {s.isConservation ? ' · [Conservation]' : ''}
                       {s.isEagleProject ? ' · [Eagle Project]' : ''}
                     </span>
-                    <button type="button" onClick={() => saveProfile({ ...profile, serviceProjects: profile.serviceProjects.filter((x) => x.id !== s.id) })}>
-                      <Trash2 className="w-3.5 h-3.5 text-[var(--ink-secondary)] hover:text-red-500" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveProfile({
+                            ...profile,
+                            serviceProjects: profile.serviceProjects.map((x) =>
+                              x.id === s.id ? { ...x, hours: Math.max(0, Math.round(((x.hours || 0) - 0.5) * 10) / 10) } : x
+                            ),
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-lg bg-red-500/12 text-red-700 dark:text-red-300 text-[11px] font-mono font-bold"
+                      >
+                        -0.5h
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveProfile({
+                            ...profile,
+                            serviceProjects: profile.serviceProjects.map((x) =>
+                              x.id === s.id ? { ...x, hours: Math.round(((x.hours || 0) + 0.5) * 10) / 10 } : x
+                            ),
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[11px] font-mono font-bold"
+                      >
+                        +0.5h
+                      </button>
+                      <button type="button" onClick={() => saveProfile({ ...profile, serviceProjects: profile.serviceProjects.filter((x) => x.id !== s.id) })} className="p-1">
+                        <Trash2 className="w-3.5 h-3.5 text-[var(--ink-secondary)] hover:text-red-500" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
