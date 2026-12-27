@@ -301,11 +301,17 @@ export function EaglePalmSimulatorWebCard({
 }
 
 // ============================================================================
-// 2. [SCOUTING -> KIDS] WITAUCHSOMAN LODGE #44 OA & NATIONAL OUTDOOR AWARDS
+// 2. [SCOUTING -> KIDS] KITTATINNY LODGE #5 OA & NATIONAL OUTDOOR AWARDS
 // ============================================================================
 
-const DEFAULT_OA_LODGE = 'Witauchsoman Lodge #44 · Hawk Mountain Council #528'
+const DEFAULT_OA_LODGE = 'Kittatinny Lodge #5 · Hawk Mountain Council #528'
 const FIRST_CLASS_PLUS = new Set(['first-class', 'star', 'life', 'eagle'])
+
+function normalizeWebLodge(raw?: string): string {
+  const trimmed = (raw || '').trim()
+  if (!trimmed || /witauchsoman/i.test(trimmed)) return DEFAULT_OA_LODGE
+  return trimmed
+}
 
 export function OaAndNationalOutdoorAwardsWebCard({
   selectedKid,
@@ -423,7 +429,7 @@ export function OaAndNationalOutdoorAwardsWebCard({
       },
     ]
 
-    const lodge = profile.oaLodgeName || DEFAULT_OA_LODGE
+    const lodge = normalizeWebLodge(profile.oaLodgeName)
     const oaSummary = ['Candidate', 'Ordeal', 'Brotherhood', 'Vigil'].includes(profile.oaStatus)
       ? `Active Arrowman (${profile.oaStatus}) · ${lodge}`
       : isOaEligible
@@ -457,7 +463,7 @@ export function OaAndNationalOutdoorAwardsWebCard({
   return (
     <CollapsibleV56Card
       title={`${profile.displayName} · OA & National Outdoor Awards`}
-      subtitle="Witauchsoman Lodge #44 2-year 15-night election rule + NOA Camping, Hiking & Conservation"
+      subtitle="Kittatinny Lodge #5 2-year 15-night election rule + NOA Camping, Hiking & Conservation"
       badge={badgeText}
       icon={<Compass className="w-4 h-4" />}
     >
@@ -503,7 +509,7 @@ export function OaAndNationalOutdoorAwardsWebCard({
               const updated: WebScoutbookYouthProfile = {
                 ...profile,
                 oaStatus: opt.code,
-                oaLodgeName: profile.oaLodgeName || DEFAULT_OA_LODGE,
+                oaLodgeName: normalizeWebLodge(profile.oaLodgeName),
               }
               onSaveSettings({ [profileKey]: JSON.stringify(updated) })
             }}
