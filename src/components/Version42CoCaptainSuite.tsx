@@ -213,6 +213,9 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v54TellDannyQueue',
   'v55KidsDuesLedger',
   'v55PaydayAnchorIso',
+  'v56CohLastDateIso',
+  'v56EaglePalmExtra_aubree',
+  'v56EaglePalmExtra_chase',
 ])
 
 const PRIVATE_BLOCKED_KEYS = new Set([

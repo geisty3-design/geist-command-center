@@ -23,6 +23,11 @@ import { CubScoutAdventuresAndEagle512728WebCard } from './Version4FlagshipSuite
 import { EagleProjectWorkbookAndThreePartBlueCardWebCard } from './Version50FlagshipSuite'
 import { CampoutFamilyPackingLoadoutWebCard } from './Version52FlagshipSuite'
 import { BoardOfReviewCoachAndEagleRefsWebCard } from './Version53FlagshipSuite'
+import {
+  CourtOfHonorRecognitionWebCard,
+  EaglePalmSimulatorWebCard,
+  OaAndNationalOutdoorAwardsWebCard,
+} from './Version56FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -103,6 +108,25 @@ export function KidsScoutingWebPanel({
       <BoardOfReviewCoachAndEagleRefsWebCard
         key={`bor-${selectedKid}`}
         selectedKid={selectedKid}
+        settings={data.settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      <EaglePalmSimulatorWebCard
+        key={`palms-${selectedKid}`}
+        selectedKid={selectedKid}
+        settings={data.settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      <OaAndNationalOutdoorAwardsWebCard
+        key={`oanoa-${selectedKid}`}
+        selectedKid={selectedKid}
+        settings={data.settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      <CourtOfHonorRecognitionWebCard
         settings={data.settings}
         onSaveSettings={onSaveSettings}
       />

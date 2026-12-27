@@ -131,6 +131,11 @@ import {
   PayRateHistoryRaiseLedgerWebCard,
   ScoutingVolunteerReceiptVaultWebCard,
 } from './components/Version55FlagshipSuite'
+import {
+  BadgeCounselorTeachingNotesWebCard,
+  FrontierKey3AndCharterRenewalWebCard,
+  MultiScoutWorkshopModeWebCard,
+} from './components/Version56FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2520,6 +2525,27 @@ export default function App() {
 
                     <TabletopCounselingVisualAidsWebCard />
 
+                    <MultiScoutWorkshopModeWebCard
+                      meritBadges={data.meritBadges}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onPushToTrackedScout={async (payload) => {
+                        const created = await api.createScoutProgress(payload)
+                        setData((prev) =>
+                          prev
+                            ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                    />
+
+                    <BadgeCounselorTeachingNotesWebCard
+                      meritBadges={data.meritBadges}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <ClinicTrailStepAndFitnessWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
@@ -2553,6 +2579,11 @@ export default function App() {
                     </div>
 
                     <FrontierUnitHealthWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <FrontierKey3AndCharterRenewalWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
