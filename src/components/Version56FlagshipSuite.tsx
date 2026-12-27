@@ -338,14 +338,11 @@ export function OaAndNationalOutdoorAwardsWebCard({
 
     const hasLongTerm5Night = tripsIn2Yr.some((c) => {
       const total = Math.max(0, c.tentNights || 0) + Math.max(0, c.cabinNights || 0)
-      return (c.isLongTermSummerCamp || total >= 5) && total >= 5
+      return c.isLongTermSummerCamp && total >= 5
     })
     const longTermCounted = hasLongTerm5Night ? 5 : 0
     const shortTermTent2Yr = tripsIn2Yr
-      .filter((c) => {
-        const total = Math.max(0, c.tentNights || 0) + Math.max(0, c.cabinNights || 0)
-        return !(c.isLongTermSummerCamp || total >= 5)
-      })
+      .filter((c) => !c.isLongTermSummerCamp)
       .reduce((s, c) => s + Math.max(0, c.tentNights || 0), 0)
 
     const qualifyingOaNights = longTermCounted + shortTermTent2Yr
