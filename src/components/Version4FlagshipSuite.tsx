@@ -146,6 +146,11 @@ export interface WebLiveMedallion {
   isInProgress: boolean
   fromScoutbook: boolean
   completedDateIso: string
+  badgeId: string
+  awardedDateIso: string
+  counselorName: string
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'AWARDED' | ''
+  notes: string
 }
 
 export interface WebLiveEagleReadiness {
@@ -178,8 +183,17 @@ export function deriveWebLiveEagleReadiness(
   )
   const inProgMbs = profile.meritBadges.filter((m) => m.status === 'IN_PROGRESS')
 
-  const eagleMatches = new Map<string, { name: string; date: string }>()
-  const overflowOrElective: { name: string; date: string }[] = []
+  type SbHit = {
+    badgeId: string
+    name: string
+    date: string
+    awardedDateIso: string
+    counselorName: string
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'AWARDED'
+    notes: string
+  }
+  const eagleMatches = new Map<string, SbHit>()
+  const overflowOrElective: SbHit[] = []
 
   for (const mb of completedMbs) {
     const cat =
@@ -189,10 +203,19 @@ export function deriveWebLiveEagleReadiness(
         s.candidateBadgeIds.includes(mb.badgeId) ||
         (cat?.eagleGroup && s.eagleGroup === cat.eagleGroup)
     )
+    const hit: SbHit = {
+      badgeId: mb.badgeId,
+      name: mb.badgeName,
+      date: mb.completedDateIso,
+      awardedDateIso: mb.awardedDateIso,
+      counselorName: mb.counselorName,
+      status: mb.status,
+      notes: mb.notes,
+    }
     if (specHit && !eagleMatches.has(specHit.slotId)) {
-      eagleMatches.set(specHit.slotId, { name: mb.badgeName, date: mb.completedDateIso })
+      eagleMatches.set(specHit.slotId, hit)
     } else {
-      overflowOrElective.push({ name: mb.badgeName, date: mb.completedDateIso })
+      overflowOrElective.push(hit)
     }
   }
 
@@ -202,13 +225,19 @@ export function deriveWebLiveEagleReadiness(
     if (spec.eagle) {
       const sb = eagleMatches.get(spec.slotId)
       const inProg = inProgMbs.find((m) => spec.candidateBadgeIds.includes(m.badgeId))
+      const earned = Boolean(sb) || manualHit
       return {
         spec,
         displayTitle: sb ? sb.name : inProg ? `${inProg.badgeName} (IP)` : spec.defaultTitle,
-        isEarned: Boolean(sb) || manualHit,
+        isEarned: earned,
         isInProgress: !sb && Boolean(inProg),
         fromScoutbook: Boolean(sb),
         completedDateIso: sb?.date || '',
+        badgeId: sb?.badgeId || inProg?.badgeId || spec.candidateBadgeIds[0] || '',
+        awardedDateIso: sb?.awardedDateIso || '',
+        counselorName: sb?.counselorName || inProg?.counselorName || '',
+        status: sb?.status || (earned ? 'COMPLETED' : inProg ? 'IN_PROGRESS' : ''),
+        notes: sb?.notes || inProg?.notes || '',
       }
     }
     const sbElec = overflowOrElective[elecCursor]
@@ -221,6 +250,11 @@ export function deriveWebLiveEagleReadiness(
         isInProgress: false,
         fromScoutbook: true,
         completedDateIso: sbElec.date || '',
+        badgeId: sbElec.badgeId,
+        awardedDateIso: sbElec.awardedDateIso,
+        counselorName: sbElec.counselorName,
+        status: sbElec.status,
+        notes: sbElec.notes,
       }
     }
     return {
@@ -230,6 +264,11 @@ export function deriveWebLiveEagleReadiness(
       isInProgress: false,
       fromScoutbook: false,
       completedDateIso: '',
+      badgeId: spec.candidateBadgeIds[0] || '',
+      awardedDateIso: '',
+      counselorName: '',
+      status: manualHit ? 'COMPLETED' : '',
+      notes: '',
     }
   })
 
@@ -274,6 +313,96 @@ export function deriveWebLiveEagleReadiness(
     projectHoursLogged: effectiveProjHours,
     projectTitle: effectiveTitle,
     syncedFromScoutbookCount: medallions.filter((m) => m.fromScoutbook).length,
+  }
+}
+
+export function saveWebMedallionBadgeCompletionTwoWay(
+  scoutKey: 'aubree' | 'chase',
+  spec: WebEagleSlotSpec,
+  payload: {
+    badgeId: string
+    completedDateIso: string
+    awardedDateIso?: string
+    counselorName?: string
+    notes?: string
+    status?: 'IN_PROGRESS' | 'COMPLETED' | 'AWARDED'
+  },
+  settings: Record<string, string>
+): Record<string, string> {
+  const bKey = binderSettingKeyFor(scoutKey)
+  const sbKey = `scoutbookPlus_${scoutKey}_json`
+  const binder = parseEagleBinderCompat(settings[bKey])
+  const profile = parseProfile(settings[sbKey], scoutKey)
+
+  const resolvedId = payload.badgeId || spec.candidateBadgeIds[0] || spec.legacyWebId
+  const cat = ALL_BSA_MERIT_BADGES.find((b) => b.id === resolvedId) || findCatalogBadge(resolvedId)
+  const status = payload.status || 'COMPLETED'
+  const isEarnedStatus = status === 'COMPLETED' || status === 'AWARDED'
+
+  const nextSet = new Set(binder.earnedSlotIds)
+  if (isEarnedStatus) {
+    nextSet.add(spec.slotId)
+  } else {
+    nextSet.delete(spec.slotId)
+    nextSet.delete(spec.legacyWebId)
+  }
+
+  const existing = profile.meritBadges.find((m) => m.badgeId === resolvedId)
+  const updatedRec = {
+    id: existing?.id || `ymb-${Date.now()}`,
+    badgeId: resolvedId,
+    badgeName: cat?.name || existing?.badgeName || spec.defaultTitle,
+    isEagleRequired: cat?.isEagle ?? existing?.isEagleRequired ?? spec.eagle,
+    status,
+    completedDateIso: payload.completedDateIso.trim(),
+    awardedDateIso: (payload.awardedDateIso || '').trim(),
+    counselorName: (payload.counselorName || '').trim(),
+    notes: (payload.notes || '').trim(),
+  }
+
+  const nextMbs = existing
+    ? profile.meritBadges.map((m) => (m.badgeId === resolvedId ? updatedRec : m))
+    : [updatedRec, ...profile.meritBadges]
+
+  return {
+    [bKey]: encodeEagleBinderCompat({
+      ...binder,
+      earnedSlotIds: Array.from(nextSet),
+    }),
+    [sbKey]: JSON.stringify({
+      ...profile,
+      meritBadges: nextMbs,
+    }),
+  }
+}
+
+export function removeWebMedallionBadgeTwoWay(
+  scoutKey: 'aubree' | 'chase',
+  spec: WebEagleSlotSpec,
+  badgeId: string,
+  settings: Record<string, string>
+): Record<string, string> {
+  const bKey = binderSettingKeyFor(scoutKey)
+  const sbKey = `scoutbookPlus_${scoutKey}_json`
+  const binder = parseEagleBinderCompat(settings[bKey])
+  const profile = parseProfile(settings[sbKey], scoutKey)
+
+  const nextSet = new Set(binder.earnedSlotIds)
+  nextSet.delete(spec.slotId)
+  nextSet.delete(spec.legacyWebId)
+
+  const dropIds = badgeId ? new Set([badgeId]) : new Set(spec.candidateBadgeIds)
+  const nextMbs = profile.meritBadges.filter((m) => !dropIds.has(m.badgeId))
+
+  return {
+    [bKey]: encodeEagleBinderCompat({
+      ...binder,
+      earnedSlotIds: Array.from(nextSet),
+    }),
+    [sbKey]: JSON.stringify({
+      ...profile,
+      meritBadges: nextMbs,
+    }),
   }
 }
 

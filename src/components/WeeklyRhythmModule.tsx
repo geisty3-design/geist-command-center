@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ChevronUp,
   Compass,
+  Edit3,
   Filter,
   Lock,
   Plus,
@@ -17,6 +18,7 @@ import {
   Trash2,
   Video,
   MapPin,
+  X,
 } from 'lucide-react'
 import type {
   Clinic,
@@ -32,6 +34,7 @@ import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
 import { CollapsibleSection, CopyYptBlueCardButton } from './FieldPowerPackWidgets'
 import { VisualMeritBadgeWebMedallion } from './Wave4PhotographicSuite'
 import {
+  MERIT_BADGE_REQ_CATALOG,
   ScoutbookPlusWebExportBar,
   ScoutProWebMatrixAndYptStrip,
 } from './Wave6ScoutingProSuite'
@@ -85,10 +88,10 @@ interface WeeklyRhythmModuleProps {
     status: ScoutProgress['status']
     prereqs_done: string[]
     notes: string
-  }) => Promise<void>
+  }) => Promise<ScoutProgress | void>
   onUpdateProgress: (
     id: string,
-    payload: Partial<Pick<ScoutProgress, 'status' | 'prereqs_done' | 'notes' | 'troop'>>
+    payload: Partial<Pick<ScoutProgress, 'scout_name' | 'status' | 'prereqs_done' | 'notes' | 'troop'>>
   ) => Promise<void>
   onDeleteProgress: (id: string) => Promise<void>
   onCreateCouncilEvent: (payload: Omit<CouncilEvent, 'id'>) => Promise<void>
@@ -155,6 +158,15 @@ export function WeeklyRhythmModule({
   const [newScoutName, setNewScoutName] = useState('')
   const [newScoutTroop, setNewScoutTroop] = useState('Troop 595')
   const [newScoutNotes, setNewScoutNotes] = useState('')
+  const [newScoutCompletedDate, setNewScoutCompletedDate] = useState('')
+  const [showCounselorCompletedLedger, setShowCounselorCompletedLedger] = useState(false)
+  const [editingCounseledScout, setEditingCounseledScout] = useState<ScoutProgress | null>(null)
+  const [editScoutNameDraft, setEditScoutNameDraft] = useState('')
+  const [editScoutTroopDraft, setEditScoutTroopDraft] = useState('')
+  const [editScoutStatusDraft, setEditScoutStatusDraft] = useState<ScoutProgress['status']>('Counseling')
+  const [editScoutDateDraft, setEditScoutDateDraft] = useState('')
+  const [editScoutNotesDraft, setEditScoutNotesDraft] = useState('')
+  const [editStampAllReqs, setEditStampAllReqs] = useState(false)
 
   // Hawk Mountain Council Event state
   const [showCollapsedOthers, setShowCollapsedOthers] = useState(false)
@@ -430,19 +442,111 @@ export function WeeklyRhythmModule({
   const selectedBadge = meritBadges.find((b) => b.id === selectedBadgeId) || meritBadges[0]
   const selectedBadgeScouts = scoutProgress.filter((p) => p.badge_id === selectedBadge?.id)
 
+  const counselorCompletedDates = useMemo<Record<string, string>>(() => {
+    try {
+      const parsed = JSON.parse(settings.mbScoutCompletedDatesJson || '{}')
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+    } catch {
+      return {}
+    }
+  }, [settings.mbScoutCompletedDatesJson])
+
+  const setScoutCompletedDate = async (
+    sp: ScoutProgress,
+    completedDateIso: string,
+    markCompletedIfDated = true
+  ) => {
+    const clean = completedDateIso.trim()
+    const nextMap = { ...counselorCompletedDates }
+    if (!clean) {
+      delete nextMap[sp.id]
+    } else {
+      nextMap[sp.id] = clean
+    }
+    await onSaveSettings({ mbScoutCompletedDatesJson: JSON.stringify(nextMap) })
+    if (clean && markCompletedIfDated && sp.status !== 'Completed') {
+      await onUpdateProgress(sp.id, { status: 'Completed' })
+    }
+  }
+
+  const openEditCounseledScout = (sp: ScoutProgress) => {
+    setEditingCounseledScout(sp)
+    setEditScoutNameDraft(sp.scout_name)
+    setEditScoutTroopDraft(sp.troop)
+    setEditScoutStatusDraft(sp.status)
+    setEditScoutDateDraft(counselorCompletedDates[sp.id] || '')
+    setEditScoutNotesDraft(sp.notes)
+    setEditStampAllReqs(false)
+  }
+
+  const saveEditedCounseledScout = async () => {
+    if (!editingCounseledScout) return
+    const sp = editingCounseledScout
+    const cleanDate = editScoutDateDraft.trim()
+    const effectiveStatus: ScoutProgress['status'] =
+      cleanDate && editScoutStatusDraft !== 'Completed' && sp.status !== 'Completed'
+        ? 'Completed'
+        : editScoutStatusDraft
+
+    await onUpdateProgress(sp.id, {
+      scout_name: editScoutNameDraft.trim() || sp.scout_name,
+      troop: editScoutTroopDraft.trim(),
+      status: effectiveStatus,
+      notes: editScoutNotesDraft.trim(),
+    })
+
+    const nextDates = { ...counselorCompletedDates }
+    if (!cleanDate) {
+      delete nextDates[sp.id]
+    } else {
+      nextDates[sp.id] = cleanDate
+    }
+
+    const patch: Record<string, string> = {
+      mbScoutCompletedDatesJson: JSON.stringify(nextDates),
+    }
+
+    if (editStampAllReqs && cleanDate) {
+      let signoffs: Record<string, Record<string, string>> = {}
+      try {
+        signoffs = JSON.parse(settings.mbReqSignoffsJson || '{}') || {}
+      } catch {
+        signoffs = {}
+      }
+      const reqList = MERIT_BADGE_REQ_CATALOG[sp.badge_id] || []
+      const nextScoutReqs: Record<string, string> = { ...(signoffs[sp.id] || {}) }
+      reqList.forEach((r) => {
+        nextScoutReqs[r.code] = cleanDate
+      })
+      patch.mbReqSignoffsJson = JSON.stringify({
+        ...signoffs,
+        [sp.id]: nextScoutReqs,
+      })
+    }
+
+    await onSaveSettings(patch)
+    setEditingCounseledScout(null)
+  }
+
   const handleAddScoutToBadge = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedBadge || !newScoutName.trim()) return
-    await onCreateProgress({
+    const cleanDate = newScoutCompletedDate.trim()
+    const created = await onCreateProgress({
       badge_id: selectedBadge.id,
       scout_name: newScoutName.trim(),
       troop: newScoutTroop.trim(),
-      status: 'Counseling',
+      status: cleanDate ? 'Completed' : 'Counseling',
       prereqs_done: [],
       notes: newScoutNotes.trim(),
     })
+    if (cleanDate && created && created.id) {
+      const nextMap = { ...counselorCompletedDates, [created.id]: cleanDate }
+      await onSaveSettings({ mbScoutCompletedDatesJson: JSON.stringify(nextMap) })
+    }
     setNewScoutName('')
     setNewScoutNotes('')
+    setNewScoutCompletedDate('')
   }
 
   const togglePrereq = async (progress: ScoutProgress, prereq: string) => {
@@ -1354,6 +1458,81 @@ export function WeeklyRhythmModule({
           settings={settings}
         />
 
+        {scoutProgress.length > 0 && (
+          <div className="rounded-2xl surface-muted border border-[var(--border-subtle)] p-3.5 space-y-2.5 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-[var(--ink-primary)]">
+                  Scouts I&apos;ve Counseled · Completion Dates (
+                  {
+                    scoutProgress.filter(
+                      (p) => p.status === 'Completed' || Boolean(counselorCompletedDates[p.id])
+                    ).length
+                  }{' '}
+                  completed / {scoutProgress.length} total)
+                </div>
+                <div className="text-[11px] text-[var(--ink-secondary)]">
+                  View and edit when you completed any Merit Badge with a Scout across all 18 badges
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCounselorCompletedLedger((v) => !v)}
+                className="px-3 py-1 rounded-full bg-forest-800 text-gold-300 text-[11px] font-extrabold"
+              >
+                {showCounselorCompletedLedger ? 'Hide Dates' : 'Edit Completion Dates'}
+              </button>
+            </div>
+
+            {showCounselorCompletedLedger && (
+              <div className="space-y-1.5 pt-1">
+                {[...scoutProgress]
+                  .sort((a, b) =>
+                    (counselorCompletedDates[b.id] || '').localeCompare(
+                      counselorCompletedDates[a.id] || ''
+                    )
+                  )
+                  .map((sp) => {
+                    const bObj = badgeById[sp.badge_id]
+                    const cDate = counselorCompletedDates[sp.id] || ''
+                    return (
+                      <div
+                        key={`ledger-${sp.id}`}
+                        className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <div className="font-bold">
+                            {sp.scout_name} {sp.troop ? `(${sp.troop})` : ''}
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-secondary)]">
+                            {bObj?.name || sp.badge_id} · {sp.status}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="date"
+                            value={cDate}
+                            onChange={(e) => setScoutCompletedDate(sp, e.target.value)}
+                            aria-label={`Completed date for ${sp.scout_name}`}
+                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2 py-1 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => openEditCounseledScout(sp)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-forest-800 text-white text-[11px] font-bold"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            Edit
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-secondary)]" />
@@ -1452,89 +1631,127 @@ export function WeeklyRhythmModule({
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    {selectedBadgeScouts.map((sp) => (
-                      <div
-                        key={sp.id}
-                        className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <span className="text-sm font-semibold">{sp.scout_name}</span>
-                            {sp.troop && (
-                              <span className="text-xs text-[var(--ink-secondary)] ml-1.5">
-                                ({sp.troop})
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <select
-                              value={sp.status}
-                              onChange={(e) =>
-                                onUpdateProgress(sp.id, {
-                                  status: e.target.value as ScoutProgress['status'],
-                                })
-                              }
-                              className="text-[11px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2 py-1"
-                            >
-                              <option value="Counseling">Counseling</option>
-                              <option value="Prereqs In Progress">Prereqs In Progress</option>
-                              <option value="Blue Card Ready">Blue Card Ready</option>
-                              <option value="Completed">Completed</option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteProgress(sp.id)}
-                              className="p-1 text-[var(--ink-secondary)] hover:text-red-600"
-                              title="Remove Scout record"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Prerequisite Checkboxes */}
-                        <div className="space-y-1">
-                          {selectedBadge.prerequisites.map((pr) => {
-                            const checked = sp.prereqs_done.includes(pr)
-                            return (
-                              <label
-                                key={pr}
-                                className="flex items-start gap-2 text-xs cursor-pointer select-none"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => togglePrereq(sp, pr)}
-                                  className="mt-0.5 rounded accent-forest-700"
-                                />
-                                <span
-                                  className={
-                                    checked
-                                      ? 'line-through text-[var(--ink-secondary)]'
-                                      : 'text-[var(--ink-primary)]'
-                                  }
-                                >
-                                  {pr}
+                    {selectedBadgeScouts.map((sp) => {
+                      const spCompletedDate = counselorCompletedDates[sp.id] || ''
+                      return (
+                        <div
+                          key={sp.id}
+                          className="rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-3.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <span className="text-sm font-semibold">{sp.scout_name}</span>
+                              {sp.troop && (
+                                <span className="text-xs text-[var(--ink-secondary)] ml-1.5">
+                                  ({sp.troop})
                                 </span>
-                              </label>
-                            )
-                          })}
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                value={sp.status}
+                                onChange={async (e) => {
+                                  const nextStatus = e.target.value as ScoutProgress['status']
+                                  await onUpdateProgress(sp.id, { status: nextStatus })
+                                  if (nextStatus === 'Completed' && !counselorCompletedDates[sp.id]) {
+                                    await setScoutCompletedDate(sp, todayIso(), false)
+                                  }
+                                }}
+                                className="text-[11px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2 py-1"
+                              >
+                                <option value="Counseling">Counseling</option>
+                                <option value="Prereqs In Progress">Prereqs In Progress</option>
+                                <option value="Blue Card Ready">Blue Card Ready</option>
+                                <option value="Completed">Completed</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => openEditCounseledScout(sp)}
+                                className="p-1 text-[var(--ink-secondary)] hover:text-forest-700 dark:hover:text-gold-400"
+                                title="Edit Scout & Completed Date"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteProgress(sp.id)}
+                                className="p-1 text-[var(--ink-secondary)] hover:text-red-600"
+                                title="Remove Scout record"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Direct Completed Date Picker right on every Scout card! */}
+                          <div className="rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[var(--ink-secondary)]">
+                              Date Completed with Scout:
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="date"
+                                value={spCompletedDate}
+                                onChange={(e) => setScoutCompletedDate(sp, e.target.value)}
+                                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-0.5 text-xs"
+                              />
+                              {spCompletedDate && (
+                                <button
+                                  type="button"
+                                  onClick={() => setScoutCompletedDate(sp, '', false)}
+                                  className="text-[11px] text-[var(--ink-secondary)] hover:text-red-600 px-1"
+                                  title="Clear completed date"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Prerequisite Checkboxes */}
+                          <div className="space-y-1">
+                            {selectedBadge.prerequisites.map((pr) => {
+                              const checked = sp.prereqs_done.includes(pr)
+                              return (
+                                <label
+                                  key={pr}
+                                  className="flex items-start gap-2 text-xs cursor-pointer select-none"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => togglePrereq(sp, pr)}
+                                    className="mt-0.5 rounded accent-forest-700"
+                                  />
+                                  <span
+                                    className={
+                                      checked
+                                        ? 'line-through text-[var(--ink-secondary)]'
+                                        : 'text-[var(--ink-primary)]'
+                                    }
+                                  >
+                                    {pr}
+                                  </span>
+                                </label>
+                              )
+                            })}
+                          </div>
+                          {sp.notes && (
+                            <p className="text-[11px] text-[var(--ink-secondary)] italic">{sp.notes}</p>
+                          )}
+                          <ScoutProWebMatrixAndYptStrip
+                            badge={selectedBadge}
+                            progress={sp}
+                            settings={settings}
+                            onSaveSettings={onSaveSettings}
+                            onMarkReady={() => onUpdateProgress(sp.id, { status: 'Blue Card Ready' })}
+                          />
+                          <div className="pt-1">
+                            <CopyYptBlueCardButton progress={sp} badge={selectedBadge} />
+                          </div>
                         </div>
-                        {sp.notes && (
-                          <p className="text-[11px] text-[var(--ink-secondary)] italic">{sp.notes}</p>
-                        )}
-                        <ScoutProWebMatrixAndYptStrip
-                          badge={selectedBadge}
-                          progress={sp}
-                          settings={settings}
-                          onSaveSettings={onSaveSettings}
-                          onMarkReady={() => onUpdateProgress(sp.id, { status: 'Blue Card Ready' })}
-                        />
-                        <div className="pt-1">
-                          <CopyYptBlueCardButton progress={sp} badge={selectedBadge} />
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
 
@@ -1554,6 +1771,17 @@ export function WeeklyRhythmModule({
                       value={newScoutTroop}
                       onChange={(e) => setNewScoutTroop(e.target.value)}
                       className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-[11px] font-semibold text-[var(--ink-secondary)] shrink-0">
+                      Completed Date (opt.):
+                    </span>
+                    <input
+                      type="date"
+                      value={newScoutCompletedDate}
+                      onChange={(e) => setNewScoutCompletedDate(e.target.value)}
+                      className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-xs"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -1577,6 +1805,120 @@ export function WeeklyRhythmModule({
           )}
         </div>
       </CollapsibleSection>
+      )}
+
+      {editingCounseledScout && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-extrabold">
+                Edit Scout &amp; Completion Date ·{' '}
+                {badgeById[editingCounseledScout.badge_id]?.name || editingCounseledScout.badge_id}
+              </h4>
+              <button type="button" onClick={() => setEditingCounseledScout(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1 text-[11px] font-bold">
+                <span className="text-[var(--ink-secondary)]">Scout Name</span>
+                <input
+                  type="text"
+                  value={editScoutNameDraft}
+                  onChange={(e) => setEditScoutNameDraft(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-[11px] font-bold">
+                <span className="text-[var(--ink-secondary)]">Troop / Unit</span>
+                <input
+                  type="text"
+                  value={editScoutTroopDraft}
+                  onChange={(e) => setEditScoutTroopDraft(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1 text-[11px] font-bold">
+                <span className="text-[var(--ink-secondary)]">Status</span>
+                <select
+                  value={editScoutStatusDraft}
+                  onChange={(e) => {
+                    const st = e.target.value as ScoutProgress['status']
+                    setEditScoutStatusDraft(st)
+                    if (st === 'Completed' && !editScoutDateDraft) {
+                      setEditScoutDateDraft(todayIso())
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-bold"
+                >
+                  <option value="Counseling">Counseling</option>
+                  <option value="Prereqs In Progress">Prereqs In Progress</option>
+                  <option value="Blue Card Ready">Blue Card Ready</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] font-bold">
+                <span className="text-[var(--ink-secondary)]">Date Completed with Scout</span>
+                <input
+                  type="date"
+                  value={editScoutDateDraft}
+                  onChange={(e) => {
+                    setEditScoutDateDraft(e.target.value)
+                    if (e.target.value) setEditScoutStatusDraft('Completed')
+                  }}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs"
+                />
+              </label>
+            </div>
+
+            {editScoutDateDraft && (
+              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editStampAllReqs}
+                  onChange={(e) => setEditStampAllReqs(e.target.checked)}
+                  className="rounded accent-forest-700"
+                />
+                <span>
+                  Also stamp all{' '}
+                  {badgeById[editingCounseledScout.badge_id]?.name || 'badge'} requirements with{' '}
+                  {editScoutDateDraft}
+                </span>
+              </label>
+            )}
+
+            <label className="block space-y-1 text-[11px] font-bold">
+              <span className="text-[var(--ink-secondary)]">Counselor / Blue Card Notes</span>
+              <input
+                type="text"
+                value={editScoutNotesDraft}
+                onChange={(e) => setEditScoutNotesDraft(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-normal"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingCounseledScout(null)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveEditedCounseledScout}
+                className="px-4 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-extrabold"
+              >
+                Save Scout &amp; Date
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

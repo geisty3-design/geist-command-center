@@ -114,7 +114,7 @@ export const api = {
 
   updateScoutProgress: (
     id: string,
-    payload: Partial<Pick<ScoutProgress, 'status' | 'prereqs_done' | 'notes' | 'troop'>>
+    payload: Partial<Pick<ScoutProgress, 'scout_name' | 'status' | 'prereqs_done' | 'notes' | 'troop'>>
   ) =>
     request<ScoutProgress>(
       `/api/scout-progress/${id}`,

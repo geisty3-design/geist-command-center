@@ -427,7 +427,7 @@ export const offlineStore = {
 
   updateScoutProgress(
     id: string,
-    payload: Partial<Pick<ScoutProgress, 'status' | 'prereqs_done' | 'notes' | 'troop'>>
+    payload: Partial<Pick<ScoutProgress, 'scout_name' | 'status' | 'prereqs_done' | 'notes' | 'troop'>>
   ): ScoutProgress {
     const db = readDb()
     const idx = db.scoutProgress.findIndex((p) => p.id === id)

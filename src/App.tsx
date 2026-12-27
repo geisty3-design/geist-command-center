@@ -927,6 +927,7 @@ export default function App() {
           prev ? { ...prev, scoutProgress: [created, ...prev.scoutProgress] } : prev
         )
         scheduleAutoDriveBackup()
+        return created
       }}
       onUpdateProgress={async (id, payload) => {
         const updated = await api.updateScoutProgress(id, payload)

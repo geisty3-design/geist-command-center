@@ -445,6 +445,7 @@ export function ScoutbookPlusWebExportBar({
   const handleDownloadCsv = () => {
     const badgeMap = new Map(meritBadges.map((b) => [b.id, b]))
     const signoffs = parseJsonSafe<Record<string, Record<string, string>>>(settings.mbReqSignoffsJson, {})
+    const explicitDates = parseJsonSafe<Record<string, string>>(settings.mbScoutCompletedDatesJson, {})
     const lines = [
       'Scout Name,Unit,Advancement Type,Advancement Name,Eagle Required,Requirement,Status,Date Completed,Counselor,Council / District',
     ]
@@ -455,12 +456,14 @@ export function ScoutbookPlusWebExportBar({
       const reqList = MERIT_BADGE_REQ_CATALOG[badge.id] || []
       const dated = signoffs[sp.id] || {}
       const datedCount = Object.keys(dated).length
-      const isComplete = sp.status === 'Completed' || (reqList.length > 0 && datedCount >= reqList.length)
+      const explicitDate = (explicitDates[sp.id] || '').trim()
+      const isComplete =
+        sp.status === 'Completed' || Boolean(explicitDate) || (reqList.length > 0 && datedCount >= reqList.length)
       const statusText = isComplete
         ? 'Counselor Approved / Complete'
         : `Partial (${datedCount}/${reqList.length})`
       const doneDates = Object.values(dated).sort()
-      const overallDate = isComplete ? doneDates[doneDates.length - 1] || today : ''
+      const overallDate = explicitDate || (isComplete ? doneDates[doneDates.length - 1] || today : '')
       lines.push(
         [
           csvCell(sp.scout_name),
@@ -553,6 +556,11 @@ export function ScoutProWebMatrixAndYptStrip({
     [settings.mbReqSignoffsJson]
   )
   const datedMap = allSignoffs[progress.id] || {}
+  const completedDatesMap = useMemo(
+    () => parseJsonSafe<Record<string, string>>(settings.mbScoutCompletedDatesJson, {}),
+    [settings.mbScoutCompletedDatesJson]
+  )
+  const explicitCompletedDate = (completedDatesMap[progress.id] || '').trim()
 
   const habitWeeksCount =
     badge.id === 'personal-fitness' || badge.id === 'athletics'
@@ -584,24 +592,39 @@ export function ScoutProWebMatrixAndYptStrip({
   const [showYptModal, setShowYptModal] = useState(false)
   const [showQrModal, setShowQrModal] = useState(false)
   const [draftContact, setDraftContact] = useState<YptContact>(contact)
+  const [editingReqCode, setEditingReqCode] = useState<string | null>(null)
+  const [editingReqDateDraft, setEditingReqDateDraft] = useState<string>('')
 
   const doneCount = Object.keys(datedMap).length
   const totalCount = reqs.length
-  const isCompleteCard = progress.status === 'Completed' || (totalCount > 0 && doneCount >= totalCount)
+  const isCompleteCard =
+    progress.status === 'Completed' || Boolean(explicitCompletedDate) || (totalCount > 0 && doneCount >= totalCount)
 
-  const toggleReq = async (code: string) => {
+  const handleReqClick = async (code: string) => {
+    const existingDt = datedMap[code]
+    if (existingDt) {
+      setEditingReqCode(code)
+      setEditingReqDateDraft(existingDt)
+      return
+    }
+    const nextScout = { ...datedMap, [code]: explicitCompletedDate || todayIso() }
+    const nextRoot = { ...allSignoffs, [progress.id]: nextScout }
+    await onSaveSettings({ mbReqSignoffsJson: JSON.stringify(nextRoot) })
+    if (Object.keys(nextScout).length >= totalCount && progress.status !== 'Completed') {
+      onMarkReady?.()
+    }
+  }
+
+  const saveEditedReqDate = async (code: string, dateVal: string) => {
     const nextScout = { ...datedMap }
-    const wasSigned = Boolean(nextScout[code])
-    if (wasSigned) {
+    if (!dateVal.trim()) {
       delete nextScout[code]
     } else {
-      nextScout[code] = todayIso()
+      nextScout[code] = dateVal.trim()
     }
     const nextRoot = { ...allSignoffs, [progress.id]: nextScout }
     await onSaveSettings({ mbReqSignoffsJson: JSON.stringify(nextRoot) })
-    if (!wasSigned && Object.keys(nextScout).length >= totalCount && progress.status !== 'Completed') {
-      onMarkReady?.()
-    }
+    setEditingReqCode(null)
   }
 
   const toggleWeek = async (wk: number) => {
@@ -620,6 +643,7 @@ export function ScoutProWebMatrixAndYptStrip({
       '',
       `Quick update on ${badge.name} Merit Badge (${progress.troop || 'Frontier District'}):`,
       `• Status: ${progress.status} (${doneCount}/${totalCount} requirements verified)`,
+      explicitCompletedDate ? `• Date Completed: ${explicitCompletedDate}` : '',
       signedKeys.length ? `• Signed Requirements: ${signedKeys.join(', ')}` : '',
       '• Open Counseling Days: Monday, Tuesday, or Saturday',
       '',
@@ -645,14 +669,19 @@ export function ScoutProWebMatrixAndYptStrip({
 
   const qrPayload = useMemo(() => {
     const statusCode = isCompleteCard ? 'COMPLETE' : `PARTIAL(${doneCount}/${totalCount})`
-    return `SCOUTING-MB|${progress.scout_name.slice(0, 24)}|${(progress.troop || 'Frontier').slice(0, 14)}|${badge.name.slice(0, 24)}|${statusCode}|MBC:Chad Geist|HawkMtn-Frontier|${todayIso()}`
-  }, [badge.name, doneCount, isCompleteCard, progress.scout_name, progress.troop, totalCount])
+    const sortedDates = Object.values(datedMap).sort()
+    const stamp = explicitCompletedDate || sortedDates[sortedDates.length - 1] || todayIso()
+    return `SCOUTING-MB|${progress.scout_name.slice(0, 24)}|${(progress.troop || 'Frontier').slice(0, 14)}|${badge.name.slice(0, 24)}|${statusCode}|MBC:Chad Geist|HawkMtn-Frontier|${stamp}`
+  }, [badge.name, datedMap, doneCount, explicitCompletedDate, isCompleteCard, progress.scout_name, progress.troop, totalCount])
 
   return (
     <div className="space-y-2.5 pt-2 border-t border-[var(--border-subtle)]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-[var(--ink-primary)]">
           Req Sign-Offs ({doneCount}/{totalCount})
+          {doneCount > 0 && (
+            <span className="font-normal text-[var(--ink-secondary)] ml-1">· click signed req to edit date</span>
+          )}
         </span>
         <span
           className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
@@ -674,8 +703,8 @@ export function ScoutProWebMatrixAndYptStrip({
             <button
               key={r.code}
               type="button"
-              onClick={() => toggleReq(r.code)}
-              title={`${r.code}: ${r.shortLabel}${signed ? ` (Signed ${dt})` : ''}`}
+              onClick={() => handleReqClick(r.code)}
+              title={`${r.code}: ${r.shortLabel}${signed ? ` (Signed ${dt} — click to edit date)` : ''}`}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                 signed
                   ? 'bg-forest-800 text-white'
@@ -683,11 +712,46 @@ export function ScoutProWebMatrixAndYptStrip({
               }`}
             >
               {signed && <Check className="w-3 h-3 text-gold-400" />}
-              <span>{signed ? `${r.code} · ${dt.slice(5)}` : `${r.code} ${r.shortLabel.slice(0, 11)}`}</span>
+              <span>{signed ? `${r.code} · ${dt.slice(5)} ✎` : `${r.code} ${r.shortLabel.slice(0, 11)}`}</span>
             </button>
           )
         })}
       </div>
+
+      {editingReqCode && (
+        <div className="rounded-xl border border-gold-500/40 bg-[var(--surface-muted)] p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold">Edit Req {editingReqCode} Sign-Off Date:</span>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              value={editingReqDateDraft}
+              onChange={(e) => setEditingReqDateDraft(e.target.value)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-1 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => saveEditedReqDate(editingReqCode, editingReqDateDraft)}
+              className="px-2.5 py-1 rounded-lg bg-forest-800 text-white font-bold"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => saveEditedReqDate(editingReqCode, '')}
+              className="px-2 py-1 rounded-lg text-red-600 font-bold"
+            >
+              Uncheck
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingReqCode(null)}
+              className="px-1.5 py-1 text-[var(--ink-secondary)]"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 12-Week / 90-Day Visual Habit Grid */}
       {habitWeeksCount > 0 && (
@@ -872,9 +936,11 @@ import {
   deriveWebLiveOutdoorTotals,
   encodeEagleBinderCompat,
   parseEagleBinderCompat,
-  toggleWebMedallionTwoWay,
+  removeWebMedallionBadgeTwoWay,
+  saveWebMedallionBadgeCompletionTwoWay,
+  type WebLiveMedallion,
 } from './Version4FlagshipSuite'
-import { parseProfile } from './ScoutbookPlusYouthSuite'
+import { ALL_BSA_MERIT_BADGES, parseProfile } from './ScoutbookPlusYouthSuite'
 
 const PROJECT_PHASES = ['Concept', 'Proposal', 'Fundraising', 'Work Days', 'Final Sign-Off']
 
@@ -907,6 +973,25 @@ export function AubreeEagleBinderWebCard({
   const [editingProj, setEditingProj] = useState(false)
   const [projTitleDraft, setProjTitleDraft] = useState(live.projectTitle)
   const [projHoursDraft, setProjHoursDraft] = useState(String(live.projectHoursLogged))
+  const [editingMedallion, setEditingMedallion] = useState<WebLiveMedallion | null>(null)
+  const [medBadgeIdDraft, setMedBadgeIdDraft] = useState('')
+  const [medStatusDraft, setMedStatusDraft] = useState<'IN_PROGRESS' | 'COMPLETED' | 'AWARDED'>('COMPLETED')
+  const [medCompletedDateDraft, setMedCompletedDateDraft] = useState('')
+  const [medAwardedDateDraft, setMedAwardedDateDraft] = useState('')
+  const [medCounselorDraft, setMedCounselorDraft] = useState('')
+  const [medNotesDraft, setMedNotesDraft] = useState('')
+  const [medElectiveSearch, setMedElectiveSearch] = useState('')
+
+  const openMedallionEditor = (med: WebLiveMedallion) => {
+    setEditingMedallion(med)
+    setMedBadgeIdDraft(med.badgeId || med.spec.candidateBadgeIds[0] || '')
+    setMedStatusDraft((med.status as 'IN_PROGRESS' | 'COMPLETED' | 'AWARDED') || 'COMPLETED')
+    setMedCompletedDateDraft(med.completedDateIso || (med.isEarned ? '' : todayIso()))
+    setMedAwardedDateDraft(med.awardedDateIso || '')
+    setMedCounselorDraft(med.counselorName || '')
+    setMedNotesDraft(med.notes || '')
+    setMedElectiveSearch('')
+  }
 
   const saveBinder = async (next: typeof rawBinder) => {
     await onSaveSettings({ [bKey]: encodeEagleBinderCompat(next) })
@@ -931,7 +1016,7 @@ export function AubreeEagleBinderWebCard({
         <div>
           <h3 className="text-xl font-extrabold tracking-tight">Path to Eagle Readiness</h3>
           <p className="text-xs text-white/85 mt-0.5">
-            {eagleReqCount}/14 Silver Eagle-Required · {electiveCount}/7 Gold Electives · Live Scoutbook Sync
+            {eagleReqCount}/14 Silver Eagle-Required · {electiveCount}/7 Gold Electives · Click any badge to edit completion date
           </p>
         </div>
       </PhotographicWebHero>
@@ -947,7 +1032,10 @@ export function AubreeEagleBinderWebCard({
             <button
               key={k}
               type="button"
-              onClick={() => setSelectedScout(k)}
+              onClick={() => {
+                setSelectedScout(k)
+                setEditingMedallion(null)
+              }}
               className={`px-3 py-1 rounded-lg font-bold transition-colors ${
                 selectedScout === k ? 'bg-forest-800 text-white' : 'text-[var(--ink-secondary)]'
               }`}
@@ -1009,7 +1097,7 @@ export function AubreeEagleBinderWebCard({
         </button>
       </div>
 
-      {/* 21-Slot Medallion Grid (Live Two-Way Connected with Scoutbook Plus!) */}
+      {/* 21-Slot Medallion Grid — Click any medallion to edit Completed Date & Badge details */}
       <div className="flex flex-wrap gap-2">
         {live.medallions.map((med) => {
           const earned = med.isEarned
@@ -1020,11 +1108,8 @@ export function AubreeEagleBinderWebCard({
             <button
               key={med.spec.slotId}
               type="button"
-              onClick={async () => {
-                const patch = toggleWebMedallionTwoWay(selectedScout, med.spec, settings)
-                await onSaveSettings(patch)
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold transition-all ${ringClass} ${
+              onClick={() => openMedallionEditor(med)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold transition-all text-left ${ringClass} ${
                 earned
                   ? 'bg-forest-900 text-white shadow-sm'
                   : med.isInProgress
@@ -1033,7 +1118,7 @@ export function AubreeEagleBinderWebCard({
               }`}
             >
               <span
-                className={`w-4 h-4 rounded-full text-[9px] font-extrabold inline-flex items-center justify-center ${
+                className={`w-4 h-4 rounded-full text-[9px] font-extrabold inline-flex items-center justify-center shrink-0 ${
                   earned
                     ? med.spec.eagle
                       ? 'bg-slate-200 text-forest-950'
@@ -1043,11 +1128,187 @@ export function AubreeEagleBinderWebCard({
               >
                 {med.spec.num}
               </span>
-              <span>{med.displayTitle}</span>
+              <span className="leading-tight">
+                <span className="block">{med.displayTitle}</span>
+                {earned && (
+                  <span className="block text-[10px] font-bold text-gold-300">
+                    {med.completedDateIso ? `✓ ${med.completedDateIso}` : '✎ Set date'}
+                  </span>
+                )}
+              </span>
             </button>
           )
         })}
       </div>
+
+      {editingMedallion && (
+        <div className="rounded-2xl border border-gold-500/45 bg-[var(--surface-muted)] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-extrabold">
+              {live.displayName} · Slot #{editingMedallion.spec.num}:{' '}
+              {ALL_BSA_MERIT_BADGES.find((b) => b.id === medBadgeIdDraft)?.name || editingMedallion.displayTitle}
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingMedallion(null)}
+              className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {editingMedallion.spec.candidateBadgeIds.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-[var(--ink-secondary)]">Eagle Option:</span>
+              {editingMedallion.spec.candidateBadgeIds.map((cid) => {
+                const cObj = ALL_BSA_MERIT_BADGES.find((b) => b.id === cid)
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => setMedBadgeIdDraft(cid)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      medBadgeIdDraft === cid
+                        ? 'bg-forest-800 text-white'
+                        : 'bg-[var(--surface-card)] border border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {cObj?.name || cid}
+                  </button>
+                )
+              })}
+            </div>
+          ) : !editingMedallion.spec.eagle ? (
+            <div className="space-y-1.5">
+              <input
+                type="text"
+                value={medElectiveSearch}
+                onChange={(e) => setMedElectiveSearch(e.target.value)}
+                placeholder="Switch Elective Badge (search 135+ BSA badges)..."
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs"
+              />
+              {medElectiveSearch.trim() && (
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_BSA_MERIT_BADGES.filter((b) =>
+                    b.name.toLowerCase().includes(medElectiveSearch.trim().toLowerCase())
+                  )
+                    .slice(0, 8)
+                    .map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setMedBadgeIdDraft(cat.id)
+                          setMedElectiveSearch('')
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[11px] font-bold hover:bg-forest-800 hover:text-white"
+                      >
+                        {cat.name}
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <label className="space-y-1 text-[11px] font-bold">
+              <span className="text-[var(--ink-secondary)]">Status</span>
+              <select
+                value={medStatusDraft}
+                onChange={(e) => setMedStatusDraft(e.target.value as 'IN_PROGRESS' | 'COMPLETED' | 'AWARDED')}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-bold"
+              >
+                <option value="COMPLETED">Completed</option>
+                <option value="AWARDED">Awarded at COH</option>
+                <option value="IN_PROGRESS">In Progress / Partial</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-[11px] font-bold">
+              <span className="text-[var(--ink-secondary)]">Date Completed</span>
+              <input
+                type="date"
+                value={medCompletedDateDraft}
+                onChange={(e) => setMedCompletedDateDraft(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-[11px] font-bold">
+              <span className="text-[var(--ink-secondary)]">COH Awarded Date</span>
+              <input
+                type="date"
+                value={medAwardedDateDraft}
+                onChange={(e) => {
+                  setMedAwardedDateDraft(e.target.value)
+                  if (e.target.value) setMedStatusDraft('AWARDED')
+                }}
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-[11px] font-bold">
+              <span className="text-[var(--ink-secondary)]">Counselor</span>
+              <input
+                type="text"
+                value={medCounselorDraft}
+                onChange={(e) => setMedCounselorDraft(e.target.value)}
+                placeholder="Counselor Name"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={medNotesDraft}
+              onChange={(e) => setMedNotesDraft(e.target.value)}
+              placeholder="Notes..."
+              className="flex-1 min-w-[160px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                const patch = saveWebMedallionBadgeCompletionTwoWay(
+                  selectedScout,
+                  editingMedallion.spec,
+                  {
+                    badgeId: medBadgeIdDraft,
+                    completedDateIso: medCompletedDateDraft,
+                    awardedDateIso: medAwardedDateDraft,
+                    counselorName: medCounselorDraft,
+                    notes: medNotesDraft,
+                    status: medStatusDraft,
+                  },
+                  settings
+                )
+                await onSaveSettings(patch)
+                setEditingMedallion(null)
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-extrabold"
+            >
+              {editingMedallion.isEarned ? 'Save Completion Date' : 'Mark Earned & Save Date'}
+            </button>
+            {editingMedallion.isEarned && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const patch = removeWebMedallionBadgeTwoWay(
+                    selectedScout,
+                    editingMedallion.spec,
+                    medBadgeIdDraft,
+                    settings
+                  )
+                  await onSaveSettings(patch)
+                  setEditingMedallion(null)
+                }}
+                className="px-3 py-1.5 rounded-xl text-red-600 text-xs font-bold"
+              >
+                Unmark
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Eagle Service Project 5-Phase Stepper */}
       <div className="rounded-2xl surface-muted p-3.5 space-y-2.5">
