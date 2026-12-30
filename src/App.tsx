@@ -156,6 +156,13 @@ import {
   NextDayOfficeBedtimePlannerWebCard,
   TravelClinicLunchAndBreakSpotWebCard,
 } from './components/Version59FlagshipSuite'
+import {
+  BadgeCounselorGrabAndGoKitWebCard,
+  HmsrSummerCampWeekPlannerWebCard,
+  ShiftSwapAndFloatCoverageWebCard,
+  WinterCorridorAdvisoryAndBufferWebCard,
+  ZeroPhiMohsAndSurgicalStageWebCard,
+} from './components/Version60FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2132,6 +2139,11 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <ZeroPhiMohsAndSurgicalStageWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2350,6 +2362,17 @@ export default function App() {
                         <TravelClinicLunchAndBreakSpotWebCard
                           clinics={data.clinics}
                           shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ShiftSwapAndFloatCoverageWebCard
+                          clinics={data.clinics}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ZeroPhiMohsAndSurgicalStageWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
@@ -2630,6 +2653,13 @@ export default function App() {
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
+
+                    <WinterCorridorAdvisoryAndBufferWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
                   </div>
                 )}
 
@@ -2734,6 +2764,12 @@ export default function App() {
                         />
 
                         <BadgeCounselorTeachingNotesWebCard
+                          meritBadges={data.meritBadges}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <BadgeCounselorGrabAndGoKitWebCard
                           meritBadges={data.meritBadges}
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
@@ -2953,6 +2989,11 @@ export default function App() {
                         />
 
                         <KittatinnyOaAndServiceHoursWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <HmsrSummerCampWeekPlannerWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />

@@ -61,6 +61,9 @@ import {
   FamilyPhysicalsAndHealthPrepWebCard,
 } from './Version59FlagshipSuite'
 import {
+  MarchingBandAndFamilySizeVaultWebCard,
+} from './Version60FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -421,6 +424,12 @@ export function FamilyHubModule({
             onSaveSettings={onSaveSettings}
           />
 
+          <MarchingBandAndFamilySizeVaultWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+            defaultTab="band"
+          />
+
           <AwayGameFieldDirectoryWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
@@ -757,6 +766,12 @@ export function FamilyHubModule({
       <FamilyPhysicalsAndHealthPrepWebCard
         settings={settings}
         onSaveSettings={onSaveSettings}
+      />
+
+      <MarchingBandAndFamilySizeVaultWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+        defaultTab="sizes"
       />
       </>
       )}

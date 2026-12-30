@@ -30,6 +30,7 @@ import {
   EagleServiceProjectPlannerWebCard,
   KittatinnyOaAndServiceHoursWebCard,
 } from './Version59FlagshipSuite'
+import { HmsrSummerCampWeekPlannerWebCard } from './Version60FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -223,6 +224,11 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'oa_outdoor' && (
         <div className="space-y-6">
+          <HmsrSummerCampWeekPlannerWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <KittatinnyOaAndServiceHoursWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
