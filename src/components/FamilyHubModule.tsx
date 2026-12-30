@@ -54,6 +54,10 @@ import {
   YouthGearAndUniformReadinessWebCard,
 } from './Version57FlagshipSuite'
 import {
+  HomeAndDonnaMaintenanceVaultWebCard,
+  YouthSeasonHighlightAndStatsWebCard,
+} from './Version58FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -334,6 +338,14 @@ export function FamilyHubModule({
             />
           )}
 
+          {(activeProfile.id === 'you' || activeProfile.id === 'alyssa' || activeProfile.id === 'donna') && (
+            <HomeAndDonnaMaintenanceVaultWebCard
+              settings={settings}
+              onSaveSettings={onSaveSettings}
+              defaultPropertyKey="donna-mom"
+            />
+          )}
+
           <AlyssaIphone15PlusCoCaptainCard
             activeProfileId={activeProfile.id}
             familyItems={items}
@@ -392,6 +404,11 @@ export function FamilyHubModule({
       {familySection === 'sports' && (
         <>
           <YouthGearAndUniformReadinessWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <YouthSeasonHighlightAndStatsWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
           />
@@ -722,6 +739,12 @@ export function FamilyHubModule({
 
       {/* Shared Household & Emergency "Fridge Door" Binder */}
       <HouseholdFridgeBinderSection settings={settings} onSaveSettings={onSaveSettings} />
+
+      <HomeAndDonnaMaintenanceVaultWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+        defaultPropertyKey="home-19508"
+      />
       </>
       )}
 

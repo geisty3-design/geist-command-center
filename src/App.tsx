@@ -143,6 +143,12 @@ import {
   DualKiaSeasonalLifecycleWebCard,
   HouseholdBillsAndAutopayWebCard,
 } from './components/Version57FlagshipSuite'
+import {
+  AdultScouterTrainingAndKnotVaultWebCard,
+  BerksCorridorFuelAndPitStopWebCard,
+  CcmaCredentialAndCeuVaultWebCard,
+  DermRoomConsumablesAndSpecimenParWebCard,
+} from './components/Version58FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2096,6 +2102,13 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <DermRoomConsumablesAndSpecimenParWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2289,6 +2302,18 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <DermRoomConsumablesAndSpecimenParWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <CcmaCredentialAndCeuVaultWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2346,6 +2371,11 @@ export default function App() {
                       <div className="space-y-6">
                         <PayRateHistoryRaiseLedgerWebCard
                           timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <CcmaCredentialAndCeuVaultWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
@@ -2550,6 +2580,11 @@ export default function App() {
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
+
+                    <BerksCorridorFuelAndPitStopWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
                   </div>
                 )}
 
@@ -2655,6 +2690,11 @@ export default function App() {
 
                         <BadgeCounselorTeachingNotesWebCard
                           meritBadges={data.meritBadges}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <AdultScouterTrainingAndKnotVaultWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
@@ -2858,6 +2898,11 @@ export default function App() {
                         />
 
                         <CampoutDutyAndGrubPlannerWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <AdultScouterTrainingAndKnotVaultWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
