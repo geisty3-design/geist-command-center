@@ -149,6 +149,13 @@ import {
   CcmaCredentialAndCeuVaultWebCard,
   DermRoomConsumablesAndSpecimenParWebCard,
 } from './components/Version58FlagshipSuite'
+import {
+  DowntimeTrophyAndWatchlistWebCard,
+  DualKiaRoadsideAndTireKitWebCard,
+  KittatinnyOaAndServiceHoursWebCard,
+  NextDayOfficeBedtimePlannerWebCard,
+  TravelClinicLunchAndBreakSpotWebCard,
+} from './components/Version59FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2109,6 +2116,22 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <NextDayOfficeBedtimePlannerWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          mbSessions={data.mbSessions}
+                          councilEvents={data.councilEvents}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <TravelClinicLunchAndBreakSpotWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2314,6 +2337,22 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <NextDayOfficeBedtimePlannerWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          mbSessions={data.mbSessions}
+                          councilEvents={data.councilEvents}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <TravelClinicLunchAndBreakSpotWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2494,6 +2533,12 @@ export default function App() {
 
                     <DualKiaGloveboxAndFuelMpgWebCard
                       vehicles={data.vehicles}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <DualKiaRoadsideAndTireKitWebCard
                       activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
@@ -2906,6 +2951,11 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <KittatinnyOaAndServiceHoursWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     ) : (
                       <div className="space-y-6">
@@ -3133,6 +3183,13 @@ export default function App() {
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
+
+                    <DowntimeTrophyAndWatchlistWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
                   </div>
                 ) : data.settings.vaultPin && !vaultUnlocked ? (
                   <PrivateVaultPinGateCard
@@ -3140,67 +3197,78 @@ export default function App() {
                     onUnlocked={() => setVaultUnlocked(true)}
                   />
                 ) : (
-                  <AnchorJournalModule
-                    entries={data.journalEntries}
-                    settings={data.settings}
-                    onSaveSettings={saveSettingsAndBackup}
-                    onCreateFamilyItem={async (payload) => {
-                      const created = await api.createFamilyItem(payload)
-                      setData((prev) =>
-                        prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
-                      )
-                      scheduleAutoDriveBackup()
-                    }}
-                    onSaveEntry={async (payload) => {
-                      const saved = await api.saveJournalEntry(payload)
-                      setData((prev) => {
-                        if (!prev) return prev
-                        const exists = prev.journalEntries.some((e) => e.id === saved.id)
-                        const nextEntries = exists
-                          ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
-                          : [saved, ...prev.journalEntries]
-                        nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
-                        return { ...prev, journalEntries: nextEntries }
-                      })
-                      scheduleAutoDriveBackup()
-                    }}
-                    onDeleteEntry={async (id) => {
-                      const snapshot = data.journalEntries.find((e) => e.id === id)
-                      await api.deleteJournalEntry(id)
-                      setData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              journalEntries: prev.journalEntries.filter((e) => e.id !== id),
-                            }
-                          : prev
-                      )
-                      scheduleAutoDriveBackup()
-                      if (snapshot) {
-                        queueUndo(`Removed ${snapshot.mode} reflection (${snapshot.entry_date})`, async () => {
-                          const restored = await api.saveJournalEntry({
-                            entry_date: snapshot.entry_date,
-                            mode: snapshot.mode,
-                            prompt_1: snapshot.prompt_1,
-                            prompt_2: snapshot.prompt_2,
-                            prompt_3: snapshot.prompt_3,
-                            prompt_4: snapshot.prompt_4,
-                            prompt_5: snapshot.prompt_5,
-                          })
-                          setData((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  journalEntries: [restored, ...prev.journalEntries].sort((a, b) =>
-                                    b.entry_date.localeCompare(a.entry_date)
-                                  ),
-                                }
-                              : prev
-                          )
+                  <div className="space-y-6">
+                    <AnchorJournalModule
+                      entries={data.journalEntries}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onCreateFamilyItem={async (payload) => {
+                        const created = await api.createFamilyItem(payload)
+                        setData((prev) =>
+                          prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
+                      onSaveEntry={async (payload) => {
+                        const saved = await api.saveJournalEntry(payload)
+                        setData((prev) => {
+                          if (!prev) return prev
+                          const exists = prev.journalEntries.some((e) => e.id === saved.id)
+                          const nextEntries = exists
+                            ? prev.journalEntries.map((e) => (e.id === saved.id ? saved : e))
+                            : [saved, ...prev.journalEntries]
+                          nextEntries.sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                          return { ...prev, journalEntries: nextEntries }
                         })
-                      }
-                    }}
-                  />
+                        scheduleAutoDriveBackup()
+                      }}
+                      onDeleteEntry={async (id) => {
+                        const snapshot = data.journalEntries.find((e) => e.id === id)
+                        await api.deleteJournalEntry(id)
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                journalEntries: prev.journalEntries.filter((e) => e.id !== id),
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
+                        if (snapshot) {
+                          queueUndo(`Removed ${snapshot.mode} reflection (${snapshot.entry_date})`, async () => {
+                            const restored = await api.saveJournalEntry({
+                              entry_date: snapshot.entry_date,
+                              mode: snapshot.mode,
+                              prompt_1: snapshot.prompt_1,
+                              prompt_2: snapshot.prompt_2,
+                              prompt_3: snapshot.prompt_3,
+                              prompt_4: snapshot.prompt_4,
+                              prompt_5: snapshot.prompt_5,
+                            })
+                            setData((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    journalEntries: [restored, ...prev.journalEntries].sort((a, b) =>
+                                      b.entry_date.localeCompare(a.entry_date)
+                                    ),
+                                  }
+                                : prev
+                            )
+                          })
+                        }
+                      }}
+                    />
+
+                    <NextDayOfficeBedtimePlannerWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      mbSessions={data.mbSessions}
+                      councilEvents={data.councilEvents}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+                  </div>
                 )}
               </div>
             )}

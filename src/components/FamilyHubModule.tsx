@@ -58,6 +58,9 @@ import {
   YouthSeasonHighlightAndStatsWebCard,
 } from './Version58FlagshipSuite'
 import {
+  FamilyPhysicalsAndHealthPrepWebCard,
+} from './Version59FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -345,6 +348,11 @@ export function FamilyHubModule({
               defaultPropertyKey="donna-mom"
             />
           )}
+
+          <FamilyPhysicalsAndHealthPrepWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
 
           <AlyssaIphone15PlusCoCaptainCard
             activeProfileId={activeProfile.id}
@@ -744,6 +752,11 @@ export function FamilyHubModule({
         settings={settings}
         onSaveSettings={onSaveSettings}
         defaultPropertyKey="home-19508"
+      />
+
+      <FamilyPhysicalsAndHealthPrepWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
       />
       </>
       )}

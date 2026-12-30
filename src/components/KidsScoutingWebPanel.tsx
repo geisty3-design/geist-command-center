@@ -26,6 +26,10 @@ import {
   OaAndNationalOutdoorAwardsWebCard,
 } from './Version56FlagshipSuite'
 import { CampoutDutyAndGrubPlannerWebCard } from './Version57FlagshipSuite'
+import {
+  EagleServiceProjectPlannerWebCard,
+  KittatinnyOaAndServiceHoursWebCard,
+} from './Version59FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -115,12 +119,19 @@ export function KidsScoutingWebPanel({
       </div>
 
       {kidsSection === 'binder' && (
-        <ScoutbookPlusYouthWebCard
-          key={`sb-${selectedKid}`}
-          settings={data.settings}
-          onSaveSettings={onSaveSettings}
-          defaultScoutKey={selectedKid}
-        />
+        <div className="space-y-6">
+          <ScoutbookPlusYouthWebCard
+            key={`sb-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultScoutKey={selectedKid}
+          />
+
+          <KittatinnyOaAndServiceHoursWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+        </div>
       )}
 
       {kidsSection === 'eagle' && (
@@ -170,6 +181,13 @@ export function KidsScoutingWebPanel({
             />
           )}
 
+          <EagleServiceProjectPlannerWebCard
+            key={`epw-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultYouthId={selectedKid}
+          />
+
           <EaglePalmSimulatorWebCard
             key={`palms-${selectedKid}`}
             selectedKid={selectedKid}
@@ -205,6 +223,11 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'oa_outdoor' && (
         <div className="space-y-6">
+          <KittatinnyOaAndServiceHoursWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <OaAndNationalOutdoorAwardsWebCard
             key={`oanoa-${selectedKid}`}
             selectedKid={selectedKid}
