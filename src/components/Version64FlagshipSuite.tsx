@@ -900,7 +900,7 @@ function parseFrontierCharterUnitsWeb(raw?: string): FrontierCharterUnitWeb[] {
         (u: any) =>
           u &&
           String(u.unitName || '').trim() &&
-          !isExplicitOutsideScoutingDistrict(String(u.unitName), 'Frontier')
+          !isExplicitOutsideScoutingDistrict(String(u.unitName))
       )
       .map((u: any) => ({
         id: String(u.id || `fc-${Date.now()}`),
@@ -1055,7 +1055,7 @@ export function FrontierSixtyDayCharterRadarWebCard({
         <button
           type="button"
           onClick={async () => {
-            if (!newUnitName.trim() || isExplicitOutsideScoutingDistrict(newUnitName, 'Frontier')) return
+            if (!newUnitName.trim() || isExplicitOutsideScoutingDistrict(newUnitName)) return
             await saveUnits([
               ...units,
               {
