@@ -33,6 +33,7 @@ import {
 import { HmsrSummerCampWeekPlannerWebCard } from './Version60FlagshipSuite'
 import { YouthPositionOfResponsibilityTenureWebCard } from './Version61FlagshipSuite'
 import { EagleCourtOfHonorAndBirthdayRunwayWebCard } from './Version62FlagshipSuite'
+import { KidsMbcContactDirectoryWebCard } from './Version64FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -203,6 +204,13 @@ export function KidsScoutingWebPanel({
             settings={data.settings}
             onSaveSettings={onSaveSettings}
             defaultYouth={selectedKid}
+          />
+
+          <KidsMbcContactDirectoryWebCard
+            key={`mbc-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultYouthKey={selectedKid}
           />
 
           <EagleServiceProjectPlannerWebCard

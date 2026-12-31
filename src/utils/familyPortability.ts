@@ -318,6 +318,8 @@ export const FAMILY_ALLOWED_SETTING_KEYS = new Set([
   'householdBinderJson',
   'v62HouseholdEmergencyShutoffJson',
   'v63FamilyFridgePinboardJson',
+  'v64KidsMbcDirectoryJson',
+  'v64SchoolClosureStripJson',
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',

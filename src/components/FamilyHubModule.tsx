@@ -73,6 +73,9 @@ import {
   FamilyFridgeCoCaptainPinboardWebCard,
 } from './Version63FlagshipSuite'
 import {
+  SchoolHalfDayAndClosureStripWebCard,
+} from './Version64FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -772,6 +775,12 @@ export function FamilyHubModule({
           )
         })}
       </div>
+
+      {/* School Half-Day, Early-Dismissal & Snow Alert Strip (v6.4.0) */}
+      <SchoolHalfDayAndClosureStripWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* Weekly Family Fridge & Co-Captain Pinboard (v6.3.0) */}
       <FamilyFridgeCoCaptainPinboardWebCard

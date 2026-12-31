@@ -184,6 +184,13 @@ import {
   ProviderFloatPreferenceMatrixWebCard,
   WeekdayCorridorBufferTunerWebCard,
 } from './components/Version63FlagshipSuite'
+import {
+  AndroidAutoClinic51AndHopMirrorWebCard,
+  DermSuturePunchExcisionTrayBuilderWebCard,
+  FrontierSixtyDayCharterRadarWebCard,
+  NinetyDayPaycheckAndOtForecasterWebCard,
+  TurnpikeVsTollFreeComparatorWebCard,
+} from './components/Version64FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2322,6 +2329,11 @@ export default function App() {
                           onSaveSettings={saveSettingsAndBackup}
                         />
 
+                        <DermSuturePunchExcisionTrayBuilderWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <ProviderFloatPreferenceMatrixWebCard
                           clinics={data.clinics}
                           settings={data.settings}
@@ -2457,6 +2469,12 @@ export default function App() {
                     {paySubView === 'reimb' ? (
                       <div className="space-y-6">
                         {renderSharedClinicCommuteModule('work_pay')}
+
+                        <NinetyDayPaycheckAndOtForecasterWebCard
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
 
                         <MissedPunchAndSplitShiftFixerWebCard
                           clinics={data.clinics}
@@ -2744,6 +2762,17 @@ export default function App() {
                       settings={data.settings}
                     />
 
+                    <AndroidAutoClinic51AndHopMirrorWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <TurnpikeVsTollFreeComparatorWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                    />
+
                     <WeekdayCorridorBufferTunerWebCard
                       clinics={data.clinics}
                       settings={data.settings}
@@ -3012,6 +3041,11 @@ export default function App() {
                     {frontierSubView === 'units' ? (
                       <div className="space-y-6">
                         {renderSharedWeeklyRhythmModule('scouting_frontier')}
+
+                        <FrontierSixtyDayCharterRadarWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
 
                         <FrontierKey3AndCharterRenewalWebCard
                           settings={data.settings}

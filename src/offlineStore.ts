@@ -884,6 +884,8 @@ export const offlineStore = {
           'householdBinderJson',
           'v62HouseholdEmergencyShutoffJson',
           'v63FamilyFridgePinboardJson',
+          'v64KidsMbcDirectoryJson',
+          'v64SchoolClosureStripJson',
           'dannyLastContact',
           'dannyCadenceDays',
           'dannyNotes',
