@@ -70,6 +70,9 @@ import {
   HouseholdEmergencyAndShutoffQuickWebCard,
 } from './Version62FlagshipSuite'
 import {
+  FamilyFridgeCoCaptainPinboardWebCard,
+} from './Version63FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -769,6 +772,12 @@ export function FamilyHubModule({
           )
         })}
       </div>
+
+      {/* Weekly Family Fridge & Co-Captain Pinboard (v6.3.0) */}
+      <FamilyFridgeCoCaptainPinboardWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* Shared Household & Emergency "Fridge Door" Binder */}
       <HouseholdFridgeBinderSection settings={settings} onSaveSettings={onSaveSettings} />

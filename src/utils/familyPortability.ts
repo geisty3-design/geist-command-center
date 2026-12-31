@@ -317,6 +317,7 @@ export const FAMILY_ALLOWED_SETTING_KEYS = new Set([
   'chaseAdvancementDonePipe',
   'householdBinderJson',
   'v62HouseholdEmergencyShutoffJson',
+  'v63FamilyFridgePinboardJson',
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',

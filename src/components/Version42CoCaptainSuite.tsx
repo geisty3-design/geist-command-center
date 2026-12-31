@@ -193,6 +193,7 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'chaseEagleBinderJson',
   'householdBinderJson',
   'v62HouseholdEmergencyShutoffJson',
+  'v63FamilyFridgePinboardJson',
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',

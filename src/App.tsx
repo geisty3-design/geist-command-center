@@ -177,6 +177,13 @@ import {
   MasterCommandSearchAndVaultCapsuleWebCard,
   PaycheckStubAndDepositReconcilerWebCard,
 } from './components/Version62FlagshipSuite'
+import {
+  AndroidAutoHeadUnitMirrorWebCard,
+  BlueCardBatchSignOffAndYptDraftWebCard,
+  MissedPunchAndSplitShiftFixerWebCard,
+  ProviderFloatPreferenceMatrixWebCard,
+  WeekdayCorridorBufferTunerWebCard,
+} from './components/Version63FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2315,6 +2322,12 @@ export default function App() {
                           onSaveSettings={saveSettingsAndBackup}
                         />
 
+                        <ProviderFloatPreferenceMatrixWebCard
+                          clinics={data.clinics}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <ProviderTrayAndRoomingPrefsWebCard
                           clinics={data.clinics}
                           settings={data.settings}
@@ -2444,6 +2457,13 @@ export default function App() {
                     {paySubView === 'reimb' ? (
                       <div className="space-y-6">
                         {renderSharedClinicCommuteModule('work_pay')}
+
+                        <MissedPunchAndSplitShiftFixerWebCard
+                          clinics={data.clinics}
+                          timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
 
                         <PaycheckStubAndDepositReconcilerWebCard
                           timeEntries={data.timeEntries || []}
@@ -2715,6 +2735,21 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoHeadUnitMirrorWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      vehicles={data.vehicles}
+                      councilEvents={data.councilEvents}
+                      settings={data.settings}
+                    />
+
+                    <WeekdayCorridorBufferTunerWebCard
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <DualKiaFuelFillUpAndMpgLogWebCard
                       activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
                       settings={data.settings}
@@ -2929,6 +2964,11 @@ export default function App() {
                           mbSessions={data.mbSessions}
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <BlueCardBatchSignOffAndYptDraftWebCard
+                          meritBadges={data.meritBadges}
+                          scoutProgress={data.scoutProgress}
                         />
 
                         <YptSafePrerequisiteMessageWebCard meritBadges={data.meritBadges} />
