@@ -32,6 +32,7 @@ import {
 } from './Version59FlagshipSuite'
 import { HmsrSummerCampWeekPlannerWebCard } from './Version60FlagshipSuite'
 import { YouthPositionOfResponsibilityTenureWebCard } from './Version61FlagshipSuite'
+import { EagleCourtOfHonorAndBirthdayRunwayWebCard } from './Version62FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -195,6 +196,13 @@ export function KidsScoutingWebPanel({
             settings={data.settings}
             onSaveSettings={onSaveSettings}
             defaultYouthId={selectedKid}
+          />
+
+          <EagleCourtOfHonorAndBirthdayRunwayWebCard
+            key={`runway-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultYouth={selectedKid}
           />
 
           <EagleServiceProjectPlannerWebCard

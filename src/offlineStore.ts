@@ -882,6 +882,7 @@ export const offlineStore = {
           'aubreeAdvancementDonePipe',
           'chaseAdvancementDonePipe',
           'householdBinderJson',
+          'v62HouseholdEmergencyShutoffJson',
           'dannyLastContact',
           'dannyCadenceDays',
           'dannyNotes',

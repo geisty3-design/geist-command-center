@@ -67,6 +67,9 @@ import {
   FamilyTripAndWeekendGetawayPlannerWebCard,
 } from './Version61FlagshipSuite'
 import {
+  HouseholdEmergencyAndShutoffQuickWebCard,
+} from './Version62FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -361,6 +364,11 @@ export function FamilyHubModule({
           />
 
           <FamilyTripAndWeekendGetawayPlannerWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <HouseholdEmergencyAndShutoffQuickWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
           />

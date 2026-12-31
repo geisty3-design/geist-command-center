@@ -170,6 +170,13 @@ import {
   WeeklyWinsAndGratitudeTimeCapsuleWebCard,
   YearEndTaxAndW2ReadinessWebCard,
 } from './components/Version61FlagshipSuite'
+import {
+  ClinicOpeningAndClosingRoomTurnWebCard,
+  DualKiaTireBatteryAndSeasonalHealthWebCard,
+  FrontierCommissionerAnnualCharterRollupWebCard,
+  MasterCommandSearchAndVaultCapsuleWebCard,
+  PaycheckStubAndDepositReconcilerWebCard,
+} from './components/Version62FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1706,6 +1713,8 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <MasterCommandSearchAndVaultCapsuleWebCard data={data} />
+
                     <WeatherAndVoiceBriefingCard data={data} googleEvents={googleEvents} />
 
                     <DriveHomeBrainDumpWebCard
@@ -2397,6 +2406,12 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <ClinicOpeningAndClosingRoomTurnWebCard
+                          clinics={data.clinics}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2429,6 +2444,13 @@ export default function App() {
                     {paySubView === 'reimb' ? (
                       <div className="space-y-6">
                         {renderSharedClinicCommuteModule('work_pay')}
+
+                        <PaycheckStubAndDepositReconcilerWebCard
+                          timeEntries={data.timeEntries || []}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
 
                         <PaystubReconcilerWebCard
                           timeEntries={data.timeEntries || []}
@@ -2695,6 +2717,11 @@ export default function App() {
                   <div className="space-y-6">
                     <DualKiaFuelFillUpAndMpgLogWebCard
                       activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <DualKiaTireBatteryAndSeasonalHealthWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
@@ -3036,6 +3063,13 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <FrontierCommissionerAnnualCharterRollupWebCard
+                          settings={data.settings}
+                          commissionerLogs={data.commissionerLogs || []}
+                          councilEvents={data.councilEvents}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     ) : (
                       <div className="space-y-6">
@@ -3361,6 +3395,8 @@ export default function App() {
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
+
+                    <MasterCommandSearchAndVaultCapsuleWebCard data={data} />
                   </div>
                 )}
               </div>
