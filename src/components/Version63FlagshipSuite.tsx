@@ -1185,6 +1185,30 @@ export function AndroidAutoHeadUnitMirrorWebCard({
           </button>
         </div>
       </div>
+
+      <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5 space-y-1.5 text-xs border border-[var(--border-subtle)]">
+        <p className="font-extrabold text-[var(--ink-primary)]">
+          How to Show on Your 2023 Kia Soul Screen (1-Time Pixel Setup)
+        </p>
+        <p className="text-[var(--ink-secondary)]">
+          Because Geist Command Center updates directly from GitHub instead of Google Play, Android Auto hides it until{' '}
+          <span className="font-bold text-[var(--ink-primary)]">Unknown sources</span> is toggled on once:
+        </p>
+        <ol className="list-decimal list-inside space-y-1 text-[var(--ink-primary)]">
+          <li>
+            On your Pixel: open <span className="font-semibold">Settings → Connected devices → Connection preferences → Android Auto</span>.
+          </li>
+          <li>
+            Scroll to the bottom and tap <span className="font-semibold">Version</span> 10 times until <span className="font-semibold">Developer mode enabled</span> appears.
+          </li>
+          <li>
+            Tap <span className="font-semibold">⋮ (top-right) → Developer settings</span> and check <span className="font-semibold">Unknown sources</span>.
+          </li>
+          <li>
+            Go back → <span className="font-semibold">Customize launcher</span> → confirm <span className="font-semibold">Geist Command Center</span> is checked, then connect to your 2023 Kia Soul!
+          </li>
+        </ol>
+      </div>
     </CollapsibleV63Card>
   )
 }
