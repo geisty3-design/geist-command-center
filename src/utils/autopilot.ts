@@ -5,6 +5,7 @@ import type {
   FamilyLane,
   MeritBadge,
 } from '../types'
+import { mentionsHawkMountainOrFrontier } from './calendarPurview'
 import { daysBetween, formatTime12h, getDayOfWeek, todayIso } from './date'
 import type { WebGmailThreadItem, WebGoogleCalendarEvent } from './googleMultiAccount'
 
@@ -31,17 +32,6 @@ const MB_CONTEXT_WORDS = [
   'blue card',
   'counseling:',
   'scout counseling',
-]
-
-const COUNCIL_CONTEXT_WORDS = [
-  'frontier',
-  'roundtable',
-  'unit commissioner',
-  'commissioner',
-  'hawk mountain',
-  'camporee',
-  'klondike',
-  'court of honor',
 ]
 
 export function detectClinicFromEvent(
@@ -92,12 +82,9 @@ export function detectCouncilFromEvent(
   title: string,
   location: string
 ): { district: string; roleTag: string } | undefined {
+  if (!mentionsHawkMountainOrFrontier({ title, location })) return undefined
   const combined = `${title} ${location}`.toLowerCase()
-  if (!COUNCIL_CONTEXT_WORDS.some((w) => combined.includes(w))) return undefined
-  const isFrontier =
-    combined.includes('frontier') ||
-    combined.includes('roundtable') ||
-    combined.includes('commissioner')
+  const isFrontier = combined.includes('frontier')
   const district = isFrontier ? 'Frontier' : 'Hawk Mountain'
   const roleTag = combined.includes('roundtable')
     ? 'Roundtable'

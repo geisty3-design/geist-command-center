@@ -7,6 +7,11 @@ import type {
   MeritBadge,
   Shift,
 } from '../types'
+import {
+  computeIsAddedByUserForWebGoogleEvent,
+  isCouncilEventInPurview,
+  isGoogleCalendarEventInPurview,
+} from './calendarPurview'
 import { formatTime12h, toIsoDate } from './date'
 
 export type AccountRoleLabel = 'Personal' | 'Scouting / Frontier' | 'Work / Clinic' | 'Family'
@@ -42,6 +47,7 @@ export interface WebGoogleCalendarEvent {
   startMs: number
   endMs: number
   geistSyncKey: string
+  addedByUser?: boolean
   htmlLink?: string
 }
 
@@ -297,12 +303,13 @@ export function buildGoogleCalendarTemplateUrl(params: {
   return `https://calendar.google.com/calendar/render?${q.toString()}`
 }
 
-// 1. Multi-Account Google Calendar (Reads ALL Visible Calendars & ALL Non-Cancelled Events from -90d to +365d)
+// 1. Multi-Account Google Calendar (Reads Visible Calendars & Enforces Strict Hawk Mountain / Frontier / Added-By-Me Purview)
 export async function fetchMultiAccountCalendarEvents(
   accounts: ConnectedGoogleAccount[]
 ): Promise<WebGoogleCalendarEvent[]> {
   const active = accounts.filter((a) => a.syncCalendar && isAccountTokenActive(a))
   if (active.length === 0) return []
+  const knownUserEmails = accounts.map((a) => a.email).filter(Boolean)
 
   const timeMin = encodeURIComponent(new Date(Date.now() - 90 * 24 * 3600_000).toISOString())
   const timeMax = encodeURIComponent(new Date(Date.now() + 365 * 24 * 3600_000).toISOString())
@@ -310,8 +317,9 @@ export async function fetchMultiAccountCalendarEvents(
   const lists = await Promise.all(
     active.map(async (acc) => {
       try {
-        // Pull every visible calendar in the user's Google Calendar sidebar (primary, secondary, shared, family, sports, work, holiday, subscribed)
-        let calTargets: { id: string; summary: string }[] = [{ id: 'primary', summary: acc.roleLabel }]
+        let calTargets: { id: string; summary: string; isOwned: boolean }[] = [
+          { id: 'primary', summary: acc.roleLabel, isOwned: true },
+        ]
         try {
           const listRes = await fetch(
             'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250&showHidden=false&showDeleted=false',
@@ -326,6 +334,7 @@ export async function fetchMultiAccountCalendarEvents(
               .map((c) => ({
                 id: String(c.id),
                 summary: String(c.summaryOverride || c.summary || acc.roleLabel).trim() || acc.roleLabel,
+                isOwned: Boolean(c.primary) || c.accessRole === 'owner',
               }))
             if (discovered.length > 0) {
               calTargets = discovered
@@ -345,45 +354,76 @@ export async function fetchMultiAccountCalendarEvents(
             if (!res.ok) return []
             const data = await res.json()
             const items: Record<string, unknown>[] = Array.isArray(data.items) ? data.items : []
-            return items
-              .filter((ev) => ev.status !== 'cancelled')
-              .map((ev): WebGoogleCalendarEvent => {
-                const start = (ev.start || {}) as Record<string, string>
-                const end = (ev.end || {}) as Record<string, string>
-                const allDay = Boolean(start.date && !start.dateTime)
-                const startObj = start.dateTime ? new Date(start.dateTime) : new Date(`${start.date}T00:00:00`)
-                const endObj = end.dateTime ? new Date(end.dateTime) : new Date(`${end.date || start.date}T23:59:00`)
-                const dateIso = allDay ? String(start.date) : toIsoDate(startObj)
-                const timeLabel = allDay
-                  ? 'All day'
-                  : startObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-                const endTimeLabel = allDay
-                  ? ''
-                  : endObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-                const desc = String(ev.description || '')
-                const extProps = (ev.extendedProperties as { private?: Record<string, string> } | undefined)?.private
-                const geistSyncKey = extProps?.geistSyncKey || extractGeistSyncKey(desc)
-                const cleanSummary = String(ev.summary || '').trim() || cal.summary || '(Calendar Event)'
+            const mapped: WebGoogleCalendarEvent[] = []
+            for (const ev of items) {
+              if (ev.status === 'cancelled') continue
+              const start = (ev.start || {}) as Record<string, string>
+              const end = (ev.end || {}) as Record<string, string>
+              const allDay = Boolean(start.date && !start.dateTime)
+              const startObj = start.dateTime ? new Date(start.dateTime) : new Date(`${start.date}T00:00:00`)
+              const endObj = end.dateTime ? new Date(end.dateTime) : new Date(`${end.date || start.date}T23:59:00`)
+              const dateIso = allDay ? String(start.date) : toIsoDate(startObj)
+              const timeLabel = allDay
+                ? 'All day'
+                : startObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+              const endTimeLabel = allDay
+                ? ''
+                : endObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+              const desc = String(ev.description || '')
+              const extProps = (ev.extendedProperties as { private?: Record<string, string> } | undefined)?.private
+              const geistSyncKey = extProps?.geistSyncKey || extractGeistSyncKey(desc)
+              const cleanSummary = String(ev.summary || '').trim() || cal.summary || '(Calendar Event)'
+              const loc = String(ev.location || '')
+              const creatorObj = ev.creator as { email?: string; self?: boolean } | undefined
+              const organizerObj = ev.organizer as { email?: string; self?: boolean } | undefined
+              const iCalUID = String(ev.iCalUID || '')
 
-                return {
-                  id: `${acc.email}-${cal.id}-${String(ev.id)}`,
-                  rawEventId: String(ev.id || ''),
-                  calendarId: cal.id,
-                  calendarName: cal.summary,
-                  accountEmail: acc.email,
-                  roleLabel: acc.roleLabel,
-                  title: cleanSummary,
-                  dateIso,
-                  timeLabel,
-                  endTimeLabel,
-                  allDay,
-                  location: String(ev.location || ''),
-                  startMs: Number.isNaN(startObj.getTime()) ? 0 : startObj.getTime(),
-                  endMs: Number.isNaN(endObj.getTime()) ? 0 : endObj.getTime(),
-                  geistSyncKey,
-                  htmlLink: ev.htmlLink ? String(ev.htmlLink) : undefined,
-                }
+              const addedByUser = computeIsAddedByUserForWebGoogleEvent({
+                accountEmail: acc.email,
+                calendarId: cal.id === 'primary' ? acc.email : cal.id,
+                isOwnedCalendar: cal.isOwned,
+                organizerEmail: organizerObj?.email || '',
+                creatorEmail: creatorObj?.email || '',
+                isCreatorOrOrganizerSelf: Boolean(creatorObj?.self || organizerObj?.self),
+                description: desc,
+                geistSyncKey,
+                knownUserEmails,
+                iCalUID,
               })
+
+              if (
+                !isGoogleCalendarEventInPurview({
+                  title: cleanSummary,
+                  location: loc,
+                  description: desc,
+                  isAddedByUser: addedByUser,
+                  geistSyncKey,
+                })
+              ) {
+                continue
+              }
+
+              mapped.push({
+                id: `${acc.email}-${cal.id}-${String(ev.id)}`,
+                rawEventId: String(ev.id || ''),
+                calendarId: cal.id,
+                calendarName: cal.summary,
+                accountEmail: acc.email,
+                roleLabel: acc.roleLabel,
+                title: cleanSummary,
+                dateIso,
+                timeLabel,
+                endTimeLabel,
+                allDay,
+                location: loc,
+                startMs: Number.isNaN(startObj.getTime()) ? 0 : startObj.getTime(),
+                endMs: Number.isNaN(endObj.getTime()) ? 0 : endObj.getTime(),
+                geistSyncKey,
+                addedByUser,
+                htmlLink: ev.htmlLink ? String(ev.htmlLink) : undefined,
+              })
+            }
+            return mapped
           })
         )
         return perCal.flat()
@@ -838,7 +878,7 @@ export async function pushSchedulesToAccountCalendar(
     if (ok) pushed += 1
   }
 
-  for (const ev of councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+  for (const ev of councilEvents.filter((e) => isCouncilEventInPurview(e))) {
     const startTime = ev.time || '19:00'
     const [h, m] = startTime.split(':').map(Number)
     const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)
@@ -902,7 +942,7 @@ export async function syncAllSchedulesSmartAcrossAccounts(
     const res = await syncSingleMbSessionToGoogle(accounts, s, badgeMap[s.badge_id], false)
     if (res.syncedVia === 'oauth') count += 1
   }
-  for (const ev of data.councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+  for (const ev of data.councilEvents.filter((e) => isCouncilEventInPurview(e))) {
     const res = await syncSingleCouncilEventToGoogle(accounts, ev, false)
     if (res.syncedVia === 'oauth') count += 1
   }
@@ -950,7 +990,7 @@ export function buildIcsScheduleExport(
     )
   }
 
-  for (const ev of councilEvents.filter((e) => e.district.toLowerCase().includes('frontier'))) {
+  for (const ev of councilEvents.filter((e) => isCouncilEventInPurview(e))) {
     const startTime = ev.time || '19:00'
     const [h, m] = startTime.split(':').map(Number)
     const endTotal = ((Number.isNaN(h) ? 19 : h) * 60 + (Number.isNaN(m) ? 0 : m) + 90) % (24 * 60)

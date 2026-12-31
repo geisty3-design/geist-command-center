@@ -140,7 +140,7 @@ export async function handleApiRequest(req, res) {
     // POST /api/council-events
     if (method === 'POST' && pathname === '/api/council-events') {
       const body = await readJsonBody(req)
-      const id = crypto.randomUUID()
+      const id = `user-ce-${crypto.randomUUID()}`
       db.prepare(
         'INSERT INTO council_events (id, title, date, time, location, district, role_tag, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       ).run(

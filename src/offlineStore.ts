@@ -16,6 +16,7 @@ import type {
   TimeEntry,
   Vehicle,
 } from './types'
+import { isCouncilEventInPurview, USER_ADDED_COUNCIL_PREFIX } from './utils/calendarPurview'
 import { computeLeaveByLocal, getDayOfWeek, todayIso } from './utils/date'
 
 const OFFLINE_DB_KEY = 'geist_command_center_pwa_db_v1'
@@ -302,6 +303,16 @@ function readDb(): BootstrapData {
         }
         writeDb(parsed)
       }
+      if (parsed.settings?.purgedOutOfPurviewCouncil_v611 !== 'true') {
+        parsed.councilEvents = (parsed.councilEvents || []).filter((c) => isCouncilEventInPurview(c))
+        parsed.settings = {
+          ...(parsed.settings || {}),
+          purgedOutOfPurviewCouncil_v611: 'true',
+        }
+        writeDb(parsed)
+      } else {
+        parsed.councilEvents = (parsed.councilEvents || []).filter((c) => isCouncilEventInPurview(c))
+      }
       if (parsed.settings?.kia2023ComplianceSeeded_v550 !== 'true') {
         parsed.vehicles = (parsed.vehicles || []).map((v) =>
           v.id === 'kia-2023' && !v.inspection_due
@@ -450,7 +461,7 @@ export const offlineStore = {
 
   createCouncilEvent(payload: Omit<CouncilEvent, 'id'>): CouncilEvent {
     const db = readDb()
-    const created: CouncilEvent = { id: uid(), ...payload }
+    const created: CouncilEvent = { id: `${USER_ADDED_COUNCIL_PREFIX}${uid()}`, ...payload }
     db.councilEvents.push(created)
     writeDb(db)
     return created
@@ -892,7 +903,9 @@ export const offlineStore = {
     if (!isFamilyOnly) {
       db.mbSessions = mergeById(db.mbSessions, incoming.mbSessions)
       db.scoutProgress = mergeById(db.scoutProgress, incoming.scoutProgress)
-      db.councilEvents = mergeById(db.councilEvents, incoming.councilEvents)
+      db.councilEvents = mergeById(db.councilEvents, incoming.councilEvents).filter((c) =>
+        isCouncilEventInPurview(c)
+      )
       db.downtimeGames = mergeById(db.downtimeGames, incoming.downtimeGames)
       db.phillyTeams = mergeById(db.phillyTeams, incoming.phillyTeams)
       db.timeEntries = mergeById(db.timeEntries || [], incoming.timeEntries)

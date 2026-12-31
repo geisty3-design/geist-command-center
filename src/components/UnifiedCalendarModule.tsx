@@ -24,6 +24,7 @@ import {
   isClinicReimbursable,
   todayIso,
 } from '../utils/date'
+import { isCouncilEventInPurview } from '../utils/calendarPurview'
 import type { WebGoogleCalendarEvent } from '../utils/googleMultiAccount'
 
 interface UnifiedCalendarModuleProps {
@@ -213,18 +214,21 @@ export function UnifiedCalendarModule({
       })
     }
 
-    // 4. Frontier District & Hawk Mountain Council Events
-    const frontierMode = data.settings.frontierFilterMode || 'dim'
-    for (const ev of data.councilEvents) {
-      const isFrontier = ev.district.toLowerCase() === 'frontier'
-      if (!isFrontier && frontierMode === 'hide') continue
+    // 4. Frontier District, Hawk Mountain Council & Added-By-Me Events (Strict Purview)
+    for (const ev of data.councilEvents.filter((e) => isCouncilEventInPurview(e))) {
       const sTime = ev.time || '19:00'
+      const scopeLabel =
+        ev.district.toLowerCase() === 'hawk mountain'
+          ? 'Hawk Mountain Council'
+          : ev.district.toLowerCase() === 'frontier'
+            ? 'Frontier District'
+            : ev.district
       push(ev.date, {
         id: `council-${ev.id}`,
         sortKey: sTime,
         timeText: formatTime12h(sTime),
         category: 'scouting',
-        badgeText: `${ev.district} District · ${ev.role_tag || 'Council'}`,
+        badgeText: `${scopeLabel} · ${ev.role_tag || 'Council'}`,
         dotClass: 'bg-amber-600',
         barClass: 'bg-amber-600',
         title: ev.title,
@@ -288,7 +292,6 @@ export function UnifiedCalendarModule({
     data.councilEvents,
     data.familyItems,
     data.journalEntries,
-    data.settings.frontierFilterMode,
     clinicById,
     badgeById,
     categoryFilter,
