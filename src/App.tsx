@@ -163,6 +163,13 @@ import {
   WinterCorridorAdvisoryAndBufferWebCard,
   ZeroPhiMohsAndSurgicalStageWebCard,
 } from './components/Version60FlagshipSuite'
+import {
+  DermAutoclaveSporeAndColdChainWebCard,
+  DualKiaFuelFillUpAndMpgLogWebCard,
+  FrontierRoundtableProgramAndAgendaWebCard,
+  WeeklyWinsAndGratitudeTimeCapsuleWebCard,
+  YearEndTaxAndW2ReadinessWebCard,
+} from './components/Version61FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2144,6 +2151,13 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <DermAutoclaveSporeAndColdChainWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2376,6 +2390,13 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <DermAutoclaveSporeAndColdChainWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     )}
                   </div>
@@ -2433,6 +2454,13 @@ export default function App() {
                       <div className="space-y-6">
                         <PayRateHistoryRaiseLedgerWebCard
                           timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <YearEndTaxAndW2ReadinessWebCard
+                          timeEntries={data.timeEntries || []}
+                          shifts={data.shifts}
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
@@ -2665,6 +2693,12 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <DualKiaFuelFillUpAndMpgLogWebCard
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <PaTurnpikeFuelProfitAndCorridorWebCard
                       shifts={data.shifts}
                       settings={data.settings}
@@ -2997,6 +3031,11 @@ export default function App() {
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
+
+                        <FrontierRoundtableProgramAndAgendaWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
                       </div>
                     ) : (
                       <div className="space-y-6">
@@ -3043,6 +3082,13 @@ export default function App() {
                         />
 
                         <ScoutingVolunteerReceiptVaultWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <YearEndTaxAndW2ReadinessWebCard
+                          timeEntries={data.timeEntries || []}
+                          shifts={data.shifts}
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
                         />
@@ -3306,6 +3352,12 @@ export default function App() {
                       shifts={data.shifts}
                       mbSessions={data.mbSessions}
                       councilEvents={data.councilEvents}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <WeeklyWinsAndGratitudeTimeCapsuleWebCard
+                      entries={data.journalEntries}
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />

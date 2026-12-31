@@ -31,6 +31,7 @@ import {
   KittatinnyOaAndServiceHoursWebCard,
 } from './Version59FlagshipSuite'
 import { HmsrSummerCampWeekPlannerWebCard } from './Version60FlagshipSuite'
+import { YouthPositionOfResponsibilityTenureWebCard } from './Version61FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -128,6 +129,13 @@ export function KidsScoutingWebPanel({
             defaultScoutKey={selectedKid}
           />
 
+          <YouthPositionOfResponsibilityTenureWebCard
+            key={`por-b-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultYouthId={selectedKid}
+          />
+
           <KittatinnyOaAndServiceHoursWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
@@ -181,6 +189,13 @@ export function KidsScoutingWebPanel({
               }}
             />
           )}
+
+          <YouthPositionOfResponsibilityTenureWebCard
+            key={`por-e-${selectedKid}`}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+            defaultYouthId={selectedKid}
+          />
 
           <EagleServiceProjectPlannerWebCard
             key={`epw-${selectedKid}`}
