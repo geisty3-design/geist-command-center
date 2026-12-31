@@ -1188,24 +1188,20 @@ export function AndroidAutoHeadUnitMirrorWebCard({
 
       <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5 space-y-1.5 text-xs border border-[var(--border-subtle)]">
         <p className="font-extrabold text-[var(--ink-primary)]">
-          How to Show on Your 2023 Kia Soul Screen (1-Time Pixel Setup)
+          2023 Kia Soul 4-Tab Car Deck (v6.3.2 MediaBrowserServiceCompat)
         </p>
         <p className="text-[var(--ink-secondary)]">
-          Because Geist Command Center updates directly from GitHub instead of Google Play, Android Auto hides it until{' '}
-          <span className="font-bold text-[var(--ink-primary)]">Unknown sources</span> is toggled on once:
+          v6.3.2 uses Android Auto&apos;s official <span className="font-bold text-[var(--ink-primary)]">MediaBrowserServiceCompat</span> engine (<span className="font-semibold">Today &amp; Clock · 7-Day &amp; Clinics · Scouting #528 · Kia &amp; Family</span>), which Google Play Services allows for GitHub APKs when <span className="font-bold text-[var(--ink-primary)]">Unknown sources</span> is checked:
         </p>
         <ol className="list-decimal list-inside space-y-1 text-[var(--ink-primary)]">
           <li>
-            On your Pixel: open <span className="font-semibold">Settings → Connected devices → Connection preferences → Android Auto</span>.
+            On your Pixel: open <span className="font-semibold">Settings → Connected devices → Connection preferences → Android Auto</span>, tap <span className="font-semibold">Version</span> 10× → <span className="font-semibold">⋮ → Developer settings</span> → check <span className="font-semibold">Unknown sources</span>.
           </li>
           <li>
-            Scroll to the bottom and tap <span className="font-semibold">Version</span> 10 times until <span className="font-semibold">Developer mode enabled</span> appears.
+            In <span className="font-semibold">Geist Command Center (v6.3.2)</span>, tap <span className="font-semibold">2. Force-Rescan Android Auto</span> → tap <span className="font-semibold">Force stop</span> once so Android Auto rescans immediately.
           </li>
           <li>
-            Tap <span className="font-semibold">⋮ (top-right) → Developer settings</span> and check <span className="font-semibold">Unknown sources</span>.
-          </li>
-          <li>
-            Go back → <span className="font-semibold">Customize launcher</span> → confirm <span className="font-semibold">Geist Command Center</span> is checked, then connect to your 2023 Kia Soul!
+            Reopen <span className="font-semibold">Android Auto → Customize launcher</span> → confirm <span className="font-semibold">Geist Command Center</span> is checked, then connect to your 2023 Kia Soul!
           </li>
         </ol>
       </div>
