@@ -85,6 +85,12 @@ import {
   CoCaptainLiveArrivalAndWeekendWebCard,
 } from './Version70FlagshipSuite'
 import {
+  FamilyCarpoolMatrixWebCard,
+  Home19508SeasonalApplianceLogWebCard,
+  KidsRoutineStreaksWebCard,
+  SharedPantryParLevelWebCard,
+} from './Version74FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -335,6 +341,11 @@ export function FamilyHubModule({
 
       {familySection === 'meals_dues' && (
         <div className="space-y-6">
+          <SharedPantryParLevelWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           {bootstrapData && (
             <BusyNightDinnerAndSharedGroceryWebCard
               shifts={bootstrapData.shifts}
@@ -795,6 +806,17 @@ export function FamilyHubModule({
         })}
       </div>
 
+      {/* Wave 8 & Wave 9 Home Routines & 19508 Seasonal Log */}
+      <KidsRoutineStreaksWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      <Home19508SeasonalApplianceLogWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
+
       {/* School Half-Day, Early-Dismissal & Snow Alert Strip (v6.4.0) */}
       <SchoolHalfDayAndClosureStripWebCard
         settings={settings}
@@ -850,6 +872,11 @@ export function FamilyHubModule({
 
       {familySection === 'sports' && (
         <div className="space-y-6">
+          <FamilyCarpoolMatrixWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <BicyflSidelineScoreboardWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}

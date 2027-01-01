@@ -39,6 +39,10 @@ import {
   EagleBorMockDeckWebCard,
   KittatinnyLodge5DuesAndBrotherhoodWebCard,
 } from './Version66FlagshipSuite'
+import {
+  KidsPamphletReadingProgressWebCard,
+  KittatinnyLodge5PatchTradingWebCard,
+} from './Version74FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -134,6 +138,13 @@ export function KidsScoutingWebPanel({
             settings={data.settings}
             onSaveSettings={onSaveSettings}
             defaultScoutKey={selectedKid}
+          />
+
+          <KidsPamphletReadingProgressWebCard
+            key={`pam-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
           />
 
           <YouthPositionOfResponsibilityTenureWebCard
@@ -268,6 +279,11 @@ export function KidsScoutingWebPanel({
       {kidsSection === 'oa_outdoor' && (
         <div className="space-y-6">
           <KittatinnyLodge5DuesAndBrotherhoodWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <KittatinnyLodge5PatchTradingWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
           />

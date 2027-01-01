@@ -209,6 +209,22 @@ import {
   SundayOneSwitchWeekAutoArmWebCard,
   VersionedBackupDiffRestoreWebCard,
 } from './components/Version70FlagshipSuite'
+import {
+  AndroidAutoWaves6To9MirrorWebCard,
+  AnnualMileagePaystubVarianceWebCard,
+  BiopsyFormalinReconciliationWebCard,
+  BlueCardPipelineAgingAlertWebCard,
+  CommissionerVoiceToBulletFormatterWebCard,
+  CorridorGasSpreadTopTierWebCard,
+  DualKiaWiperCabinBulbCountdownWebCard,
+  FloatClinicAccessQuickStripWebCard,
+  HolidayPayAndOtOptimizerWebCard,
+  KittatinnyLodge5PatchTradingWebCard,
+  Ln2CryoAndRoomStockingWebCard,
+  PaWinterSaltUndercarriageWebCard,
+  QuickLunchBreakCountdownWebCard,
+  TirePsiColdSnapDropCalculatorWebCard,
+} from './components/Version74FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2124,6 +2140,12 @@ export default function App() {
                       }}
                     />
 
+                    <QuickLunchBreakCountdownWebCard
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <div>
                       <button
                         type="button"
@@ -2243,10 +2265,39 @@ export default function App() {
                       ))}
                     </div>
 
-                    {shiftsSubView === 'schedule' && renderSharedClinicCommuteModule('work_shifts')}
+                    {shiftsSubView === 'schedule' && (
+                      <div className="space-y-6">
+                        {renderSharedClinicCommuteModule('work_shifts')}
+                        <FloatClinicAccessQuickStripWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+                      </div>
+                    )}
 
                     {shiftsSubView === 'planners' && (
                       <div className="space-y-6">
+                        <BiopsyFormalinReconciliationWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <Ln2CryoAndRoomStockingWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <FloatClinicAccessQuickStripWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <MonthlyClinicRotationPainterWebCard
                           clinics={data.clinics}
                           shifts={data.shifts}
@@ -2518,6 +2569,12 @@ export default function App() {
                       <div className="space-y-6">
                         {renderSharedClinicCommuteModule('work_pay')}
 
+                        <AnnualMileagePaystubVarianceWebCard
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <MonthlyMileageAuditSheetWebCard
                           shifts={data.shifts}
                           clinics={data.clinics}
@@ -2566,6 +2623,11 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="space-y-6">
+                        <HolidayPayAndOtOptimizerWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <PayRateHistoryRaiseLedgerWebCard
                           timeEntries={data.timeEntries || []}
                           settings={data.settings}
@@ -2671,6 +2733,21 @@ export default function App() {
                 {drivingSubView === 'garage' && (
                   <div className="space-y-6">
                     {renderSharedClinicCommuteModule('driving')}
+
+                    <PaWinterSaltUndercarriageWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <DualKiaWiperCabinBulbCountdownWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <TirePsiColdSnapDropCalculatorWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
 
                     <PaInspectionAndMilestonePaceWebCard
                       vehicles={data.vehicles}
@@ -2817,6 +2894,18 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoWaves6To9MirrorWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <CorridorGasSpreadTopTierWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <AndroidAutoMirrorV1WebCard
                       clinics={data.clinics}
                       shifts={data.shifts}
@@ -3062,6 +3151,13 @@ export default function App() {
 
                     {badgesSubView === 'bluecards' && (
                       <div className="space-y-6">
+                        <BlueCardPipelineAgingAlertWebCard
+                          meritBadges={data.meritBadges}
+                          scoutProgress={data.scoutProgress}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <PartialBlueCardFollowUpWebCard
                           meritBadges={data.meritBadges}
                           scoutProgress={data.scoutProgress}
@@ -3145,6 +3241,16 @@ export default function App() {
                     {frontierSubView === 'units' ? (
                       <div className="space-y-6">
                         {renderSharedWeeklyRhythmModule('scouting_frontier')}
+
+                        <CommissionerVoiceToBulletFormatterWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <KittatinnyLodge5PatchTradingWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
 
                         <FrontierSixtyDayCharterRadarWebCard
                           settings={data.settings}

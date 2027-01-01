@@ -27,6 +27,12 @@ import type { Clinic, DowntimeGame, Shift, TimeEntry, Vehicle } from '../types'
 import { Cfb27AndMadden27GamedayPlayWebCard } from './Cfb27Madden27GamedayPlaySuite'
 import { DynastyRecruitingAndDraftBoardWebCard } from './Version53FlagshipSuite'
 import { PlayStationCareerStudioWebCard } from './Version70FlagshipSuite'
+import {
+  Cfb27PortalAndMadden53CutdownWebCard,
+  JurassicParkArchitectWebCard,
+  OpenWorldCollectibleDistrictWebCard,
+  WatchDogsDedSecAndPhillyFranchiseWebCard,
+} from './Version74FlagshipSuite'
 import { isTimeEntryActive, todayIso } from '../utils/date'
 
 // ============================================================================
@@ -424,9 +430,9 @@ export function PlayStationHubWebSection({
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
   onSaveGame: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
 }) {
-  const [subTab, setSubTab] = useState<'cfb_madden' | 'career' | 'shelf' | 'h2h_clock' | 'trophies'>(
-    'cfb_madden'
-  )
+  const [subTab, setSubTab] = useState<
+    'cfb_madden' | 'career' | 'worlds' | 'shelf' | 'h2h_clock' | 'trophies'
+  >('cfb_madden')
   const [gameEdits, setGameEdits] = useState<Record<string, Partial<DowntimeGame>>>({})
   const [savedGameId, setSavedGameId] = useState<string | null>(null)
 
@@ -614,12 +620,13 @@ export function PlayStationHubWebSection({
           </p>
         </div>
 
-        {/* 5 Clean Sub-Pills (v7.0 adds Career Mode Studio) */}
+        {/* 6 Clean Sub-Pills (v7.0 Career Studio + v7.4 Worlds, Parks, DedSec & Philly Big-3) */}
         <div className="inline-flex p-1 rounded-2xl bg-black/35 border border-white/15 flex-wrap gap-1">
           {(
             [
               ['cfb_madden', '🏈 CFB 27 & Madden 27'],
-              ['career', '⭐ Career Studio'],
+              ['career', '⭐ Career & Philly'],
+              ['worlds', '🗺️ Worlds & Parks'],
               ['shelf', `🎮 PS5 Shelf (${ps5Library.length})`],
               ['h2h_clock', '⚔️ H2H & 2-Min Clock'],
               ['trophies', `🏆 Trophy Vault (${trophyVaultState.trophies.length})`],
@@ -641,9 +648,30 @@ export function PlayStationHubWebSection({
         </div>
       </div>
 
-      {/* SUB-TAB: CAREER MODE STUDIO (v7.0.0) */}
+      {/* SUB-TAB: CAREER MODE STUDIO & PHILLY BIG-3 FRANCHISES (v7.0.0 + Wave 9) */}
       {subTab === 'career' && (
-        <PlayStationCareerStudioWebCard settings={settings} onSaveSettings={onSaveSettings} />
+        <div className="space-y-6">
+          <PlayStationCareerStudioWebCard settings={settings} onSaveSettings={onSaveSettings} />
+          <WatchDogsDedSecAndPhillyFranchiseWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+        </div>
+      )}
+
+      {/* SUB-TAB: STORY WORLDS, JURASSIC PARK ARCHITECT & DEDSEC (Waves 7–9) */}
+      {subTab === 'worlds' && (
+        <div className="space-y-6">
+          <OpenWorldCollectibleDistrictWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+          <JurassicParkArchitectWebCard settings={settings} onSaveSettings={onSaveSettings} />
+          <WatchDogsDedSecAndPhillyFranchiseWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+        </div>
       )}
 
       {/* SUB-TAB 1: CFB 27 & MADDEN 27 */}
@@ -779,6 +807,11 @@ export function PlayStationHubWebSection({
           />
 
           <DynastyRecruitingAndDraftBoardWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <Cfb27PortalAndMadden53CutdownWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
           />
