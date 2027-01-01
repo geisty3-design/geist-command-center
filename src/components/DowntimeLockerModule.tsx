@@ -66,7 +66,7 @@ export function DowntimeLockerModule({
           Downtime Locker
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
-          Keep track of your College Football 26 dynasty, Madden 26 franchise, and live auto-updating Philly team scoreboards.
+          Keep track of your College Football 27 dynasty, Madden 27 franchise, live Gameday Play Hub, and auto-updating Philly team scoreboards.
         </p>
       </div>
 
@@ -74,7 +74,7 @@ export function DowntimeLockerModule({
       <section className="space-y-4">
         <div className="flex items-center gap-2">
           <Gamepad2 className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-          <h2 className="text-lg font-semibold">Dynasty &amp; Franchise Log</h2>
+          <h2 className="text-lg font-semibold">Dynasty &amp; Franchise Log (CFB 27 &amp; Madden 27)</h2>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -84,6 +84,8 @@ export function DowntimeLockerModule({
             const seasonLabel = draft.season_label ?? g.season_label
             const record = draft.record ?? g.record
             const notes = draft.notes ?? g.notes
+            const displayTitle =
+              g.id === 'cfb26' ? 'College Football 27' : g.id === 'madden26' ? 'Madden 27' : g.title
 
             return (
               <div key={g.id} id={`downtime-game-${g.id}`} className="surface-card rounded-3xl p-6 space-y-4">
@@ -92,7 +94,7 @@ export function DowntimeLockerModule({
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
                       {g.mode_label}
                     </span>
-                    <h3 className="text-lg font-semibold text-[var(--ink-primary)]">{g.title}</h3>
+                    <h3 className="text-lg font-semibold text-[var(--ink-primary)]">{displayTitle}</h3>
                   </div>
                   <button
                     type="button"

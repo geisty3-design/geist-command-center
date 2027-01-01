@@ -198,6 +198,7 @@ import {
   OutTheDoorMorningChecklistWebCard,
   ScrubsAndSneakerWearTrackerWebCard,
 } from './components/Version65FlagshipSuite'
+import { Cfb27AndMadden27GamedayPlayWebCard } from './components/Cfb27Madden27GamedayPlaySuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -3419,6 +3420,26 @@ export default function App() {
                               }
                             : prev
                         )
+                      }}
+                    />
+
+                    <Cfb27AndMadden27GamedayPlayWebCard
+                      games={data.downtimeGames}
+                      shifts={data.shifts}
+                      clinics={data.clinics}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onSaveGame={async (id, patch) => {
+                        const updated = await api.updateDowntimeGame(id, patch)
+                        setData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                              }
+                            : prev
+                        )
+                        scheduleAutoDriveBackup()
                       }}
                     />
 

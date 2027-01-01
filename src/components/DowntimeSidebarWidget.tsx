@@ -129,7 +129,7 @@ export function DowntimeSidebarWidget({
                     : 'border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
-                {g.id === 'cfb26' ? 'CFB 26' : 'Madden 26'}
+                {g.id === 'cfb26' ? 'CFB 27' : 'Madden 27'}
               </button>
             ))}
           </div>

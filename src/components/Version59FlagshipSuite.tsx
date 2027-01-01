@@ -1642,7 +1642,7 @@ export function DowntimeTrophyAndWatchlistWebCard({
       trophies: [
         {
           id: 'cfb-trophy-1',
-          gameTag: 'CFB 26',
+          gameTag: 'CFB 27',
           seasonYear: 'Year 1',
           trophyOrBowlTitle: 'Conference Title & Bowl Victory',
           finalRecordOrScore: '12-2',
@@ -1650,7 +1650,7 @@ export function DowntimeTrophyAndWatchlistWebCard({
         },
         {
           id: 'madden-trophy-1',
-          gameTag: 'Madden 26',
+          gameTag: 'Madden 27',
           seasonYear: 'Season 1',
           trophyOrBowlTitle: 'NFC East Division Champs',
           finalRecordOrScore: '13-4',
@@ -1680,7 +1680,18 @@ export function DowntimeTrophyAndWatchlistWebCard({
       const p = JSON.parse(settings.v59DowntimeTrophyWatchJson || 'null')
       if (p) {
         return {
-          trophies: Array.isArray(p.trophies) && p.trophies.length > 0 ? p.trophies : def.trophies,
+          trophies:
+            Array.isArray(p.trophies) && p.trophies.length > 0
+              ? p.trophies.map((t: any) => ({
+                  ...t,
+                  gameTag:
+                    t.gameTag === 'CFB 26'
+                      ? 'CFB 27'
+                      : t.gameTag === 'Madden 26'
+                        ? 'Madden 27'
+                        : t.gameTag,
+                }))
+              : def.trophies,
           watchlist: Array.isArray(p.watchlist) ? p.watchlist : def.watchlist,
         }
       }
@@ -1690,7 +1701,7 @@ export function DowntimeTrophyAndWatchlistWebCard({
     return def
   }, [settings.v59DowntimeTrophyWatchJson])
 
-  const [gameTag, setGameTag] = useState('CFB 26')
+  const [gameTag, setGameTag] = useState('CFB 27')
   const [seasonYear, setSeasonYear] = useState('')
   const [trophyTitle, setTrophyTitle] = useState('')
   const [record, setRecord] = useState('')
@@ -1702,7 +1713,7 @@ export function DowntimeTrophyAndWatchlistWebCard({
   return (
     <CollapsibleV59Card
       title="Dynasty Trophy Case & Philly Watchlist"
-      subtitle="CFB 26 / Madden 26 championships & Philly prime-time games with tomorrow bedtime check"
+      subtitle="CFB 27 / Madden 27 championships & Philly prime-time games with tomorrow bedtime check"
       badge={`${state.trophies.length} trophies`}
       icon={<Trophy className="w-5 h-5" />}
     >
@@ -1714,7 +1725,7 @@ export function DowntimeTrophyAndWatchlistWebCard({
       )}
 
       <div className="space-y-2">
-        <div className="text-xs font-extrabold">CFB 26 &amp; Madden 26 Trophy Vault</div>
+        <div className="text-xs font-extrabold">CFB 27 &amp; Madden 27 Trophy Vault</div>
         {state.trophies.map((t: any) => (
           <div
             key={t.id}
@@ -1746,8 +1757,8 @@ export function DowntimeTrophyAndWatchlistWebCard({
             onChange={(e) => setGameTag(e.target.value)}
             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
           >
-            <option value="CFB 26">CFB 26</option>
-            <option value="Madden 26">Madden 26</option>
+            <option value="CFB 27">CFB 27</option>
+            <option value="Madden 27">Madden 27</option>
           </select>
           <input
             type="text"

@@ -1693,8 +1693,8 @@ export function DynastyRecruitingAndDraftBoardWebCard({
 
   return (
     <CollapsibleV53Card
-      title="CFB 26 Recruiting Class & Madden 26 Draft / Cap Board"
-      subtitle="Track 5-star recruiting targets, visits & commitments alongside Madden draft prospects & cap targets"
+      title="CFB 27 Recruiting Class & Madden 27 Draft / Cap Board"
+      subtitle="Track 5-star recruiting targets, visits & commitments alongside Madden 27 draft prospects & cap targets"
       badge={`${allTargets.length} Prospects`}
       defaultOpen={true}
     >
@@ -1710,7 +1710,7 @@ export function DynastyRecruitingAndDraftBoardWebCard({
           }`}
         >
           <Gamepad2 className="w-3.5 h-3.5" />
-          CFB 26 Recruiting
+          CFB 27 Recruiting
         </button>
         <button
           type="button"
@@ -1723,7 +1723,7 @@ export function DynastyRecruitingAndDraftBoardWebCard({
           }`}
         >
           <Gamepad2 className="w-3.5 h-3.5" />
-          Madden 26 Draft &amp; FA
+          Madden 27 Draft &amp; FA
         </button>
       </div>
 

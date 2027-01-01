@@ -93,8 +93,8 @@ function createInitialData(): BootstrapData {
     familyItems: [],
     journalEntries: [],
     downtimeGames: [
-      { id: 'cfb26', title: 'College Football 26', mode_label: 'Dynasty Mode', team_name: 'Penn State Nittany Lions', season_label: 'Year 1 — Week 1', record: '0-0', notes: 'Dynasty recruiting & gameplan scratchpad.', updated_at: nowIso },
-      { id: 'madden26', title: 'Madden 26', mode_label: 'Franchise Mode', team_name: 'Philadelphia Eagles', season_label: 'Season 1 — Week 1', record: '0-0', notes: 'Franchise roster & draft board scratchpad.', updated_at: nowIso },
+      { id: 'cfb26', title: 'College Football 27', mode_label: 'Dynasty Mode', team_name: 'Penn State Nittany Lions', season_label: 'Year 1 — Week 1', record: '0-0', notes: 'Dynasty recruiting, money-play call sheet & gameplan scratchpad.', updated_at: nowIso },
+      { id: 'madden26', title: 'Madden 27', mode_label: 'Franchise Mode', team_name: 'Philadelphia Eagles', season_label: 'Season 1 — Week 1', record: '0-0', notes: 'Franchise roster, play-call sheet & draft board scratchpad.', updated_at: nowIso },
     ],
     phillyTeams: [
       { id: 'phillies', name: 'Phillies', league: 'MLB', record: '—', last_score: 'Tap Live Sync', next_game: 'Upcoming', notes: 'Phillies notes & pitching watch.', updated_at: nowIso },
@@ -312,6 +312,18 @@ function readDb(): BootstrapData {
         writeDb(parsed)
       } else {
         parsed.councilEvents = (parsed.councilEvents || []).filter((c) => isCouncilEventInPurview(c))
+      }
+      if (parsed.settings?.upgradedFootball27_v651 !== 'true') {
+        parsed.downtimeGames = (parsed.downtimeGames || []).map((g) => {
+          if (g.id === 'cfb26') return { ...g, title: 'College Football 27' }
+          if (g.id === 'madden26') return { ...g, title: 'Madden 27' }
+          return g
+        })
+        parsed.settings = {
+          ...(parsed.settings || {}),
+          upgradedFootball27_v651: 'true',
+        }
+        writeDb(parsed)
       }
       if (parsed.settings?.kia2023ComplianceSeeded_v550 !== 'true') {
         parsed.vehicles = (parsed.vehicles || []).map((v) =>
