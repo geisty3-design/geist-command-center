@@ -191,6 +191,13 @@ import {
   NinetyDayPaycheckAndOtForecasterWebCard,
   TurnpikeVsTollFreeComparatorWebCard,
 } from './components/Version64FlagshipSuite'
+import {
+  AndroidAutoPhase3AudioAndVoiceInboxWebCard,
+  DualKiaPartsAndTorqueGloveboxWebCard,
+  LatePhillyGameSleepGuardWebCard,
+  OutTheDoorMorningChecklistWebCard,
+  ScrubsAndSneakerWearTrackerWebCard,
+} from './components/Version65FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2329,6 +2336,19 @@ export default function App() {
                           onSaveSettings={saveSettingsAndBackup}
                         />
 
+                        <OutTheDoorMorningChecklistWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ScrubsAndSneakerWearTrackerWebCard
+                          timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <DermSuturePunchExcisionTrayBuilderWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
@@ -2642,6 +2662,11 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <DualKiaPartsAndTorqueGloveboxWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <DualKiaGloveboxAndFuelMpgWebCard
                       vehicles={data.vehicles}
                       activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
@@ -2766,6 +2791,29 @@ export default function App() {
                       clinics={data.clinics}
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <AndroidAutoPhase3AudioAndVoiceInboxWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      vehicles={data.vehicles}
+                      councilEvents={data.councilEvents}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onPromoteToFamilyHub={async (lane, title, notes) => {
+                        const created = await api.createFamilyItem({
+                          lane,
+                          item_type: 'task',
+                          title,
+                          subtag: 'Car Voice Inbox',
+                          due_date: todayIso(),
+                          notes,
+                        })
+                        setData((prev) =>
+                          prev ? { ...prev, familyItems: [created, ...prev.familyItems] } : prev
+                        )
+                        scheduleAutoDriveBackup()
+                      }}
                     />
 
                     <TurnpikeVsTollFreeComparatorWebCard
@@ -3382,6 +3430,14 @@ export default function App() {
                     <DowntimeTrophyAndWatchlistWebCard
                       clinics={data.clinics}
                       shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <LatePhillyGameSleepGuardWebCard
+                      phillyTeams={data.phillyTeams}
+                      shifts={data.shifts}
+                      clinics={data.clinics}
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />

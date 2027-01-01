@@ -76,6 +76,9 @@ import {
   SchoolHalfDayAndClosureStripWebCard,
 } from './Version64FlagshipSuite'
 import {
+  DonnaErrandAndShiftBundlerWebCard,
+} from './Version65FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -778,6 +781,14 @@ export function FamilyHubModule({
 
       {/* School Half-Day, Early-Dismissal & Snow Alert Strip (v6.4.0) */}
       <SchoolHalfDayAndClosureStripWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      {/* Mom (Donna) Errand & Shift-Corridor Bundler (v6.5.0) */}
+      <DonnaErrandAndShiftBundlerWebCard
+        shifts={bootstrapData?.shifts || []}
+        clinics={bootstrapData?.clinics || []}
         settings={settings}
         onSaveSettings={onSaveSettings}
       />

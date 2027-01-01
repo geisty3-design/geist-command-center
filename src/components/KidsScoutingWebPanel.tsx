@@ -34,6 +34,7 @@ import { HmsrSummerCampWeekPlannerWebCard } from './Version60FlagshipSuite'
 import { YouthPositionOfResponsibilityTenureWebCard } from './Version61FlagshipSuite'
 import { EagleCourtOfHonorAndBirthdayRunwayWebCard } from './Version62FlagshipSuite'
 import { KidsMbcContactDirectoryWebCard } from './Version64FlagshipSuite'
+import { WeatherTierCampoutPackingWebCard } from './Version65FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -273,6 +274,11 @@ export function KidsScoutingWebPanel({
           />
 
           <CampoutDutyAndGrubPlannerWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <WeatherTierCampoutPackingWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
           />
