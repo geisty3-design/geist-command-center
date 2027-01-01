@@ -113,7 +113,6 @@ import {
   YptSafePrerequisiteMessageWebCard,
 } from './components/Version52FlagshipSuite'
 import {
-  DynastyRecruitingAndDraftBoardWebCard,
   FrontierUnitVisitAndRoundtableWebCard,
   PaInspectionAndMilestonePaceWebCard,
   ProviderTrayAndRoomingPrefsWebCard,
@@ -198,7 +197,13 @@ import {
   OutTheDoorMorningChecklistWebCard,
   ScrubsAndSneakerWearTrackerWebCard,
 } from './components/Version65FlagshipSuite'
-import { Cfb27AndMadden27GamedayPlayWebCard } from './components/Cfb27Madden27GamedayPlaySuite'
+import {
+  AndroidAutoParkedArrivalHandoffWebCard,
+  KiaFactoryMilestonePredictorWebCard,
+  MonthlyMileageAuditSheetWebCard,
+  PlayStationHubWebSection,
+  TopicalSteroidPotencyPocketWebCard,
+} from './components/Version66FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -819,6 +824,7 @@ export default function App() {
         workOrDrivingTab,
         { id: 'scouting' as TabId, label: 'Scouting', shortLabel: 'Scouting', icon: Compass },
         { id: 'family' as TabId, label: 'Family', shortLabel: 'Family', icon: Users },
+        { id: 'playstation' as TabId, label: 'PlayStation', shortLabel: 'PS5', icon: Gamepad2 },
         { id: 'journal' as TabId, label: 'Journal', shortLabel: 'Journal', icon: BookOpen },
       ]
     }
@@ -2350,6 +2356,8 @@ export default function App() {
                           onSaveSettings={saveSettingsAndBackup}
                         />
 
+                        <TopicalSteroidPotencyPocketWebCard />
+
                         <DermSuturePunchExcisionTrayBuilderWebCard
                           settings={data.settings}
                           onSaveSettings={saveSettingsAndBackup}
@@ -2490,6 +2498,12 @@ export default function App() {
                     {paySubView === 'reimb' ? (
                       <div className="space-y-6">
                         {renderSharedClinicCommuteModule('work_pay')}
+
+                        <MonthlyMileageAuditSheetWebCard
+                          shifts={data.shifts}
+                          clinics={data.clinics}
+                          settings={data.settings}
+                        />
 
                         <NinetyDayPaycheckAndOtForecasterWebCard
                           shifts={data.shifts}
@@ -2668,6 +2682,11 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <KiaFactoryMilestonePredictorWebCard
+                      vehicles={data.vehicles}
+                      activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
+                    />
+
                     <DualKiaGloveboxAndFuelMpgWebCard
                       vehicles={data.vehicles}
                       activeVehicleId={data.settings.activeVehicleId || 'kia-2023'}
@@ -2779,6 +2798,14 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoParkedArrivalHandoffWebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <AndroidAutoHeadUnitMirrorWebCard
                       clinics={data.clinics}
                       shifts={data.shifts}
@@ -3356,7 +3383,32 @@ export default function App() {
             )}
 
             {/* ============================================================== */}
-            {/* 6. JOURNAL & DOWNTIME LOCKER SECTION                           */}
+            {/* 5B. DEDICATED PLAYSTATION HUB SECTION (16 PS5 GAMES + CFB/MADDEN) */}
+            {/* ============================================================== */}
+            {activeProfile.isVaultOwner && activeTab === 'playstation' && (
+              <PlayStationHubWebSection
+                games={data.downtimeGames}
+                shifts={data.shifts}
+                clinics={data.clinics}
+                settings={data.settings}
+                onSaveSettings={saveSettingsAndBackup}
+                onSaveGame={async (id, patch) => {
+                  const updated = await api.updateDowntimeGame(id, patch)
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
+                        }
+                      : prev
+                  )
+                  scheduleAutoDriveBackup()
+                }}
+              />
+            )}
+
+            {/* ============================================================== */}
+            {/* 6. JOURNAL & PHILLY SPORTS SECTION                             */}
             {/* ============================================================== */}
             {activeProfile.id !== 'donna' && (activeTab === 'journal' || activeTab === 'downtime') && (
               <div className="space-y-6">
@@ -3387,29 +3439,18 @@ export default function App() {
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
-                    Downtime Locker
+                    Philly Sports
                   </button>
                 </div>
 
                 {activeTab === 'downtime' || journalSubTab === 'locker' ? (
                   <div className="space-y-6">
                     <DowntimeLockerModule
-                      games={data.downtimeGames}
                       teams={data.phillyTeams}
                       phillySyncStatus={phillySyncStatus}
                       phillySyncing={phillySyncing}
                       onRefreshPhillyLive={() => syncPhillyLive(undefined, false)}
-                      onSaveGame={async (id, patch) => {
-                        const updated = await api.updateDowntimeGame(id, patch)
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
-                              }
-                            : prev
-                        )
-                      }}
+                      onOpenPlayStationHub={() => navigateToTab('playstation')}
                       onSaveTeam={async (id, patch) => {
                         const updated = await api.updatePhillyTeam(id, patch)
                         setData((prev) =>
@@ -3421,31 +3462,6 @@ export default function App() {
                             : prev
                         )
                       }}
-                    />
-
-                    <Cfb27AndMadden27GamedayPlayWebCard
-                      games={data.downtimeGames}
-                      shifts={data.shifts}
-                      clinics={data.clinics}
-                      settings={data.settings}
-                      onSaveSettings={saveSettingsAndBackup}
-                      onSaveGame={async (id, patch) => {
-                        const updated = await api.updateDowntimeGame(id, patch)
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                downtimeGames: prev.downtimeGames.map((g) => (g.id === id ? updated : g)),
-                              }
-                            : prev
-                        )
-                        scheduleAutoDriveBackup()
-                      }}
-                    />
-
-                    <DynastyRecruitingAndDraftBoardWebCard
-                      settings={data.settings}
-                      onSaveSettings={saveSettingsAndBackup}
                     />
 
                     <DowntimeTrophyAndWatchlistWebCard
@@ -3583,6 +3599,7 @@ export default function App() {
                   )
                 }}
                 onOpenFullTab={() => navigateToTab('downtime')}
+                onOpenPlayStationTab={() => navigateToTab('playstation')}
                 onCollapse={() => setShowSidebarWidget(false)}
               />
             </div>

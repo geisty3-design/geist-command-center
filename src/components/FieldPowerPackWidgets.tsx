@@ -38,6 +38,11 @@ import {
 } from './Wave5VisualSuite'
 import { summarizeReimbursementScope } from './Wave7FlagshipSuite'
 import {
+  DEFAULT_CHAD_PS5_LIBRARY,
+  PLAYSTATION_LIBRARY_KEY,
+  type PlayStationGameEntryWeb,
+} from './Version66FlagshipSuite'
+import {
   DEFAULT_DEDUCTION_MILES,
   DEFAULT_RATE_PER_MILE,
   formatTime12h,
@@ -226,6 +231,26 @@ export function GlobalCommandSearchModal({
           title: `${j.entry_date} (${j.mode})`,
           subtitle: (j.prompt_1 || j.prompt_2).slice(0, 80),
           tab: 'journal',
+        })
+      }
+    }
+
+    let ps5Games: PlayStationGameEntryWeb[] = DEFAULT_CHAD_PS5_LIBRARY
+    try {
+      const parsed = JSON.parse(data.settings?.[PLAYSTATION_LIBRARY_KEY] || 'null')
+      const arr = Array.isArray(parsed?.games) ? parsed.games : Array.isArray(parsed) ? parsed : null
+      if (arr && arr.length > 0) ps5Games = arr
+    } catch {
+      // fallback to defaults
+    }
+    for (const g of ps5Games) {
+      const blob = `${g.title} ${g.franchiseTag} ${g.playStatus} ${g.modeOrStatBadge} ${g.currentObjectiveNote}`.toLowerCase()
+      if (blob.includes(q) || 'playstation ps5'.includes(q)) {
+        out.push({
+          category: `PlayStation · ${g.playStatus}`,
+          title: `🎮 ${g.title}`,
+          subtitle: `${g.completionPct}% · ${(g.modeOrStatBadge || g.currentObjectiveNote).slice(0, 70)}`,
+          tab: 'playstation',
         })
       }
     }

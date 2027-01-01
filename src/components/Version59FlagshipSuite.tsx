@@ -1701,10 +1701,10 @@ export function DowntimeTrophyAndWatchlistWebCard({
     return def
   }, [settings.v59DowntimeTrophyWatchJson])
 
-  const [gameTag, setGameTag] = useState('CFB 27')
-  const [seasonYear, setSeasonYear] = useState('')
-  const [trophyTitle, setTrophyTitle] = useState('')
-  const [record, setRecord] = useState('')
+  const [teamId, setTeamId] = useState('phillies')
+  const [matchupTitle, setMatchupTitle] = useState('')
+  const [tipoffLabel, setTipoffLabel] = useState('')
+  const [isLateNight, setIsLateNight] = useState(false)
 
   const persist = async (next: typeof state) => {
     await onSaveSettings({ v59DowntimeTrophyWatchJson: JSON.stringify(next) })
@@ -1712,9 +1712,9 @@ export function DowntimeTrophyAndWatchlistWebCard({
 
   return (
     <CollapsibleV59Card
-      title="Dynasty Trophy Case & Philly Watchlist"
-      subtitle="CFB 27 / Madden 27 championships & Philly prime-time games with tomorrow bedtime check"
-      badge={`${state.trophies.length} trophies`}
+      title="Philly Must-Watch Broadcast Pinboard"
+      subtitle="Pin upcoming Eagles, Phillies, Sixers & Flyers matchups with 2nd-half DVR & early-clinic bedtime flag"
+      badge={`${state.watchlist.length} pinned`}
       icon={<Trophy className="w-5 h-5" />}
     >
       {tomorrowPlan.clinicId && tomorrowPlan.isEarlyMorningCommute && (
@@ -1725,87 +1725,114 @@ export function DowntimeTrophyAndWatchlistWebCard({
       )}
 
       <div className="space-y-2">
-        <div className="text-xs font-extrabold">CFB 27 &amp; Madden 27 Trophy Vault</div>
-        {state.trophies.map((t: any) => (
+        {state.watchlist.map((w: any) => (
           <div
-            key={t.id}
-            className="rounded-2xl bg-[var(--surface-muted)] p-3 flex items-center justify-between gap-2"
+            key={w.id}
+            className="rounded-2xl bg-[var(--surface-muted)] p-3 flex flex-wrap items-center justify-between gap-2"
           >
             <div>
               <div className="text-xs font-extrabold">
-                🏆 {t.gameTag} · {t.seasonYear}: {t.trophyOrBowlTitle}
+                📺 {w.matchupTitle}{' '}
+                <span className="text-[var(--ink-secondary)] font-normal">
+                  · {w.tipoffOrKickoffLabel}
+                </span>
               </div>
-              {t.finalRecordOrScore && (
-                <div className="text-[11px] text-[var(--ink-secondary)]">{t.finalRecordOrScore}</div>
+              {w.isLateNightGame && (
+                <div className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
+                  Late Prime-Time · {w.dvrSecondHalf ? 'DVR 2nd Half ON ✓' : 'Live Watch'}
+                </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                persist({ ...state, trophies: state.trophies.filter((x: any) => x.id !== t.id) })
-              }
-              className="p-1 text-[var(--ink-secondary)] hover:text-red-600"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  persist({
+                    ...state,
+                    watchlist: state.watchlist.map((x: any) =>
+                      x.id === w.id ? { ...x, dvrSecondHalf: !x.dvrSecondHalf } : x
+                    ),
+                  })
+                }
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                  w.dvrSecondHalf
+                    ? 'bg-forest-800 text-white'
+                    : 'border border-[var(--border-subtle)]'
+                }`}
+              >
+                {w.dvrSecondHalf ? 'DVR ON' : 'DVR 2nd Half'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  persist({ ...state, watchlist: state.watchlist.filter((x: any) => x.id !== w.id) })
+                }
+                className="p-1 text-[var(--ink-secondary)] hover:text-red-600"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         ))}
 
         <div className="flex flex-wrap gap-2 pt-1">
           <select
-            value={gameTag}
-            onChange={(e) => setGameTag(e.target.value)}
+            value={teamId}
+            onChange={(e) => setTeamId(e.target.value)}
             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
           >
-            <option value="CFB 27">CFB 27</option>
-            <option value="Madden 27">Madden 27</option>
+            <option value="phillies">Phillies</option>
+            <option value="eagles">Eagles</option>
+            <option value="sixers">Sixers</option>
+            <option value="flyers">Flyers</option>
           </select>
           <input
             type="text"
-            value={seasonYear}
-            onChange={(e) => setSeasonYear(e.target.value)}
-            placeholder="Year / Season"
-            className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
-          />
-          <input
-            type="text"
-            value={trophyTitle}
-            onChange={(e) => setTrophyTitle(e.target.value)}
-            placeholder="Bowl / Championship Won"
+            value={matchupTitle}
+            onChange={(e) => setMatchupTitle(e.target.value)}
+            placeholder="Matchup (e.g. Phillies vs Braves)"
             className="flex-1 min-w-[160px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
           />
           <input
             type="text"
-            value={record}
-            onChange={(e) => setRecord(e.target.value)}
-            placeholder="Record"
-            className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
+            value={tipoffLabel}
+            onChange={(e) => setTipoffLabel(e.target.value)}
+            placeholder="Time / TV (e.g. 7:05 PM NBCSP)"
+            className="w-40 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
           />
+          <label className="inline-flex items-center gap-1.5 text-xs px-2">
+            <input
+              type="checkbox"
+              checked={isLateNight}
+              onChange={(e) => setIsLateNight(e.target.checked)}
+            />
+            8 PM+ Late
+          </label>
           <button
             type="button"
             onClick={() => {
-              if (!trophyTitle.trim()) return
+              if (!matchupTitle.trim()) return
               persist({
                 ...state,
-                trophies: [
+                watchlist: [
                   {
-                    id: `trophy-${Date.now()}`,
-                    gameTag,
-                    seasonYear: seasonYear.trim() || 'Season',
-                    trophyOrBowlTitle: trophyTitle.trim(),
-                    finalRecordOrScore: record.trim(),
-                    mvpOrNote: '',
+                    id: `watch-${Date.now()}`,
+                    teamId,
+                    matchupTitle: matchupTitle.trim(),
+                    tipoffOrKickoffLabel: tipoffLabel.trim() || 'Upcoming',
+                    isLateNightGame: isLateNight,
+                    dvrSecondHalf: isLateNight,
                   },
-                  ...state.trophies,
+                  ...state.watchlist,
                 ],
               })
-              setSeasonYear('')
-              setTrophyTitle('')
-              setRecord('')
+              setMatchupTitle('')
+              setTipoffLabel('')
+              setIsLateNight(false)
             }}
             className="px-3 py-1.5 rounded-lg bg-forest-800 text-white text-xs font-bold"
           >
-            + Add Trophy
+            + Pin Broadcast
           </button>
         </div>
       </div>

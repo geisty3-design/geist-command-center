@@ -220,6 +220,7 @@ export type TabId =
   | 'clock'
   | 'commute'
   | 'family'
+  | 'playstation'
   | 'journal'
   | 'downtime'
 

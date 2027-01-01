@@ -35,6 +35,10 @@ import { YouthPositionOfResponsibilityTenureWebCard } from './Version61FlagshipS
 import { EagleCourtOfHonorAndBirthdayRunwayWebCard } from './Version62FlagshipSuite'
 import { KidsMbcContactDirectoryWebCard } from './Version64FlagshipSuite'
 import { WeatherTierCampoutPackingWebCard } from './Version65FlagshipSuite'
+import {
+  EagleBorMockDeckWebCard,
+  KittatinnyLodge5DuesAndBrotherhoodWebCard,
+} from './Version66FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -238,6 +242,13 @@ export function KidsScoutingWebPanel({
             onSaveSettings={onSaveSettings}
           />
 
+          <EagleBorMockDeckWebCard
+            key={`bor-mock-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <BoardOfReviewCoachAndEagleRefsWebCard
             key={`bor-${selectedKid}`}
             selectedKid={selectedKid}
@@ -256,6 +267,11 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'oa_outdoor' && (
         <div className="space-y-6">
+          <KittatinnyLodge5DuesAndBrotherhoodWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <HmsrSummerCampWeekPlannerWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}

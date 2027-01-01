@@ -8,6 +8,7 @@ interface DowntimeSidebarWidgetProps {
   onSaveGame: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
   onSaveTeam: (id: string, patch: Partial<PhillyTeam>) => Promise<void>
   onOpenFullTab: () => void
+  onOpenPlayStationTab?: () => void
   onCollapse: () => void
 }
 
@@ -17,6 +18,7 @@ export function DowntimeSidebarWidget({
   onSaveGame,
   onSaveTeam,
   onOpenFullTab,
+  onOpenPlayStationTab,
   onCollapse,
 }: DowntimeSidebarWidgetProps) {
   const [section, setSection] = useState<'games' | 'philly'>('games')
@@ -53,22 +55,30 @@ export function DowntimeSidebarWidget({
   return (
     <aside
       id="downtime-sidebar-widget"
-      aria-label="Downtime Locker Quick Widget"
+      aria-label="PlayStation & Philly Quick Widget"
       className="surface-card rounded-2xl p-4 flex flex-col gap-3.5 sticky top-32"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-            Off-Duty Scratchpad
+            Quick Scratchpad
           </p>
-          <h2 className="text-base font-semibold text-[var(--ink-primary)]">Downtime Locker</h2>
+          <h2 className="text-base font-semibold text-[var(--ink-primary)]">
+            {section === 'games' ? 'PlayStation Quick Log' : 'Philly Quick Scores'}
+          </h2>
         </div>
         <div className="flex items-center gap-1">
           <button
             id="sidebar-open-downtime-tab"
             type="button"
-            onClick={onOpenFullTab}
-            title="Open full Downtime Locker tab"
+            onClick={() => {
+              if (section === 'games' && onOpenPlayStationTab) {
+                onOpenPlayStationTab()
+              } else {
+                onOpenFullTab()
+              }
+            }}
+            title={section === 'games' ? 'Open PlayStation Hub' : 'Open Philly Sports Hub'}
             className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-forest-800 dark:hover:text-gold-300 hover:bg-forest-50 dark:hover:bg-slate-800 transition-colors"
           >
             <ExternalLink className="w-4 h-4" />
@@ -77,7 +87,7 @@ export function DowntimeSidebarWidget({
             id="sidebar-collapse-downtime"
             type="button"
             onClick={onCollapse}
-            title="Collapse Downtime sidebar"
+            title="Collapse sidebar"
             className="p-1.5 rounded-lg text-[var(--ink-secondary)] hover:text-forest-800 dark:hover:text-gold-300 hover:bg-forest-50 dark:hover:bg-slate-800 transition-colors"
           >
             <ChevronRight className="w-4 h-4" />

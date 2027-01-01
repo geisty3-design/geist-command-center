@@ -3,39 +3,26 @@ import { Check, Gamepad2, RefreshCw, Save, Trophy } from 'lucide-react'
 import type { DowntimeGame, PhillyTeam } from '../types'
 
 interface DowntimeLockerModuleProps {
-  games: DowntimeGame[]
+  games?: DowntimeGame[]
   teams: PhillyTeam[]
   phillySyncStatus: string
   phillySyncing: boolean
   onRefreshPhillyLive: () => Promise<void>
-  onSaveGame: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
+  onSaveGame?: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
   onSaveTeam: (id: string, patch: Partial<PhillyTeam>) => Promise<void>
+  onOpenPlayStationHub?: () => void
 }
 
 export function DowntimeLockerModule({
-  games,
   teams,
   phillySyncStatus,
   phillySyncing,
   onRefreshPhillyLive,
-  onSaveGame,
   onSaveTeam,
+  onOpenPlayStationHub,
 }: DowntimeLockerModuleProps) {
-  const [gameEdits, setGameEdits] = useState<Record<string, Partial<DowntimeGame>>>({})
   const [teamEdits, setTeamEdits] = useState<Record<string, Partial<PhillyTeam>>>({})
   const [savedId, setSavedId] = useState<string | null>(null)
-
-  const handleSaveGame = async (game: DowntimeGame) => {
-    const patch = gameEdits[game.id] || {}
-    await onSaveGame(game.id, {
-      team_name: patch.team_name ?? game.team_name,
-      season_label: patch.season_label ?? game.season_label,
-      record: patch.record ?? game.record,
-      notes: patch.notes ?? game.notes,
-    })
-    setSavedId(game.id)
-    setTimeout(() => setSavedId(null), 1800)
-  }
 
   const handleSaveTeam = async (team: PhillyTeam) => {
     const patch = teamEdits[team.id] || {}
@@ -57,118 +44,32 @@ export function DowntimeLockerModule({
   }
 
   return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-          Off-Duty Recharge · Gaming &amp; Philly Sports
-        </p>
-        <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
-          Downtime Locker
-        </h1>
-        <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
-          Keep track of your College Football 27 dynasty, Madden 27 franchise, live Gameday Play Hub, and auto-updating Philly team scoreboards.
-        </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
+            Off-Duty Recharge · Live Big-4 Scoreboard
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--ink-primary)] mt-1">
+            Philly Sports Hub
+          </h1>
+          <p className="text-sm text-[var(--ink-secondary)] mt-1.5">
+            Live ESPN-synced Phillies, Eagles, Sixers &amp; Flyers scoreboards, must-watch pinboard,
+            and early-clinic bedtime guard.
+          </p>
+        </div>
+
+        {onOpenPlayStationHub && (
+          <button
+            type="button"
+            onClick={onOpenPlayStationHub}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-extrabold shadow-sm transition-colors"
+          >
+            <Gamepad2 className="w-4 h-4 text-blue-300" />
+            Open PlayStation Hub (16 PS5 Games) →
+          </button>
+        )}
       </div>
-
-      {/* Dynasty & Franchise Section */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Gamepad2 className="w-4 h-4 text-forest-700 dark:text-gold-400" />
-          <h2 className="text-lg font-semibold">Dynasty &amp; Franchise Log (CFB 27 &amp; Madden 27)</h2>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {games.map((g) => {
-            const draft = gameEdits[g.id] || {}
-            const teamName = draft.team_name ?? g.team_name
-            const seasonLabel = draft.season_label ?? g.season_label
-            const record = draft.record ?? g.record
-            const notes = draft.notes ?? g.notes
-            const displayTitle =
-              g.id === 'cfb26' ? 'College Football 27' : g.id === 'madden26' ? 'Madden 27' : g.title
-
-            return (
-              <div key={g.id} id={`downtime-game-${g.id}`} className="surface-card rounded-3xl p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-600 dark:text-gold-400">
-                      {g.mode_label}
-                    </span>
-                    <h3 className="text-lg font-semibold text-[var(--ink-primary)]">{displayTitle}</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveGame(g)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-700 text-white text-xs font-medium transition-colors"
-                  >
-                    {savedId === g.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-gold-300" />
-                        Saved
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-3.5 h-3.5" />
-                        Save
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">School / Team</label>
-                    <input
-                      type="text"
-                      value={teamName}
-                      onChange={(e) =>
-                        setGameEdits((prev) => ({ ...prev, [g.id]: { ...draft, team_name: e.target.value } }))
-                      }
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">Season / Week</label>
-                    <input
-                      type="text"
-                      value={seasonLabel}
-                      onChange={(e) =>
-                        setGameEdits((prev) => ({ ...prev, [g.id]: { ...draft, season_label: e.target.value } }))
-                      }
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">Record</label>
-                    <input
-                      type="text"
-                      value={record}
-                      onChange={(e) =>
-                        setGameEdits((prev) => ({ ...prev, [g.id]: { ...draft, record: e.target.value } }))
-                      }
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
-                    Recruiting, Roster &amp; Playbook Notes
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={notes}
-                    onChange={(e) =>
-                      setGameEdits((prev) => ({ ...prev, [g.id]: { ...draft, notes: e.target.value } }))
-                    }
-                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 px-3 py-2 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-forest-600"
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
 
       {/* Philly Sports Scratchpad */}
       <section className="space-y-3">
@@ -241,7 +142,10 @@ export function DowntimeLockerModule({
                       type="text"
                       value={record}
                       onChange={(e) =>
-                        setTeamEdits((prev) => ({ ...prev, [t.id]: { ...draft, record: e.target.value } }))
+                        setTeamEdits((prev) => ({
+                          ...prev,
+                          [t.id]: { ...draft, record: e.target.value },
+                        }))
                       }
                       className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
                     />
@@ -254,35 +158,48 @@ export function DowntimeLockerModule({
                       type="text"
                       value={lastScore}
                       onChange={(e) =>
-                        setTeamEdits((prev) => ({ ...prev, [t.id]: { ...draft, last_score: e.target.value } }))
+                        setTeamEdits((prev) => ({
+                          ...prev,
+                          [t.id]: { ...draft, last_score: e.target.value },
+                        }))
                       }
                       className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-mono"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-wider text-[var(--ink-secondary)] mb-1">
-                      Next Up
+                      Next Game
                     </label>
                     <input
                       type="text"
                       value={nextGame}
                       onChange={(e) =>
-                        setTeamEdits((prev) => ({ ...prev, [t.id]: { ...draft, next_game: e.target.value } }))
+                        setTeamEdits((prev) => ({
+                          ...prev,
+                          [t.id]: { ...draft, next_game: e.target.value },
+                        }))
                       }
                       className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs"
                     />
                   </div>
                 </div>
 
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) =>
-                    setTeamEdits((prev) => ({ ...prev, [t.id]: { ...draft, notes: e.target.value } }))
-                  }
-                  placeholder={`Quick ${t.name} notes (preserved across live score updates)...`}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 px-3 py-2 text-xs leading-relaxed resize-none"
-                />
+                <div>
+                  <label className="block text-[10px] uppercase tracking-wider text-[var(--ink-secondary)] mb-1">
+                    Personal Notes (Preserved on Sync)
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) =>
+                      setTeamEdits((prev) => ({
+                        ...prev,
+                        [t.id]: { ...draft, notes: e.target.value },
+                      }))
+                    }
+                    className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 px-2.5 py-1.5 text-xs"
+                  />
+                </div>
               </div>
             )
           })}

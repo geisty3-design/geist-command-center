@@ -79,6 +79,9 @@ import {
   DonnaErrandAndShiftBundlerWebCard,
 } from './Version65FlagshipSuite'
 import {
+  FamilyGiftAndCelebrationVaultWebCard,
+} from './Version66FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -795,6 +798,12 @@ export function FamilyHubModule({
 
       {/* Weekly Family Fridge & Co-Captain Pinboard (v6.3.0) */}
       <FamilyFridgeCoCaptainPinboardWebCard
+        settings={settings}
+        onSaveSettings={onSaveSettings}
+      />
+
+      {/* Family Gift, Birthday & Anniversary Vault (v6.6.0 · 2-Way Co-Captain Synced) */}
+      <FamilyGiftAndCelebrationVaultWebCard
         settings={settings}
         onSaveSettings={onSaveSettings}
       />
