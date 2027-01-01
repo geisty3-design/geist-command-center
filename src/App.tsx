@@ -204,6 +204,11 @@ import {
   PlayStationHubWebSection,
   TopicalSteroidPotencyPocketWebCard,
 } from './components/Version66FlagshipSuite'
+import {
+  AndroidAutoMirrorV1WebCard,
+  SundayOneSwitchWeekAutoArmWebCard,
+  VersionedBackupDiffRestoreWebCard,
+} from './components/Version70FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -1669,6 +1674,20 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <SundayOneSwitchWeekAutoArmWebCard
+                      data={data}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <VersionedBackupDiffRestoreWebCard
+                      data={data}
+                      onSaveSettings={saveSettingsAndBackup}
+                      onReplacedBootstrapData={(merged) => {
+                        setData(merged)
+                        scheduleAutoDriveBackup(merged)
+                      }}
+                    />
+
                     <SundayWeekLockInWizardWebCard
                       data={data}
                       onBatchSaveWeekShifts={async (painted, removedDates) => {
@@ -2798,6 +2817,15 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoMirrorV1WebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      vehicles={data.vehicles}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <AndroidAutoParkedArrivalHandoffWebCard
                       clinics={data.clinics}
                       shifts={data.shifts}

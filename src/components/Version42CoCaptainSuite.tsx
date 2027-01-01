@@ -202,6 +202,8 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v66KittatinnyLodge5TrackerJson',
   'v66EagleBorMockDeckJson',
   'v66FamilyGiftVaultJson',
+  'v70CoCaptainLiveArrivalJson',
+  'v70SharedWeekendGameplanJson',
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',

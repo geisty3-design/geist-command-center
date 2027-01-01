@@ -26,6 +26,7 @@ import {
 import type { Clinic, DowntimeGame, Shift, TimeEntry, Vehicle } from '../types'
 import { Cfb27AndMadden27GamedayPlayWebCard } from './Cfb27Madden27GamedayPlaySuite'
 import { DynastyRecruitingAndDraftBoardWebCard } from './Version53FlagshipSuite'
+import { PlayStationCareerStudioWebCard } from './Version70FlagshipSuite'
 import { isTimeEntryActive, todayIso } from '../utils/date'
 
 // ============================================================================
@@ -423,7 +424,7 @@ export function PlayStationHubWebSection({
   onSaveSettings: (patch: Record<string, string>) => Promise<void>
   onSaveGame: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
 }) {
-  const [subTab, setSubTab] = useState<'cfb_madden' | 'shelf' | 'h2h_clock' | 'trophies'>(
+  const [subTab, setSubTab] = useState<'cfb_madden' | 'career' | 'shelf' | 'h2h_clock' | 'trophies'>(
     'cfb_madden'
   )
   const [gameEdits, setGameEdits] = useState<Record<string, Partial<DowntimeGame>>>({})
@@ -613,11 +614,12 @@ export function PlayStationHubWebSection({
           </p>
         </div>
 
-        {/* 4 Clean Sub-Pills */}
+        {/* 5 Clean Sub-Pills (v7.0 adds Career Mode Studio) */}
         <div className="inline-flex p-1 rounded-2xl bg-black/35 border border-white/15 flex-wrap gap-1">
           {(
             [
               ['cfb_madden', '🏈 CFB 27 & Madden 27'],
+              ['career', '⭐ Career Studio'],
               ['shelf', `🎮 PS5 Shelf (${ps5Library.length})`],
               ['h2h_clock', '⚔️ H2H & 2-Min Clock'],
               ['trophies', `🏆 Trophy Vault (${trophyVaultState.trophies.length})`],
@@ -638,6 +640,11 @@ export function PlayStationHubWebSection({
           ))}
         </div>
       </div>
+
+      {/* SUB-TAB: CAREER MODE STUDIO (v7.0.0) */}
+      {subTab === 'career' && (
+        <PlayStationCareerStudioWebCard settings={settings} onSaveSettings={onSaveSettings} />
+      )}
 
       {/* SUB-TAB 1: CFB 27 & MADDEN 27 */}
       {subTab === 'cfb_madden' && (

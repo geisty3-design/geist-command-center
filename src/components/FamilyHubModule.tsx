@@ -82,6 +82,9 @@ import {
   FamilyGiftAndCelebrationVaultWebCard,
 } from './Version66FlagshipSuite'
 import {
+  CoCaptainLiveArrivalAndWeekendWebCard,
+} from './Version70FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -294,6 +297,16 @@ export function FamilyHubModule({
           </div>
         </div>
       </PhotographicWebHero>
+
+      {/* v7.0.0 Major Upgrade #1: Co-Captain Live Arrival Bar & Shared Sat/Sun Weekend Gameplan */}
+      <CoCaptainLiveArrivalAndWeekendWebCard
+        clinics={bootstrapData?.clinics || []}
+        shifts={bootstrapData?.shifts || []}
+        timeEntries={bootstrapData?.timeEntries || []}
+        settings={settings}
+        isVaultOwner={Boolean(activeProfile?.isVaultOwner)}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* Clean 4-Pill Family Sub-Sections so Family never feels cluttered */}
       <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
