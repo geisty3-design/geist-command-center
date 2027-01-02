@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Grid,
   Home,
+  Image as ImageIcon,
   List,
   Moon,
   Pause,
@@ -25,6 +26,7 @@ import {
   Trash2,
   UserCircle2,
   Users,
+  X,
 } from 'lucide-react'
 import { api } from './api'
 import type { BootstrapData, FamilyItem, FamilyLane, TimeEntry } from './types'
@@ -45,12 +47,18 @@ import {
 } from './components/Version42CoCaptainSuite'
 import { isCouncilEventInPurview, isGoogleCalendarEventInPurview } from './utils/calendarPurview'
 import {
+  addMultiPhoto,
   compressImageFileToDataUri,
+  counselorBlueCardPhotoKey,
+  journalPhotoEntryKey,
   normalizeHomeBannerMode,
   parseKeyedPhotoMap,
+  parseMultiPhotoGalleryMap,
+  removeMultiPhotoAt,
   resolveHomeDayNightScene,
   resolvePs5PosterPalette,
   setKeyedPhoto,
+  shareJournalEntryWithPhotosWeb,
 } from './utils/cleanPhotos'
 import {
   DEFAULT_HOURLY_RATE_USD,
@@ -428,6 +436,9 @@ export default function App() {
   const [showBannerCustomize, setShowBannerCustomize] = useState(false)
   const [editingPsGame, setEditingPsGame] = useState<Ps5WebGame | null>(null)
   const [quickRefreshing, setQuickRefreshing] = useState(false)
+  const [newFamilyPhotoDraft, setNewFamilyPhotoDraft] = useState('')
+  const [previewListPhotoItem, setPreviewListPhotoItem] = useState<{ id: string; title: string } | null>(null)
+  const [expandedBlueCardScoutId, setExpandedBlueCardScoutId] = useState<string | null>(null)
 
   const today = todayIso()
 
@@ -614,6 +625,11 @@ export default function App() {
   const vehiclePhotosMap = parseKeyedPhotoMap(data.settings.v91VehiclePhotosJson)
   const psCustomCoversMap = parseKeyedPhotoMap(data.settings.v91Ps5CustomCoversJson)
   const isPsPosterGrid = (data.settings.v91Ps5ViewMode || 'GRID').toUpperCase() !== 'LIST'
+  const journalPhotosMap = parseMultiPhotoGalleryMap(data.settings.v92JournalPhotosJson)
+  const blueCardPhotosMap = parseKeyedPhotoMap(data.settings.v92BlueCardPhotosJson)
+  const shiftPhotosMap = parseKeyedPhotoMap(data.settings.v92ShiftPhotosJson)
+  const sharedListPhotosMap = parseKeyedPhotoMap(data.settings.v92SharedListPhotosJson)
+  const psPhotoModeGalleryMap = parseMultiPhotoGalleryMap(data.settings.v92Ps5PhotoModeGalleryJson)
 
   const handleQuickRefresh = async () => {
     setQuickRefreshing(true)
@@ -714,15 +730,15 @@ export default function App() {
                   alt={homeBannerMode === 'CUSTOM_PHOTO' && homeCustomPhoto ? 'Family banner' : homeScene.caption}
                   className="w-full h-full object-cover transition-opacity duration-500"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />
                 <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
                   <div>
-                    <p className="text-white text-sm font-semibold drop-shadow-xs">
+                    <p className="text-white text-sm font-bold drop-shadow-sm">
                       {homeBannerMode === 'CUSTOM_PHOTO' && homeCustomPhoto
                         ? 'Geist Family'
                         : homeScene.caption}
                     </p>
-                    <p className="text-white/80 text-xs drop-shadow-xs">
+                    <p className="text-white/95 text-xs font-medium drop-shadow-sm">
                       {todayShift
                         ? `${clinicMap.get(todayShift.clinic_id)?.name || todayShift.clinic_id} · ${formatTime12h(todayShift.start_time)}`
                         : 'Birdsboro, PA'}
@@ -731,7 +747,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowBannerCustomize((v) => !v)}
-                    className="p-2 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-xs transition-colors"
+                    className="p-2 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-xs transition-colors"
                     title="Customize or hide photo header"
                   >
                     <Camera className="w-4 h-4" />
@@ -1097,14 +1113,20 @@ export default function App() {
                         entry.clinic_id === 'admin'
                           ? 'Admin / Training'
                           : clinicMap.get(entry.clinic_id)?.name || entry.clinic_id
+                      const hasShiftPhoto = Boolean(shiftPhotosMap[entry.id])
                       return (
                         <div
                           key={entry.id}
                           className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3"
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold">
-                              {entry.date} · {cName}
+                            <p className="text-sm font-semibold flex items-center gap-1.5 flex-wrap">
+                              <span>{entry.date} · {cName}</span>
+                              {hasShiftPhoto && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-700 text-white text-[10px] font-bold">
+                                  <Camera className="w-2.5 h-2.5" /> Photo
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-[var(--ink-secondary)]">
                               {formatTime12h(entry.clock_in_time)} –{' '}
@@ -1302,12 +1324,20 @@ export default function App() {
                     .map((sp) => {
                       const badge = data.meritBadges.find((b) => b.id === sp.badge_id)
                       const cDate = completedScoutDates[sp.id] || ''
+                      const bcKey = counselorBlueCardPhotoKey(sp.id)
+                      const bcPhoto = blueCardPhotosMap[bcKey]
+                      const isExpanded = expandedBlueCardScoutId === sp.id
                       return (
-                        <div key={sp.id} className="surface-card rounded-2xl p-4 space-y-2">
+                        <div key={sp.id} className="surface-card rounded-2xl p-4 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <div>
-                              <p className="text-sm font-semibold">
-                                {sp.scout_name} · {badge?.name || sp.badge_id}
+                              <p className="text-sm font-semibold flex items-center gap-1.5 flex-wrap">
+                                <span>{sp.scout_name} · {badge?.name || sp.badge_id}</span>
+                                {bcPhoto && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
+                                    <Camera className="w-2.5 h-2.5" /> Blue Card
+                                  </span>
+                                )}
                               </p>
                               <p className="text-xs text-[var(--ink-secondary)]">
                                 {sp.troop ? `${sp.troop} · ` : ''}
@@ -1328,30 +1358,101 @@ export default function App() {
                               <Trash2 className="w-4 h-4 text-[var(--ink-secondary)]" />
                             </button>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <label className="text-xs text-[var(--ink-secondary)]">Completed Date:</label>
-                            <input
-                              type="date"
-                              value={cDate}
-                              onChange={async (e) => {
-                                const val = e.target.value
-                                const nextMap = { ...completedScoutDates, [sp.id]: val }
-                                await handleSaveSettings({ mbScoutCompletedDatesJson: JSON.stringify(nextMap) })
-                                if (val && sp.status !== 'Completed') {
-                                  const upd = await api.updateScoutProgress(sp.id, { status: 'Completed' })
-                                  setData((p) =>
-                                    p
-                                      ? {
-                                          ...p,
-                                          scoutProgress: p.scoutProgress.map((x) => (x.id === sp.id ? upd : x)),
-                                        }
-                                      : p
-                                  )
-                                }
-                              }}
-                              className="text-xs px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-subtle)]"
-                            />
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <label className="text-xs text-[var(--ink-secondary)]">Completed Date:</label>
+                              <input
+                                type="date"
+                                value={cDate}
+                                onChange={async (e) => {
+                                  const val = e.target.value
+                                  const nextMap = { ...completedScoutDates, [sp.id]: val }
+                                  await handleSaveSettings({ mbScoutCompletedDatesJson: JSON.stringify(nextMap) })
+                                  if (val && sp.status !== 'Completed') {
+                                    const upd = await api.updateScoutProgress(sp.id, { status: 'Completed' })
+                                    setData((p) =>
+                                      p
+                                        ? {
+                                            ...p,
+                                            scoutProgress: p.scoutProgress.map((x) => (x.id === sp.id ? upd : x)),
+                                          }
+                                        : p
+                                    )
+                                  }
+                                }}
+                                className="text-xs px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-subtle)]"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedBlueCardScoutId(isExpanded ? null : sp.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold"
+                            >
+                              <Camera className="w-3.5 h-3.5" />
+                              {bcPhoto ? (isExpanded ? 'Hide Blue Card' : 'View Blue Card') : '3-Part Blue Card'}
+                            </button>
                           </div>
+
+                          {isExpanded && (
+                            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                                  <Camera className="w-3.5 h-3.5" />
+                                  {bcPhoto ? 'Retake Blue Card' : 'Snap Blue Card'}
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    capture="environment"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0]
+                                      if (!file) return
+                                      const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                                      const nextJson = setKeyedPhoto(data.settings.v92BlueCardPhotosJson, bcKey, uri)
+                                      await handleSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                                      e.target.value = ''
+                                    }}
+                                  />
+                                </label>
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                                  <ImageIcon className="w-3.5 h-3.5" />
+                                  Gallery
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0]
+                                      if (!file) return
+                                      const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                                      const nextJson = setKeyedPhoto(data.settings.v92BlueCardPhotosJson, bcKey, uri)
+                                      await handleSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                                      e.target.value = ''
+                                    }}
+                                  />
+                                </label>
+                                {bcPhoto && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const nextJson = setKeyedPhoto(data.settings.v92BlueCardPhotosJson, bcKey, '')
+                                      await handleSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                                    }}
+                                    className="text-xs font-semibold text-red-600 px-2 py-1"
+                                  >
+                                    Remove Photo
+                                  </button>
+                                )}
+                              </div>
+                              {bcPhoto && (
+                                <img
+                                  src={bcPhoto}
+                                  alt="Signed 3-Part Blue Card"
+                                  className="w-full max-h-60 object-contain rounded-xl border border-[var(--border-subtle)] bg-black/5"
+                                />
+                              )}
+                            </div>
+                          )}
                         </div>
                       )
                     })
@@ -1436,8 +1537,8 @@ export default function App() {
                       onClick={() => setFamilyFilter(id)}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ${
                         familyFilter === id
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                       }`}
                     >
                       {label}
@@ -1459,15 +1560,21 @@ export default function App() {
                         due_date: '',
                         notes: '',
                       })
+                      const draftPhoto = newFamilyPhotoDraft
                       setNewFamilyText('')
+                      setNewFamilyPhotoDraft('')
                       setData((p) => {
                         if (!p) return p
                         const next = { ...p, familyItems: [created, ...p.familyItems] }
                         scheduleAutoDriveBackup(next)
                         return next
                       })
+                      if (draftPhoto) {
+                        const nextPhotos = setKeyedPhoto(data.settings.v92SharedListPhotosJson, created.id, draftPhoto)
+                        await handleSaveSettings({ v92SharedListPhotosJson: nextPhotos })
+                      }
                     }}
-                    className="flex gap-2"
+                    className="flex items-center gap-2"
                   >
                     <input
                       value={newFamilyText}
@@ -1475,19 +1582,56 @@ export default function App() {
                       placeholder="Add shared item..."
                       className="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
                     />
+                    <label
+                      className={`p-2.5 rounded-xl border border-[var(--border-subtle)] cursor-pointer ${
+                        newFamilyPhotoDraft ? 'bg-blue-700 text-white' : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
+                      }`}
+                      title="Attach product/filter photo so Chad or Alyssa grabs the exact item"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0]
+                          if (!file) return
+                          const uri = await compressImageFileToDataUri(file, 720, 0.78)
+                          setNewFamilyPhotoDraft(uri)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
                     <button
                       type="submit"
-                      className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold"
+                      className="px-4 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold"
                     >
                       Add
                     </button>
                   </form>
+                  {newFamilyPhotoDraft && (
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={newFamilyPhotoDraft}
+                        alt="Attached item preview"
+                        className="w-12 h-12 rounded-xl object-cover border border-[var(--border-subtle)]"
+                      />
+                      <span className="text-xs text-[var(--ink-secondary)]">Photo ready to attach</span>
+                      <button
+                        type="button"
+                        onClick={() => setNewFamilyPhotoDraft('')}
+                        className="text-xs font-semibold text-red-600"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
-                    <span>Syncs with Alyssa&apos;s iPhone 15 Plus</span>
+                    <span>Syncs with Alyssa&apos;s iPhone 15 Plus (including item photos)</span>
                     <button
                       type="button"
                       onClick={() => setShowFamilySync(true)}
-                      className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1"
+                      className="font-semibold text-blue-700 dark:text-blue-400 flex items-center gap-1"
                     >
                       <Smartphone className="w-3.5 h-3.5" />
                       Family Sync
@@ -1502,7 +1646,9 @@ export default function App() {
                 ) : (
                   data.familyItems
                     .filter((i) => familyFilter === 'all' || i.lane === familyFilter)
-                    .map((item) => (
+                    .map((item) => {
+                      const itemPhoto = sharedListPhotosMap[item.id]
+                      return (
                       <div
                         key={item.id}
                         className="surface-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
@@ -1519,7 +1665,7 @@ export default function App() {
                                   : p
                               )
                             }}
-                            className="w-4 h-4 rounded accent-blue-600"
+                            className="w-4 h-4 rounded accent-blue-700"
                           />
                           <span
                             className={`text-sm truncate ${
@@ -1529,20 +1675,103 @@ export default function App() {
                             {item.title}
                           </span>
                         </label>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {itemPhoto ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewListPhotoItem({ id: item.id, title: item.title })}
+                              className="w-10 h-10 rounded-xl overflow-hidden border border-[var(--border-subtle)]"
+                              title="View item photo"
+                            >
+                              <img src={itemPhoto} alt={item.title} className="w-full h-full object-cover" />
+                            </button>
+                          ) : (
+                            <label
+                              className="p-1.5 rounded-full hover:bg-[var(--surface-muted)] cursor-pointer text-[var(--ink-secondary)]"
+                              title="Add item photo"
+                            >
+                              <Camera className="w-4 h-4" />
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0]
+                                  if (!file) return
+                                  const uri = await compressImageFileToDataUri(file, 720, 0.78)
+                                  const nextPhotos = setKeyedPhoto(data.settings.v92SharedListPhotosJson, item.id, uri)
+                                  await handleSaveSettings({ v92SharedListPhotosJson: nextPhotos })
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.deleteFamilyItem(item.id)
+                              setData((p) =>
+                                p ? { ...p, familyItems: p.familyItems.filter((x) => x.id !== item.id) } : p
+                              )
+                              if (itemPhoto) {
+                                const nextPhotos = setKeyedPhoto(data.settings.v92SharedListPhotosJson, item.id, '')
+                                await handleSaveSettings({ v92SharedListPhotosJson: nextPhotos })
+                              }
+                            }}
+                            className="p-1.5 rounded-full hover:bg-[var(--surface-muted)]"
+                          >
+                            <Trash2 className="w-4 h-4 text-[var(--ink-secondary)]" />
+                          </button>
+                        </div>
+                      </div>
+                      )
+                    })
+                )}
+
+                {previewListPhotoItem && sharedListPhotosMap[previewListPhotoItem.id] && (
+                  <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                    <div className="surface-card rounded-3xl p-5 w-full max-w-sm space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-base font-bold truncate">{previewListPhotoItem.title}</h3>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewListPhotoItem(null)}
+                          className="p-1.5 rounded-full hover:bg-[var(--surface-muted)]"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <img
+                        src={sharedListPhotosMap[previewListPhotoItem.id]}
+                        alt={previewListPhotoItem.title}
+                        className="w-full max-h-72 object-contain rounded-2xl border border-[var(--border-subtle)] bg-black/5"
+                      />
+                      <div className="flex items-center justify-between">
                         <button
                           type="button"
                           onClick={async () => {
-                            await api.deleteFamilyItem(item.id)
-                            setData((p) =>
-                              p ? { ...p, familyItems: p.familyItems.filter((x) => x.id !== item.id) } : p
+                            const nextPhotos = setKeyedPhoto(
+                              data.settings.v92SharedListPhotosJson,
+                              previewListPhotoItem.id,
+                              ''
                             )
+                            await handleSaveSettings({ v92SharedListPhotosJson: nextPhotos })
+                            setPreviewListPhotoItem(null)
                           }}
-                          className="p-1.5 rounded-full hover:bg-[var(--surface-muted)]"
+                          className="text-xs font-semibold text-red-600"
                         >
-                          <Trash2 className="w-4 h-4 text-[var(--ink-secondary)]" />
+                          Remove Photo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewListPhotoItem(null)}
+                          className="px-4 py-2 rounded-full bg-blue-700 text-white text-xs font-semibold"
+                        >
+                          Done
                         </button>
                       </div>
-                    ))
+                    </div>
+                  </div>
                 )}
               </div>
             )}
@@ -1580,78 +1809,186 @@ export default function App() {
               />
             )}
 
-            {familySection === 'journal' && (
-              <div className="surface-card rounded-3xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold">Journal &amp; Dreambeans</h2>
-                  <div className="flex gap-1.5">
-                    {(['morning', 'evening'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setJournalMode(m)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${
-                          journalMode === m
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
+            {familySection === 'journal' && (() => {
+              const activeJournalKey = journalPhotoEntryKey(today, journalMode)
+              const activeJournalPhotos = journalPhotosMap[activeJournalKey] || []
+              return (
+              <div className="space-y-4">
+                <div className="surface-card rounded-3xl p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-semibold">Journal &amp; Dreambeans</h2>
+                    <div className="flex gap-1.5">
+                      {(['morning', 'evening'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setJournalMode(m)}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${
+                            journalMode === m
+                              ? 'bg-blue-700 text-white'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={journalText}
+                    onChange={(e) => setJournalText(e.target.value)}
+                    placeholder={`Write ${journalMode} reflection for ${today}...`}
+                    className="w-full p-3.5 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
+                  />
+
+                  {/* Wave 17: 1..3 Photo Memories attached to Morning or Evening Journal */}
+                  {activeJournalPhotos.length > 0 && (
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      {activeJournalPhotos.map((uri, idx) => (
+                        <div key={idx} className="relative w-20 h-20 rounded-2xl overflow-hidden border border-[var(--border-subtle)]">
+                          <img src={uri} alt={`Memory ${idx + 1}`} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextJson = removeMultiPhotoAt(
+                                data.settings.v92JournalPhotosJson,
+                                activeJournalKey,
+                                idx
+                              )
+                              await handleSaveSettings({ v92JournalPhotosJson: nextJson })
+                            }}
+                            className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white"
+                            title="Remove photo"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeJournalPhotos.length < 3 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                        <Camera className="w-3.5 h-3.5" />
+                        Snap Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                            const nextJson = addMultiPhoto(data.settings.v92JournalPhotosJson, activeJournalKey, uri, 3)
+                            await handleSaveSettings({ v92JournalPhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        Add Photo ({activeJournalPhotos.length}/3)
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                            const nextJson = addMultiPhoto(data.settings.v92JournalPhotosJson, activeJournalKey, uri, 3)
+                            await handleSaveSettings({ v92JournalPhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const saved = await api.saveJournalEntry({
+                          entry_date: today,
+                          mode: journalMode,
+                          prompt_1: journalText.trim(),
+                          prompt_2: '',
+                          prompt_3: '',
+                          prompt_4: '',
+                          prompt_5: '',
+                        })
+                        setData((p) => {
+                          if (!p) return p
+                          const others = p.journalEntries.filter(
+                            (x) => !(x.entry_date === today && x.mode === journalMode)
+                          )
+                          return { ...p, journalEntries: [saved, ...others] }
+                        })
+                      }}
+                      className="py-2.5 px-4 rounded-full bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                    >
+                      <Check className="w-4 h-4" />
+                      Save Entry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const text = `${journalMode === 'morning' ? 'Morning' : 'Evening'} Journal (${today})\n\n${journalText}`
+                        await shareJournalEntryWithPhotosWeb(
+                          `Journal · ${today}`,
+                          text,
+                          activeJournalPhotos
+                        ).catch(() => {})
+                      }}
+                      className="py-2.5 px-4 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm font-semibold flex items-center justify-center gap-2"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      Pixel / Dreambeans
+                    </button>
                   </div>
                 </div>
-                <textarea
-                  rows={5}
-                  value={journalText}
-                  onChange={(e) => setJournalText(e.target.value)}
-                  placeholder={`Write ${journalMode} reflection for ${today}...`}
-                  className="w-full p-3.5 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
-                />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const saved = await api.saveJournalEntry({
-                        entry_date: today,
-                        mode: journalMode,
-                        prompt_1: journalText.trim(),
-                        prompt_2: '',
-                        prompt_3: '',
-                        prompt_4: '',
-                        prompt_5: '',
-                      })
-                      setData((p) => {
-                        if (!p) return p
-                        const others = p.journalEntries.filter(
-                          (x) => !(x.entry_date === today && x.mode === journalMode)
+
+                {data.journalEntries.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold">Recent Entries</h3>
+                    {[...data.journalEntries]
+                      .sort((a, b) => b.entry_date.localeCompare(a.entry_date))
+                      .slice(0, 12)
+                      .map((je) => {
+                        const photos = journalPhotosMap[journalPhotoEntryKey(je.entry_date, je.mode)] || []
+                        return (
+                          <div
+                            key={je.id}
+                            className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
+                                {je.entry_date} · {je.mode}
+                                {photos.length > 0 ? ` · ${photos.length} photo${photos.length > 1 ? 's' : ''}` : ''}
+                              </p>
+                              <p className="text-sm mt-0.5 line-clamp-2">
+                                {[je.prompt_1, je.prompt_2].filter(Boolean).join(' · ') || 'Photo memory'}
+                              </p>
+                            </div>
+                            {photos[0] && (
+                              <img
+                                src={photos[0]}
+                                alt="Journal memory"
+                                className="w-12 h-12 rounded-xl object-cover shrink-0 border border-[var(--border-subtle)]"
+                              />
+                            )}
+                          </div>
                         )
-                        return { ...p, journalEntries: [saved, ...others] }
-                      })
-                    }}
-                    className="py-2.5 px-4 rounded-full bg-blue-600 text-white text-sm font-semibold flex items-center justify-center gap-2"
-                  >
-                    <Check className="w-4 h-4" />
-                    Save Entry
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const text = `${journalMode === 'morning' ? 'Morning' : 'Evening'} Journal (${today})\n\n${journalText}`
-                      if (navigator.share) {
-                        await navigator.share({ title: `Journal · ${today}`, text }).catch(() => {})
-                      } else {
-                        await navigator.clipboard.writeText(text)
-                      }
-                    }}
-                    className="py-2.5 px-4 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm font-semibold flex items-center justify-center gap-2"
-                  >
-                    <Share2 className="w-4 h-4" />
-                    Share / Dreambeans
-                  </button>
-                </div>
+                      })}
+                  </div>
+                )}
               </div>
-            )}
+              )
+            })()}
           </div>
         )}
 
@@ -1963,6 +2300,7 @@ export default function App() {
                       <div className="grid grid-cols-2 gap-3">
                         {filteredPs.map((g) => {
                           const coverUri = psCustomCoversMap[g.id]
+                          const shotCount = (psPhotoModeGalleryMap[g.id] || []).length
                           const pal = resolvePs5PosterPalette(g.id, g.title)
                           return (
                             <div
@@ -1981,13 +2319,12 @@ export default function App() {
                                 {coverUri ? (
                                   <>
                                     <img src={coverUri} alt={g.title} className="absolute inset-0 w-full h-full object-cover" />
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/15" />
                                   </>
                                 ) : null}
                                 <div className="relative flex items-center justify-between gap-1">
                                   <span
-                                    className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-black/35 backdrop-blur-xs"
-                                    style={{ color: coverUri ? '#FFFFFF' : pal.accentHex }}
+                                    className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-xs"
                                   >
                                     {pal.shortBadge}
                                   </span>
@@ -1995,8 +2332,8 @@ export default function App() {
                                 </div>
                                 {!coverUri && (
                                   <div
-                                    className="relative text-2xl font-black tracking-tight opacity-90"
-                                    style={{ color: pal.accentHex }}
+                                    className="relative text-2xl font-black tracking-tight"
+                                    style={{ color: '#FFFFFF' }}
                                   >
                                     {pal.monogram}
                                   </div>
@@ -2026,13 +2363,15 @@ export default function App() {
                                     }}
                                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                       g.playStatus === 'Now Playing'
-                                        ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                                        : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                                        ? 'bg-blue-700 text-white'
+                                        : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                                     }`}
                                   >
                                     {g.playStatus}
                                   </button>
-                                  <span className="text-[11px] text-[var(--ink-secondary)]">Cover / Notes</span>
+                                  <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                                    {shotCount > 0 ? `${shotCount} shot${shotCount > 1 ? 's' : ''}` : 'Details'}
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -2076,8 +2415,8 @@ export default function App() {
                         }}
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ${
                           g.playStatus === 'Now Playing'
-                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                            : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                         }`}
                       >
                         {g.playStatus}
@@ -2104,8 +2443,8 @@ export default function App() {
                       onClick={() => void handleSaveSettings({ v91HomeBannerMode: 'AUTO_DAY_NIGHT' })}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
                         homeBannerMode === 'AUTO_DAY_NIGHT'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                       }`}
                     >
                       Day / Night Scenic
@@ -2113,8 +2452,8 @@ export default function App() {
                     <label
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
                         homeBannerMode === 'CUSTOM_PHOTO'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                       }`}
                     >
                       <Camera className="w-3.5 h-3.5" />
@@ -2140,8 +2479,8 @@ export default function App() {
                       onClick={() => void handleSaveSettings({ v91HomeBannerMode: 'HIDDEN' })}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
                         homeBannerMode === 'HIDDEN'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                          ? 'bg-blue-700 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-primary)]'
                       }`}
                     >
                       Hidden
@@ -2199,15 +2538,15 @@ export default function App() {
                   <div
                     className={`px-4 py-1 rounded-full transition-colors ${
                       active
-                        ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200'
                         : 'text-[var(--ink-secondary)]'
                     }`}
                   >
                     <IconComp className="w-5 h-5" />
                   </div>
                   <span
-                    className={`text-[11px] font-medium ${
-                      active ? 'text-blue-700 dark:text-blue-300 font-semibold' : 'text-[var(--ink-secondary)]'
+                    className={`text-[11px] ${
+                      active ? 'text-blue-800 dark:text-blue-200 font-bold' : 'text-[var(--ink-primary)] font-medium'
                     }`}
                   >
                     {item.label}
@@ -2223,21 +2562,29 @@ export default function App() {
       {(showAddEntry || editingEntry) && (
         <TimeEntryModal
           existing={editingEntry}
+          initialPhotoUri={editingEntry ? shiftPhotosMap[editingEntry.id] : undefined}
           clinics={data.clinics}
           defaultDate={today}
           onClose={() => {
             setShowAddEntry(false)
             setEditingEntry(null)
           }}
-          onSave={async (payload) => {
+          onSave={async (payload, photoDataUri) => {
+            let targetId = editingEntry?.id || ''
             if (editingEntry) {
               const upd = await api.updateTimeEntry(editingEntry.id, payload)
+              targetId = upd.id
               setData((p) =>
                 p ? { ...p, timeEntries: p.timeEntries.map((x) => (x.id === editingEntry.id ? upd : x)) } : p
               )
             } else {
               const created = await api.createTimeEntry(payload)
+              targetId = created.id
               setData((p) => (p ? { ...p, timeEntries: [created, ...p.timeEntries] } : p))
+            }
+            if (targetId && photoDataUri !== undefined) {
+              const nextShiftPhotos = setKeyedPhoto(data.settings.v92ShiftPhotosJson, targetId, photoDataUri)
+              await handleSaveSettings({ v92ShiftPhotosJson: nextShiftPhotos })
             }
             setShowAddEntry(false)
             setEditingEntry(null)
@@ -2245,10 +2592,15 @@ export default function App() {
           onDelete={
             editingEntry
               ? async () => {
-                  await api.deleteTimeEntry(editingEntry.id)
+                  const delId = editingEntry.id
+                  await api.deleteTimeEntry(delId)
                   setData((p) =>
-                    p ? { ...p, timeEntries: p.timeEntries.filter((x) => x.id !== editingEntry.id) } : p
+                    p ? { ...p, timeEntries: p.timeEntries.filter((x) => x.id !== delId) } : p
                   )
+                  if (shiftPhotosMap[delId]) {
+                    const nextShiftPhotos = setKeyedPhoto(data.settings.v92ShiftPhotosJson, delId, '')
+                    await handleSaveSettings({ v92ShiftPhotosJson: nextShiftPhotos })
+                  }
                   setEditingEntry(null)
                 }
               : undefined
@@ -2290,15 +2642,24 @@ export default function App() {
         />
       )}
 
-      {/* PlayStation Game Detail & Cover Art Modal */}
+      {/* PlayStation Game Detail, Cover Art & Photo-Mode Gallery Modal */}
       {editingPsGame && (
         <Ps5GameDetailModal
           game={editingPsGame}
           customCoverUri={psCustomCoversMap[editingPsGame.id]}
+          photoModeShots={psPhotoModeGalleryMap[editingPsGame.id] || []}
           onClose={() => setEditingPsGame(null)}
           onChangeCover={async (uri) => {
             const nextCovers = setKeyedPhoto(data.settings.v91Ps5CustomCoversJson, editingPsGame.id, uri)
             await handleSaveSettings({ v91Ps5CustomCoversJson: nextCovers })
+          }}
+          onAddPhotoModeShot={async (uri) => {
+            const nextGallery = addMultiPhoto(data.settings.v92Ps5PhotoModeGalleryJson, editingPsGame.id, uri, 3)
+            await handleSaveSettings({ v92Ps5PhotoModeGalleryJson: nextGallery })
+          }}
+          onRemovePhotoModeShot={async (idx) => {
+            const nextGallery = removeMultiPhotoAt(data.settings.v92Ps5PhotoModeGalleryJson, editingPsGame.id, idx)
+            await handleSaveSettings({ v92Ps5PhotoModeGalleryJson: nextGallery })
           }}
           onSave={async (updated) => {
             const next = psGames.map((x) => (x.id === updated.id ? updated : x))
@@ -2396,8 +2757,8 @@ function CleanSegmentBar({
             onClick={() => onChange(opt.id)}
             className={`flex-1 py-2 px-3 rounded-full text-xs font-semibold transition-colors ${
               active
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                ? 'bg-blue-700 text-white shadow-xs'
+                : 'text-[var(--ink-primary)] hover:bg-[var(--surface-card)]/60'
             }`}
           >
             {opt.label}
@@ -2553,6 +2914,7 @@ function KiaComplianceQuickEditor({
 
 function TimeEntryModal({
   existing,
+  initialPhotoUri,
   clinics,
   defaultDate,
   onClose,
@@ -2560,10 +2922,11 @@ function TimeEntryModal({
   onDelete,
 }: {
   existing: TimeEntry | null
+  initialPhotoUri?: string
   clinics: BootstrapData['clinics']
   defaultDate: string
   onClose: () => void
-  onSave: (payload: Omit<TimeEntry, 'id'>) => Promise<void>
+  onSave: (payload: Omit<TimeEntry, 'id'>, photoDataUri?: string) => Promise<void>
   onDelete?: () => Promise<void>
 }) {
   const [date, setDate] = useState(existing?.date || defaultDate)
@@ -2572,9 +2935,11 @@ function TimeEntryModal({
   const [outTime, setOutTime] = useState(existing?.clock_out_time || '17:00')
   const [breakMin, setBreakMin] = useState(String(existing?.break_minutes ?? 30))
   const [notes, setNotes] = useState(existing?.notes || '')
+  const [photoUri, setPhotoUri] = useState<string | undefined>(initialPhotoUri)
+  const [photoDirty, setPhotoDirty] = useState(false)
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto">
       <div className="surface-card rounded-3xl p-6 w-full max-w-md space-y-4">
         <h3 className="text-lg font-bold">{existing ? 'Edit Shift' : 'Add Shift'}</h3>
         <div className="space-y-3">
@@ -2623,6 +2988,53 @@ function TimeEntryModal({
             placeholder="Notes (optional)"
             className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
           />
+
+          {/* Wave 17: Optional Shift Photo Attachment (schedule screenshot / parking stub) */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                Shift Photo (Schedule / Parking Stub)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                  <Camera className="w-3.5 h-3.5" />
+                  {photoUri ? 'Change' : 'Attach Photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      if (!file) return
+                      const uri = await compressImageFileToDataUri(file, 900, 0.8)
+                      setPhotoUri(uri)
+                      setPhotoDirty(true)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                {photoUri && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoUri('')
+                      setPhotoDirty(true)
+                    }}
+                    className="text-xs font-semibold text-red-600 px-1.5"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            {photoUri && (
+              <img
+                src={photoUri}
+                alt="Shift attachment"
+                className="w-full max-h-44 object-contain rounded-xl border border-[var(--border-subtle)] bg-black/5"
+              />
+            )}
+          </div>
         </div>
         <div className="flex items-center justify-between pt-2">
           {onDelete ? (
@@ -2639,19 +3051,22 @@ function TimeEntryModal({
             <button
               type="button"
               onClick={() =>
-                void onSave({
-                  date,
-                  clinic_id: clinicId,
-                  clock_in_time: inTime,
-                  clock_out_time: outTime,
-                  clock_in_epoch_ms: parseDateAndHhMmToEpochMs(date, inTime),
-                  clock_out_epoch_ms: outTime ? parseDateAndHhMmToEpochMs(date, outTime) : 0,
-                  break_minutes: Number(breakMin) || 0,
-                  break_start_epoch_ms: 0,
-                  notes,
-                })
+                void onSave(
+                  {
+                    date,
+                    clinic_id: clinicId,
+                    clock_in_time: inTime,
+                    clock_out_time: outTime,
+                    clock_in_epoch_ms: parseDateAndHhMmToEpochMs(date, inTime),
+                    clock_out_epoch_ms: outTime ? parseDateAndHhMmToEpochMs(date, outTime) : 0,
+                    break_minutes: Number(breakMin) || 0,
+                    break_start_epoch_ms: 0,
+                    notes,
+                  },
+                  photoDirty ? photoUri || '' : undefined
+                )
               }
-              className="px-5 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold"
+              className="px-5 py-2 rounded-full bg-blue-700 text-white text-sm font-semibold"
             >
               Save
             </button>
@@ -2688,7 +3103,7 @@ function AddClinicDayModal({
   const [end, setEnd] = useState('17:00')
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
       <div className="surface-card rounded-3xl p-6 w-full max-w-md space-y-4">
         <h3 className="text-lg font-bold">Add Clinic Day</h3>
         <div className="space-y-3">
@@ -2742,7 +3157,7 @@ function AddClinicDayModal({
                 notes: '',
               })
             }
-            className="px-5 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold"
+            className="px-5 py-2 rounded-full bg-blue-700 text-white text-sm font-semibold"
           >
             Save
           </button>
@@ -2766,7 +3181,7 @@ function AddScoutModal({
   const [badgeId, setBadgeId] = useState(badges[0]?.id || 'first-aid')
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
       <div className="surface-card rounded-3xl p-6 w-full max-w-md space-y-4">
         <h3 className="text-lg font-bold">Add Merit Badge Scout</h3>
         <div className="space-y-3">
@@ -2801,7 +3216,7 @@ function AddScoutModal({
           <button
             type="button"
             onClick={() => name.trim() && void onSave(name.trim(), troop.trim(), badgeId)}
-            className="px-5 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold"
+            className="px-5 py-2 rounded-full bg-blue-700 text-white text-sm font-semibold"
           >
             Save
           </button>
@@ -2814,15 +3229,21 @@ function AddScoutModal({
 function Ps5GameDetailModal({
   game,
   customCoverUri,
+  photoModeShots,
   onClose,
   onChangeCover,
+  onAddPhotoModeShot,
+  onRemovePhotoModeShot,
   onSave,
   onDelete,
 }: {
   game: Ps5WebGame
   customCoverUri?: string
+  photoModeShots: string[]
   onClose: () => void
   onChangeCover: (dataUri: string) => Promise<void>
+  onAddPhotoModeShot: (dataUri: string) => Promise<void>
+  onRemovePhotoModeShot: (index: number) => Promise<void>
   onSave: (updated: Ps5WebGame) => Promise<void>
   onDelete: () => Promise<void>
 }) {
@@ -2833,7 +3254,7 @@ function Ps5GameDetailModal({
   const pal = resolvePs5PosterPalette(game.id, title)
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto">
       <div className="surface-card rounded-3xl p-6 w-full max-w-md space-y-4">
         <div
           className="relative h-36 rounded-2xl overflow-hidden border border-[var(--border-subtle)] flex flex-col justify-between p-3.5"
@@ -2846,20 +3267,17 @@ function Ps5GameDetailModal({
           {customCoverUri && (
             <>
               <img src={customCoverUri} alt={title} className="absolute inset-0 w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/15" />
             </>
           )}
           <div className="relative flex items-center justify-between gap-2">
-            <span
-              className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-xs"
-              style={{ color: customCoverUri ? '#FFFFFF' : pal.accentHex }}
-            >
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-xs">
               {pal.shortBadge}
             </span>
             <div className="flex items-center gap-1.5">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-xs cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/65 hover:bg-black/80 text-white text-xs font-semibold backdrop-blur-xs cursor-pointer">
                 <Camera className="w-3.5 h-3.5" />
-                {customCoverUri ? 'Change Cover' : 'Add Cover / Shot'}
+                {customCoverUri ? 'Change Cover' : 'Add Cover'}
                 <input
                   type="file"
                   accept="image/*"
@@ -2877,7 +3295,7 @@ function Ps5GameDetailModal({
                 <button
                   type="button"
                   onClick={() => void onChangeCover('')}
-                  className="px-2.5 py-1 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold"
+                  className="px-2.5 py-1 rounded-full bg-black/65 hover:bg-black/80 text-white text-xs font-semibold"
                 >
                   Reset
                 </button>
@@ -2885,7 +3303,7 @@ function Ps5GameDetailModal({
             </div>
           </div>
           {!customCoverUri && (
-            <div className="relative text-3xl font-black" style={{ color: pal.accentHex }}>
+            <div className="relative text-3xl font-black text-white">
               {pal.monogram}
             </div>
           )}
@@ -2920,10 +3338,57 @@ function Ps5GameDetailModal({
               type="checkbox"
               checked={plat}
               onChange={(e) => setPlat(e.target.checked)}
-              className="w-4 h-4 rounded accent-blue-600"
+              className="w-4 h-4 rounded accent-blue-700"
             />
             <span>Platinum Trophy Earned 🏆</span>
           </label>
+
+          {/* Wave 17: PS5 Photo-Mode Gallery (1..3 favorite screenshots) */}
+          <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                PS5 Photo-Mode Screenshots ({photoModeShots.length}/3)
+              </span>
+              {photoModeShots.length < 3 && (
+                <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  Add Shot
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      if (!file) return
+                      const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                      await onAddPhotoModeShot(uri)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            {photoModeShots.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {photoModeShots.map((shot, idx) => (
+                  <div
+                    key={idx}
+                    className="relative h-20 rounded-xl overflow-hidden border border-[var(--border-subtle)]"
+                  >
+                    <img src={shot} alt={`PS5 Shot ${idx + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => void onRemovePhotoModeShot(idx)}
+                      className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white"
+                      title="Remove screenshot"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between pt-2">
@@ -2946,7 +3411,7 @@ function Ps5GameDetailModal({
                   platinumEarned: plat,
                 })
               }
-              className="px-5 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold"
+              className="px-5 py-2 rounded-full bg-blue-700 text-white text-sm font-semibold"
             >
               Save
             </button>

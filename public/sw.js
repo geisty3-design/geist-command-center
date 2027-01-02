@@ -1,69 +1,49 @@
-const CACHE_NAME = 'geist-command-center-pwa-v9.1.0';
-const APP_SHELL = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './favicon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  './media/photo_hawk_mountain.jpg',
-  './media/photo_clinic_pavilion.jpg',
-  './media/photo_kia_soul.jpg',
-  './media/photo_family_stadium.jpg',
-  './media/photo_campfire_lake.jpg',
-  './media/photo_trail_compass.jpg',
-];
+const CACHE_NAME = 'geist-command-center-pwa-v9.2.0'
 
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
-  );
-});
+self.addEventListener('install', () => {
+  self.skipWaiting()
+})
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
-});
+    (async () => {
+      const keys = await caches.keys()
+      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      await self.clients.claim()
+      const clients = await self.clients.matchAll({ type: 'window' })
+      for (const client of clients) {
+        client.postMessage({ type: 'GEIST_SW_UPDATED', version: CACHE_NAME })
+      }
+    })()
+  )
+})
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
+    self.skipWaiting()
   }
-});
+})
 
 self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  if (request.method !== 'GET') return;
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
 
-  const url = new URL(request.url);
-  // Always hit live network for local API routes, Google Workspace APIs, and live ESPN scoreboard API
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.hostname.includes('espn.com') ||
-    url.hostname.includes('googleapis.com') ||
-    url.hostname.includes('google.com')
-  ) {
-    return;
-  }
-
-  // Stale-while-revalidate for zero-tap silent updates + 100% offline launch
   event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && url.origin === self.location.origin) {
-            cache.put(request, response.clone());
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
-  );
-});
+    (async () => {
+      try {
+        const fresh = await fetch(req, { cache: 'no-cache' })
+        if (fresh && fresh.ok) {
+          const cache = await caches.open(CACHE_NAME)
+          cache.put(req, fresh.clone())
+        }
+        return fresh
+      } catch {
+        const cached = await caches.match(req)
+        if (cached) return cached
+        return caches.match('./index.html')
+      }
+    })()
+  )
+})

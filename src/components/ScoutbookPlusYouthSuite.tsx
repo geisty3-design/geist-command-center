@@ -20,6 +20,7 @@ import {
   parseKeyedPhotoMap,
   rankPhotoKey,
   setKeyedPhoto,
+  youthBlueCardPhotoKey,
 } from '../utils/cleanPhotos'
 import { daysBetween, todayIso } from '../utils/date'
 
@@ -898,6 +899,10 @@ export function ScoutbookPlusYouthWebCard({
     () => parseKeyedPhotoMap(settings.v91YouthRankPhotosJson),
     [settings.v91YouthRankPhotosJson]
   )
+  const blueCardPhotosMap = useMemo(
+    () => parseKeyedPhotoMap(settings.v92BlueCardPhotosJson),
+    [settings.v92BlueCardPhotosJson]
+  )
 
   return (
     <section className="rounded-3xl surface-card border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4">
@@ -1436,11 +1441,74 @@ export function ScoutbookPlusYouthWebCard({
                 />
               </div>
 
-              {editingBadge && (
-                <div className="rounded-2xl border border-gold-500/40 bg-[var(--surface-card)] p-4 space-y-2.5">
-                  <div className="text-xs font-extrabold">
-                    Editing {editingBadge.badgeName} ({profile.displayName})
+              {editingBadge && (() => {
+                const bcKey = youthBlueCardPhotoKey(scoutKey, editingBadge.badgeId)
+                const bcPhoto = blueCardPhotosMap[bcKey]
+                return (
+                <div className="rounded-2xl border border-blue-600/35 bg-[var(--surface-card)] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-xs font-extrabold">
+                      Editing {editingBadge.badgeName} ({profile.displayName})
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-700 text-white text-[11px] font-bold cursor-pointer">
+                        <Camera className="w-3.5 h-3.5" />
+                        {bcPhoto ? 'Retake Blue Card' : 'Snap Blue Card'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                            const nextJson = setKeyedPhoto(settings.v92BlueCardPhotosJson, bcKey, uri)
+                            await onSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--surface-muted)] text-[var(--ink-primary)] border border-[var(--border-subtle)] text-[11px] font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        Gallery
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                            const nextJson = setKeyedPhoto(settings.v92BlueCardPhotosJson, bcKey, uri)
+                            await onSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      {bcPhoto && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextJson = setKeyedPhoto(settings.v92BlueCardPhotosJson, bcKey, '')
+                            await onSaveSettings({ v92BlueCardPhotosJson: nextJson })
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        >
+                          <Trash2 className="w-3 h-3" /> Remove Photo
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {bcPhoto && (
+                    <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--surface-muted)]">
+                      <img
+                        src={bcPhoto}
+                        alt={`${editingBadge.badgeName} Signed 3-Part Blue Card`}
+                        className="w-full max-h-56 object-contain bg-black/5"
+                      />
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                     <label className="space-y-1 text-[11px] font-bold">
                       <span className="text-[var(--ink-secondary)]">Status</span>
@@ -1503,13 +1571,13 @@ export function ScoutbookPlusYouthWebCard({
                       />
                     </label>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <input
                       type="text"
                       value={editingBadge.notes}
                       onChange={(e) => setEditingBadge({ ...editingBadge, notes: e.target.value })}
                       placeholder="Open partial reqs or notes..."
-                      className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs"
+                      className="flex-1 min-w-[160px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs"
                     />
                     <button
                       type="button"
@@ -1520,7 +1588,7 @@ export function ScoutbookPlusYouthWebCard({
                         await saveProfile({ ...profile, meritBadges: next })
                         setEditingBadge(null)
                       }}
-                      className="px-3.5 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-extrabold"
+                      className="px-3.5 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-extrabold"
                     >
                       Save Badge &amp; Date
                     </button>
@@ -1546,7 +1614,8 @@ export function ScoutbookPlusYouthWebCard({
                     </button>
                   </div>
                 </div>
-              )}
+                )
+              })()}
 
               {badgeView === 'mine' ? (
                 profile.meritBadges.length === 0 ? (
@@ -1558,24 +1627,31 @@ export function ScoutbookPlusYouthWebCard({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {profile.meritBadges
                       .filter((m) => !badgeQuery || m.badgeName.toLowerCase().includes(badgeQuery.toLowerCase()))
-                      .map((m) => (
+                      .map((m) => {
+                        const hasBlueCard = Boolean(blueCardPhotosMap[youthBlueCardPhotoKey(scoutKey, m.badgeId)])
+                        return (
                         <div
                           key={m.id}
                           onClick={() => setEditingBadge(m)}
-                          className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs cursor-pointer hover:ring-1 hover:ring-gold-500/60"
+                          className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs cursor-pointer hover:ring-1 hover:ring-blue-600/50"
                         >
                           <div>
-                            <div className="font-extrabold flex items-center gap-1.5">
+                            <div className="font-extrabold flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] ${
                                   m.isEagleRequired
-                                    ? 'bg-gold-500 text-forest-950'
-                                    : 'bg-forest-800/15 text-[var(--ink-primary)]'
+                                    ? 'bg-blue-700 text-white'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-[var(--ink-primary)]'
                                 }`}
                               >
                                 {m.isEagleRequired ? 'Eagle' : 'Elec'}
                               </span>
                               {m.badgeName}
+                              {hasBlueCard && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
+                                  <Camera className="w-2.5 h-2.5" /> Blue Card
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-[var(--ink-secondary)]">
                               {m.status}
@@ -1589,13 +1665,14 @@ export function ScoutbookPlusYouthWebCard({
                               e.stopPropagation()
                               setEditingBadge(m)
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-forest-800 text-gold-300 text-[10px] font-extrabold shrink-0"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-700 text-white text-[10px] font-extrabold shrink-0"
                           >
                             <Edit3 className="w-3 h-3" />
                             {m.completedDateIso || 'Set Date'}
                           </button>
                         </div>
-                      ))}
+                        )
+                      })}
                   </div>
                 )
               ) : (
@@ -1619,7 +1696,7 @@ export function ScoutbookPlusYouthWebCard({
                             <button
                               type="button"
                               onClick={() => setEditingBadge(existing)}
-                              className="px-2.5 py-1 rounded-full bg-emerald-500 text-forest-950 text-[10px] font-extrabold shrink-0"
+                              className="px-2.5 py-1 rounded-full bg-emerald-700 text-white text-[10px] font-extrabold shrink-0"
                             >
                               {existing.completedDateIso
                                 ? `✓ ${existing.completedDateIso} · Edit`

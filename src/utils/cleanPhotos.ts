@@ -175,3 +175,125 @@ export function resolvePs5PosterPalette(id: string, title: string): Ps5PosterPal
       .join('') || 'PS5'
   return { topHex: '#0F172A', bottomHex: '#1E40AF', accentHex: '#BFDBFE', shortBadge: 'PLAYSTATION 5', monogram: initials }
 }
+
+// ============================================================================
+// WAVE 17 (v9.2.0) — MULTI-PHOTO MEMORIES (1..3), SIGNED 3-PART BLUE CARDS,
+// SHIFT / SHARED-LIST / PS5 PHOTO-MODE ATTACHMENTS & PIXEL JOURNAL FILE SHARE
+// 1:1 Schema-Compatible with Android `Version92Wave17Engine.kt`
+// ============================================================================
+
+export const MAX_MULTI_PHOTOS_PER_ENTRY = 3
+
+export function journalPhotoEntryKey(dateIso: string, mode: string): string {
+  return `${dateIso.trim()}:${mode.trim().toLowerCase()}`
+}
+
+export function counselorBlueCardPhotoKey(scoutProgressId: string): string {
+  return `counselor:${scoutProgressId.trim()}`
+}
+
+export function youthBlueCardPhotoKey(scoutKey: string, badgeId: string): string {
+  return `youth:${scoutKey.trim().toLowerCase()}:${badgeId.trim().toLowerCase()}`
+}
+
+export function parseMultiPhotoGalleryMap(rawJson?: string): Record<string, string[]> {
+  if (!rawJson) return {}
+  try {
+    const parsed = JSON.parse(rawJson)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, string[]> = {}
+      for (const [k, v] of Object.entries(parsed)) {
+        const cleanKey = k.trim()
+        if (cleanKey && Array.isArray(v)) {
+          const items = v
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .map((item) => item.trim())
+            .slice(0, MAX_MULTI_PHOTOS_PER_ENTRY)
+          if (items.length > 0) {
+            out[cleanKey] = items
+          }
+        }
+      }
+      return out
+    }
+  } catch {
+    // ignore malformed json
+  }
+  return {}
+}
+
+export function photosForGalleryKey(rawJson: string | undefined, key: string): string[] {
+  return parseMultiPhotoGalleryMap(rawJson)[key.trim()] || []
+}
+
+export function addMultiPhoto(
+  rawJson: string | undefined,
+  key: string,
+  dataUri: string,
+  maxPhotos = MAX_MULTI_PHOTOS_PER_ENTRY
+): string {
+  const map = { ...parseMultiPhotoGalleryMap(rawJson) }
+  const cleanKey = key.trim()
+  const cleanUri = dataUri.trim()
+  if (!cleanKey || !cleanUri) return JSON.stringify(map)
+  const current = map[cleanKey] || []
+  const deduped = Array.from(new Set([...current, cleanUri]))
+  map[cleanKey] = deduped.slice(-Math.max(1, maxPhotos))
+  return JSON.stringify(map)
+}
+
+export function removeMultiPhotoAt(rawJson: string | undefined, key: string, index: number): string {
+  const map = { ...parseMultiPhotoGalleryMap(rawJson) }
+  const cleanKey = key.trim()
+  const current = map[cleanKey] || []
+  if (index < 0 || index >= current.length) return JSON.stringify(map)
+  const next = current.filter((_, idx) => idx !== index)
+  if (next.length === 0) {
+    delete map[cleanKey]
+  } else {
+    map[cleanKey] = next
+  }
+  return JSON.stringify(map)
+}
+
+export function dataUriToShareFile(dataUri: string, filename: string): File | null {
+  try {
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUri.trim())
+    if (!match) return null
+    const mime = match[1]
+    const b64 = match[2]
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i)
+    }
+    return new File([bytes], filename, { type: mime })
+  } catch {
+    return null
+  }
+}
+
+export async function shareJournalEntryWithPhotosWeb(
+  title: string,
+  text: string,
+  photoDataUris: string[]
+): Promise<'shared-with-photos' | 'shared-text' | 'copied'> {
+  const files = photoDataUris
+    .slice(0, MAX_MULTI_PHOTOS_PER_ENTRY)
+    .map((uri, idx) => dataUriToShareFile(uri, `geist_journal_${idx + 1}.jpg`))
+    .filter((f): f is File => f !== null)
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    if (files.length > 0 && typeof navigator.canShare === 'function' && navigator.canShare({ files })) {
+      await navigator.share({ title, text, files })
+      return 'shared-with-photos'
+    }
+    await navigator.share({ title, text })
+    return 'shared-text'
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    await navigator.clipboard.writeText(`${title}\n\n${text}`)
+  }
+  return 'copied'
+}
