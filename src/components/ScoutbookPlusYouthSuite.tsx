@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   Award,
+  Camera,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,6 +15,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
+import {
+  compressImageFileToDataUri,
+  parseKeyedPhotoMap,
+  rankPhotoKey,
+  setKeyedPhoto,
+} from '../utils/cleanPhotos'
 import { daysBetween, todayIso } from '../utils/date'
 
 // ============================================================================
@@ -887,21 +894,26 @@ export function ScoutbookPlusYouthWebCard({
     URL.revokeObjectURL(url)
   }
 
+  const rankPhotosMap = useMemo(
+    () => parseKeyedPhotoMap(settings.v91YouthRankPhotosJson),
+    [settings.v91YouthRankPhotosJson]
+  )
+
   return (
-    <section className="rounded-3xl surface-card border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4 shadow-sm">
+    <section className="rounded-3xl surface-card border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-forest-800 text-gold-300 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base sm:text-lg font-extrabold">
-              Scoutbook Plus · Youth Advancement, Badges, Positions &amp; Activity Record
+            <h3 className="text-base sm:text-lg font-bold">
+              Scoutbook Plus · {profile.displayName}
             </h3>
             <p className="text-xs text-[var(--ink-secondary)]">
-              {profile.displayName}: <strong>{audit.currentRank}</strong> &rarr; {audit.nextRank} ·{' '}
+              <strong>{audit.currentRank}</strong> &rarr; {audit.nextRank} ·{' '}
               <strong>{audit.totalToward21}/21</strong> Eagle Slots ·{' '}
-              <strong>{audit.tentNights}</strong> Tent Nights ({audit.totalCampingNights} total) · <strong>{audit.porMonths} mo</strong> Leadership
+              <strong>{audit.tentNights}</strong> Tent Nights · <strong>{audit.porMonths} mo</strong> Leadership
             </p>
           </div>
         </div>
@@ -913,11 +925,11 @@ export function ScoutbookPlusYouthWebCard({
                 key={k}
                 type="button"
                 onClick={() => setScoutKey(k)}
-                className={`px-3.5 py-1.5 rounded-full font-extrabold transition-colors ${
-                  scoutKey === k ? 'bg-forest-800 text-gold-300' : 'text-[var(--ink-secondary)]'
+                className={`px-3.5 py-1.5 rounded-full font-semibold transition-colors ${
+                  scoutKey === k ? 'bg-blue-600 text-white' : 'text-[var(--ink-secondary)]'
                 }`}
               >
-                ⚜️ {k === 'aubree' ? 'Aubree' : 'Chase'}
+                {k === 'aubree' ? 'Aubree' : 'Chase'}
               </button>
             ))}
           </div>
@@ -939,22 +951,22 @@ export function ScoutbookPlusYouthWebCard({
             <button
               type="button"
               onClick={() => setTab('ranks')}
-              className="text-left rounded-2xl bg-forest-800/10 dark:bg-forest-800/30 p-3.5 hover:ring-2 hover:ring-forest-700/40 transition-all"
+              className="text-left rounded-2xl bg-blue-50/70 dark:bg-blue-950/35 p-3.5 hover:ring-2 hover:ring-blue-500/40 transition-all"
             >
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Current Rank</div>
-              <div className="text-lg font-extrabold">{audit.currentRank}</div>
+              <div className="text-[10px] font-bold uppercase text-[var(--ink-secondary)]">Current Rank</div>
+              <div className="text-lg font-bold">{audit.currentRank}</div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
-                {audit.highestDate ? `BOR ${audit.highestDate} (${audit.monthsInRank} mo)` : 'Click to add rank dates'}
+                {audit.highestDate ? `BOR ${audit.highestDate} (${audit.monthsInRank} mo)` : 'Tap to add rank dates'}
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setTab('badges')}
-              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-forest-700/40 transition-all"
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-blue-500/40 transition-all"
             >
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)]">Eagle 21-Slot Track</div>
-              <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400">
+              <div className="text-[10px] font-bold uppercase text-[var(--ink-secondary)]">Eagle 21-Slot Track</div>
+              <div className="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">
                 {audit.totalToward21} / 21
               </div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
@@ -965,13 +977,13 @@ export function ScoutbookPlusYouthWebCard({
             <button
               type="button"
               onClick={() => setShowQuickTotalsEditor((v) => !v)}
-              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-gold-500/60 transition-all"
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-blue-500/40 transition-all"
             >
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
+              <div className="text-[10px] font-bold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
                 <span>Camping &amp; Hiking</span>
-                <span className="text-gold-600 dark:text-gold-300">± Edit</span>
+                <span className="text-blue-600 dark:text-blue-400">± Edit</span>
               </div>
-              <div className="text-lg font-extrabold font-mono">{audit.campingMbNights}/20 MB Nts</div>
+              <div className="text-lg font-bold font-mono">{audit.campingMbNights}/20 MB Nts</div>
               <div className="text-[11px] text-[var(--ink-secondary)]">
                 {audit.tentNights} tent ({audit.cabinNights} cabin) · {audit.hikingMiles} mi{audit.oaEligible ? ' · OA ✓' : ''}
               </div>
@@ -980,13 +992,13 @@ export function ScoutbookPlusYouthWebCard({
             <button
               type="button"
               onClick={() => setShowQuickTotalsEditor((v) => !v)}
-              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-gold-500/60 transition-all"
+              className="text-left rounded-2xl bg-[var(--surface-muted)] p-3.5 hover:ring-2 hover:ring-blue-500/40 transition-all"
             >
-              <div className="text-[10px] font-extrabold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
+              <div className="text-[10px] font-bold uppercase text-[var(--ink-secondary)] flex items-center justify-between">
                 <span>Leadership &amp; Service</span>
-                <span className="text-gold-600 dark:text-gold-300">± Edit</span>
+                <span className="text-blue-600 dark:text-blue-400">± Edit</span>
               </div>
-              <div className="text-lg font-extrabold font-mono text-gold-600 dark:text-gold-300">
+              <div className="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">
                 {audit.porMonths} mo · {audit.serviceHours}h
               </div>
               <div className="text-[11px] text-[var(--ink-secondary)] truncate">
@@ -1161,9 +1173,9 @@ export function ScoutbookPlusYouthWebCard({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                   tab === id
-                    ? 'bg-forest-800 text-white'
+                    ? 'bg-blue-600 text-white'
                     : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
@@ -1172,47 +1184,63 @@ export function ScoutbookPlusYouthWebCard({
             ))}
           </div>
 
-          {/* TAB 1: RANKS & AWARDED DATES */}
+          {/* TAB 1: RANKS, AWARDED DATES & MILESTONE PHOTOS */}
           {tab === 'ranks' && (
             <div className="space-y-2.5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {RANK_SPECS.map((spec) => {
                   const rec = profile.ranks.find((r) => r.rankId === spec.rankId)
                   const st = rec?.status || 'NOT_STARTED'
+                  const rPhoto = rankPhotosMap[rankPhotoKey(profile.scoutKey, spec.rankId)]
+                  const openRankEditor = () => {
+                    setEditingRankId(spec.rankId)
+                    setRankStatusDraft(rec?.status || 'EARNED')
+                    setRankSmcDraft(rec?.smcDateIso || '')
+                    setRankEarnedDraft(rec?.earnedDateIso || today)
+                    setRankAwardedDraft(rec?.awardedDateIso || '')
+                    setRankNotesDraft(rec?.notes || '')
+                  }
                   return (
                     <div
                       key={spec.rankId}
-                      className="rounded-2xl bg-[var(--surface-muted)] p-3.5 flex items-center justify-between gap-2"
+                      onClick={openRankEditor}
+                      className="rounded-2xl bg-[var(--surface-muted)] p-3.5 flex items-center justify-between gap-2.5 cursor-pointer hover:ring-1 hover:ring-blue-400/50 transition-all"
                     >
-                      <div>
-                        <div className="text-xs sm:text-sm font-extrabold">
-                          {spec.emoji} {spec.rankName}{' '}
-                          {spec.tenureMonths > 0 && (
-                            <span className="text-[11px] font-normal text-[var(--ink-secondary)]">
-                              ({spec.tenureMonths} mo tenure)
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[var(--ink-secondary)]">
-                          {rec?.earnedDateIso ? `BOR Earned: ${rec.earnedDateIso}` : 'No BOR date yet'}
-                          {rec?.awardedDateIso ? ` · COH Awarded: ${rec.awardedDateIso}` : ''}
+                      <div className="flex items-center gap-3 min-w-0">
+                        {rPhoto && (
+                          <img
+                            src={rPhoto}
+                            alt={`${profile.displayName} ${spec.rankName}`}
+                            className="w-11 h-11 rounded-xl object-cover border border-[var(--border-subtle)] shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-bold truncate">
+                            {spec.emoji} {spec.rankName}{' '}
+                            {spec.tenureMonths > 0 && (
+                              <span className="text-[11px] font-normal text-[var(--ink-secondary)]">
+                                ({spec.tenureMonths} mo)
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[var(--ink-secondary)] truncate">
+                            {rec?.earnedDateIso ? `BOR: ${rec.earnedDateIso}` : 'No BOR date yet'}
+                            {rec?.awardedDateIso ? ` · COH: ${rec.awardedDateIso}` : ''}
+                            {rPhoto ? ' · Photo attached' : ''}
+                          </div>
                         </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingRankId(spec.rankId)
-                          setRankStatusDraft(rec?.status || 'EARNED')
-                          setRankSmcDraft(rec?.smcDateIso || '')
-                          setRankEarnedDraft(rec?.earnedDateIso || today)
-                          setRankAwardedDraft(rec?.awardedDateIso || '')
-                          setRankNotesDraft(rec?.notes || '')
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openRankEditor()
                         }}
-                        className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                        className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${
                           st === 'AWARDED'
-                            ? 'bg-emerald-500 text-forest-950'
+                            ? 'bg-emerald-600 text-white'
                             : st === 'EARNED'
-                              ? 'bg-gold-500 text-forest-950'
+                              ? 'bg-blue-600 text-white'
                               : 'bg-[var(--surface-card)] border border-[var(--border-subtle)]'
                         }`}
                       >
@@ -1223,87 +1251,144 @@ export function ScoutbookPlusYouthWebCard({
                 })}
               </div>
 
-              {editingRankId && (
-                <div className="rounded-2xl border border-gold-500/40 bg-[var(--surface-card)] p-4 space-y-3">
-                  <div className="text-xs font-extrabold">
-                    Editing {RANK_SPECS.find((s) => s.rankId === editingRankId)?.rankName} Dates for {profile.displayName}
+              {editingRankId && (() => {
+                const activeRankPhotoKey = rankPhotoKey(profile.scoutKey, editingRankId)
+                const activeRankPhoto = rankPhotosMap[activeRankPhotoKey]
+                const editingRankName = RANK_SPECS.find((s) => s.rankId === editingRankId)?.rankName || editingRankId
+                return (
+                  <div className="rounded-2xl border border-blue-500/35 bg-[var(--surface-card)] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-xs font-bold">
+                        {editingRankName} · {profile.displayName}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-semibold cursor-pointer">
+                          <Camera className="w-3.5 h-3.5" />
+                          {activeRankPhoto ? 'Change Photo' : 'Attach Rank / COH Photo'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0]
+                              if (!file) return
+                              const uri = await compressImageFileToDataUri(file, 800, 0.78)
+                              const nextJson = setKeyedPhoto(
+                                settings.v91YouthRankPhotosJson,
+                                activeRankPhotoKey,
+                                uri
+                              )
+                              await onSaveSettings({ v91YouthRankPhotosJson: nextJson })
+                              e.target.value = ''
+                            }}
+                          />
+                        </label>
+                        {activeRankPhoto && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextJson = setKeyedPhoto(
+                                settings.v91YouthRankPhotosJson,
+                                activeRankPhotoKey,
+                                ''
+                              )
+                              await onSaveSettings({ v91YouthRankPhotosJson: nextJson })
+                            }}
+                            className="px-2.5 py-1.5 rounded-full text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          >
+                            Remove Photo
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {activeRankPhoto && (
+                      <div className="rounded-2xl overflow-hidden border border-[var(--border-subtle)] max-h-56 bg-[var(--surface-muted)]">
+                        <img
+                          src={activeRankPhoto}
+                          alt={`${profile.displayName} ${editingRankName} milestone`}
+                          className="w-full max-h-56 object-cover"
+                        />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                      <select
+                        value={rankStatusDraft}
+                        onChange={(e) => setRankStatusDraft(e.target.value as WebYouthRankRecord['status'])}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs font-semibold"
+                      >
+                        <option value="IN_PROGRESS">Working / In Progress</option>
+                        <option value="EARNED">Completed (BOR Passed)</option>
+                        <option value="AWARDED">Awarded at Court of Honor</option>
+                        <option value="NOT_STARTED">Clear / Not Started</option>
+                      </select>
+                      <input
+                        type="date"
+                        value={rankSmcDraft}
+                        onChange={(e) => setRankSmcDraft(e.target.value)}
+                        title="Scoutmaster Conference Date"
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={rankEarnedDraft}
+                        onChange={(e) => setRankEarnedDraft(e.target.value)}
+                        title="Board of Review Earned Date"
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                      />
+                      <input
+                        type="date"
+                        value={rankAwardedDraft}
+                        onChange={(e) => setRankAwardedDraft(e.target.value)}
+                        title="Court of Honor Awarded Date"
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={rankNotesDraft}
+                        onChange={(e) => setRankNotesDraft(e.target.value)}
+                        placeholder="Board notes / unit..."
+                        className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const others = profile.ranks.filter((r) => r.rankId !== editingRankId)
+                          const nextRanks =
+                            rankStatusDraft === 'NOT_STARTED'
+                              ? others
+                              : [
+                                  ...others,
+                                  {
+                                    rankId: editingRankId,
+                                    status: rankStatusDraft,
+                                    smcDateIso: rankSmcDraft,
+                                    earnedDateIso: rankEarnedDraft,
+                                    awardedDateIso: rankAwardedDraft,
+                                    notes: rankNotesDraft.trim(),
+                                  },
+                                ]
+                          await saveProfile({ ...profile, ranks: nextRanks })
+                          setEditingRankId(null)
+                        }}
+                        className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold"
+                      >
+                        Save Rank
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingRankId(null)}
+                        className="px-3 py-2 rounded-xl text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                    <select
-                      value={rankStatusDraft}
-                      onChange={(e) => setRankStatusDraft(e.target.value as WebYouthRankRecord['status'])}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs font-bold"
-                    >
-                      <option value="IN_PROGRESS">Working / In Progress</option>
-                      <option value="EARNED">Completed (BOR Passed)</option>
-                      <option value="AWARDED">Awarded at Court of Honor</option>
-                      <option value="NOT_STARTED">Clear / Not Started</option>
-                    </select>
-                    <input
-                      type="date"
-                      value={rankSmcDraft}
-                      onChange={(e) => setRankSmcDraft(e.target.value)}
-                      title="Scoutmaster Conference Date"
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="date"
-                      value={rankEarnedDraft}
-                      onChange={(e) => setRankEarnedDraft(e.target.value)}
-                      title="Board of Review Earned Date"
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="date"
-                      value={rankAwardedDraft}
-                      onChange={(e) => setRankAwardedDraft(e.target.value)}
-                      title="Court of Honor Awarded Date"
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={rankNotesDraft}
-                      onChange={(e) => setRankNotesDraft(e.target.value)}
-                      placeholder="Board notes / unit..."
-                      className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const others = profile.ranks.filter((r) => r.rankId !== editingRankId)
-                        const nextRanks =
-                          rankStatusDraft === 'NOT_STARTED'
-                            ? others
-                            : [
-                                ...others,
-                                {
-                                  rankId: editingRankId,
-                                  status: rankStatusDraft,
-                                  smcDateIso: rankSmcDraft,
-                                  earnedDateIso: rankEarnedDraft,
-                                  awardedDateIso: rankAwardedDraft,
-                                  notes: rankNotesDraft.trim(),
-                                },
-                              ]
-                        await saveProfile({ ...profile, ranks: nextRanks })
-                        setEditingRankId(null)
-                      }}
-                      className="px-4 py-2 rounded-xl bg-forest-800 text-white text-xs font-extrabold"
-                    >
-                      Save Rank
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingRankId(null)}
-                      className="px-3 py-2 rounded-xl text-xs font-bold"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
+                )
+              })()}
             </div>
           )}
 

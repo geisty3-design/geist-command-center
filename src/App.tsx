@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
+  Camera,
   Car,
   Check,
   ChevronRight,
   Clock,
   Compass,
   Edit3,
+  EyeOff,
   Gamepad2,
   Grid,
   Home,
+  List,
   Moon,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   Share2,
   Smartphone,
   Square,
@@ -40,6 +44,14 @@ import {
   decodeCoCaptainSyncPayload,
 } from './components/Version42CoCaptainSuite'
 import { isCouncilEventInPurview, isGoogleCalendarEventInPurview } from './utils/calendarPurview'
+import {
+  compressImageFileToDataUri,
+  normalizeHomeBannerMode,
+  parseKeyedPhotoMap,
+  resolveHomeDayNightScene,
+  resolvePs5PosterPalette,
+  setKeyedPhoto,
+} from './utils/cleanPhotos'
 import {
   DEFAULT_HOURLY_RATE_USD,
   DEFAULT_RATE_PER_MILE,
@@ -413,6 +425,9 @@ export default function App() {
   const [showAddScout, setShowAddScout] = useState(false)
   const [psFilter, setPsFilter] = useState<'ALL' | 'PLAYING' | 'DONE'>('ALL')
   const [newGameTitle, setNewGameTitle] = useState('')
+  const [showBannerCustomize, setShowBannerCustomize] = useState(false)
+  const [editingPsGame, setEditingPsGame] = useState<Ps5WebGame | null>(null)
+  const [quickRefreshing, setQuickRefreshing] = useState(false)
 
   const today = todayIso()
 
@@ -591,7 +606,26 @@ export default function App() {
 
   const psGames = parsePs5Library(data.settings.v66PlayStationLibraryJson)
   const kia2023 = data.vehicles.find((v) => v.id === 'kia-2023') || data.vehicles[0]
+  const kia2016 = data.vehicles.find((v) => v.id === 'kia-2016')
   const kiaCompliance = parseKia2023Compliance(data.settings.v53PaKiaCompliance)
+  const homeBannerMode = normalizeHomeBannerMode(data.settings.v91HomeBannerMode)
+  const homeCustomPhoto = (data.settings.v91HomeCustomPhotoDataUri || '').trim()
+  const homeScene = resolveHomeDayNightScene(new Date().getHours(), Boolean(todayShift || activeEntry))
+  const vehiclePhotosMap = parseKeyedPhotoMap(data.settings.v91VehiclePhotosJson)
+  const psCustomCoversMap = parseKeyedPhotoMap(data.settings.v91Ps5CustomCoversJson)
+  const isPsPosterGrid = (data.settings.v91Ps5ViewMode || 'GRID').toUpperCase() !== 'LIST'
+
+  const handleQuickRefresh = async () => {
+    setQuickRefreshing(true)
+    try {
+      const fresh = await api.bootstrap()
+      setData(fresh)
+      await refreshAllGoogleServices(googleAccounts)
+    } finally {
+      window.setTimeout(() => setQuickRefreshing(false), 350)
+    }
+  }
+
   const completedScoutDates: Record<string, string> = (() => {
     try {
       return data.settings.mbScoutCompletedDatesJson ? JSON.parse(data.settings.mbScoutCompletedDatesJson) : {}
@@ -618,7 +652,15 @@ export default function App() {
             </p>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleQuickRefresh()}
+              className="p-2.5 rounded-full hover:bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
+              title="Refresh schedule & sync"
+            >
+              <RefreshCw className={`w-4 h-4 ${quickRefreshing || googleSyncing ? 'animate-spin text-blue-600' : ''}`} />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -660,25 +702,130 @@ export default function App() {
         {/* ================================================================ */}
         {tab === 'home' && (
           <>
-            {/* Quick Time Clock Card */}
+            {/* Wave 16: Optional Subtle Rounded Day/Night Scenic or Custom Family Photo Banner */}
+            {homeBannerMode !== 'HIDDEN' && (
+              <section className="relative h-36 rounded-3xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--surface-muted)]">
+                <img
+                  src={
+                    homeBannerMode === 'CUSTOM_PHOTO' && homeCustomPhoto
+                      ? homeCustomPhoto
+                      : homeScene.mediaUrl
+                  }
+                  alt={homeBannerMode === 'CUSTOM_PHOTO' && homeCustomPhoto ? 'Family banner' : homeScene.caption}
+                  className="w-full h-full object-cover transition-opacity duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
+                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                  <div>
+                    <p className="text-white text-sm font-semibold drop-shadow-xs">
+                      {homeBannerMode === 'CUSTOM_PHOTO' && homeCustomPhoto
+                        ? 'Geist Family'
+                        : homeScene.caption}
+                    </p>
+                    <p className="text-white/80 text-xs drop-shadow-xs">
+                      {todayShift
+                        ? `${clinicMap.get(todayShift.clinic_id)?.name || todayShift.clinic_id} · ${formatTime12h(todayShift.start_time)}`
+                        : 'Birdsboro, PA'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowBannerCustomize((v) => !v)}
+                    className="p-2 rounded-full bg-black/40 hover:bg-black/60 text-white backdrop-blur-xs transition-colors"
+                    title="Customize or hide photo header"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {showBannerCustomize && (
+              <section className="surface-card rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold">Home Photo Header</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowBannerCustomize(false)}
+                    className="text-xs text-blue-600 dark:text-blue-400 font-semibold"
+                  >
+                    Done
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveSettings({ v91HomeBannerMode: 'AUTO_DAY_NIGHT' })}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
+                      homeBannerMode === 'AUTO_DAY_NIGHT'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    Day / Night Scenic
+                  </button>
+                  <label className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--surface-muted)] hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer inline-flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5" />
+                    Choose Family Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                        await handleSaveSettings({
+                          v91HomeCustomPhotoDataUri: uri,
+                          v91HomeBannerMode: 'CUSTOM_PHOTO',
+                        })
+                        setShowBannerCustomize(false)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await handleSaveSettings({ v91HomeBannerMode: 'HIDDEN' })
+                      setShowBannerCustomize(false)
+                    }}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--surface-muted)] text-[var(--ink-secondary)] inline-flex items-center gap-1.5"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    Hide Banner
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* Quick Time Clock Card with Smooth Animated State Transitions */}
             <section
-              className={`rounded-3xl p-5 border ${
+              className={`rounded-3xl p-5 border transition-all duration-300 ease-out ${
                 activeEntry
-                  ? 'bg-blue-50 border-blue-200 dark:bg-blue-950/50 dark:border-blue-800'
+                  ? isTimeEntryOnBreak(activeEntry)
+                    ? 'bg-amber-50/80 border-amber-200 dark:bg-amber-950/35 dark:border-amber-800'
+                    : 'bg-blue-50 border-blue-200 dark:bg-blue-950/50 dark:border-blue-800'
                   : 'surface-card'
               }`}
             >
               {activeEntry ? (
-                <div className="space-y-4">
+                <div className="space-y-4 transition-all duration-300">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                      <p
+                        className={`text-xs font-semibold ${
+                          isTimeEntryOnBreak(activeEntry)
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-blue-700 dark:text-blue-300'
+                        }`}
+                      >
                         {isTimeEntryOnBreak(activeEntry) ? 'On Break' : 'Clocked In'} ·{' '}
                         {activeEntry.clinic_id === 'admin'
                           ? 'Admin / Training'
                           : clinicMap.get(activeEntry.clinic_id)?.name || activeEntry.clinic_id}
                       </p>
-                      <p className="text-3xl font-bold font-mono mt-1">
+                      <p className="text-3xl font-bold font-mono mt-1 tracking-tight">
                         {formatHhMmSs(netWorkedSeconds(activeEntry, nowMs))}
                       </p>
                     </div>
@@ -697,7 +844,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => void handleToggleBreak(activeEntry)}
-                      className="py-3 px-4 rounded-full font-semibold text-sm bg-white/80 dark:bg-slate-800 border border-[var(--border-subtle)] flex items-center justify-center gap-2"
+                      className="py-3 px-4 rounded-full font-semibold text-sm bg-white/80 dark:bg-slate-800 border border-[var(--border-subtle)] flex items-center justify-center gap-2 transition-colors"
                     >
                       <Pause className="w-4 h-4" />
                       {isTimeEntryOnBreak(activeEntry) ? 'End Break' : 'Break'}
@@ -705,7 +852,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => void handleClockOut(activeEntry)}
-                      className="py-3 px-4 rounded-full font-semibold text-sm bg-blue-600 text-white flex items-center justify-center gap-2"
+                      className="py-3 px-4 rounded-full font-semibold text-sm bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-2 transition-colors"
                     >
                       <Square className="w-4 h-4" />
                       Clock Out
@@ -713,7 +860,7 @@ export default function App() {
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-4 transition-all duration-300">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-semibold">Time Clock</h2>
@@ -1531,74 +1678,157 @@ export default function App() {
             />
 
             {moreSection === 'kia' && kia2023 && (
-              <div className="surface-card rounded-3xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-lg font-bold">{kia2023.name}</h2>
-                    <p className="text-xs text-[var(--ink-secondary)]">
-                      {kia2023.odometer > 0 ? `${kia2023.odometer.toLocaleString()} mi odometer` : 'Tap Edit to set odometer'}
-                    </p>
+              <div className="space-y-4">
+                <div className="surface-card rounded-3xl p-5 space-y-4">
+                  {/* Wave 16: Real 2023 Kia Soul Photo Header */}
+                  <div className="relative h-40 rounded-2xl overflow-hidden bg-[var(--surface-muted)] border border-[var(--border-subtle)]">
+                    <img
+                      src={vehiclePhotosMap[kia2023.id] || './media/photo_kia_soul.jpg'}
+                      alt={kia2023.name}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+                    <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-xs cursor-pointer">
+                        <Camera className="w-3.5 h-3.5" />
+                        {vehiclePhotosMap[kia2023.id] ? 'Change Photo' : 'Add Car Photo'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 900, 0.8)
+                            const nextJson = setKeyedPhoto(data.settings.v91VehiclePhotosJson, kia2023.id, uri)
+                            await handleSaveSettings({ v91VehiclePhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      {vehiclePhotosMap[kia2023.id] && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextJson = setKeyedPhoto(data.settings.v91VehiclePhotosJson, kia2023.id, '')
+                            await handleSaveSettings({ v91VehiclePhotosJson: nextJson })
+                          }}
+                          className="px-2.5 py-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-xs"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowKiaEdit(!showKiaEdit)}
-                    className="px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border-subtle)] flex items-center gap-1.5"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    {showKiaEdit ? 'Close' : 'Edit'}
-                  </button>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-lg font-bold">{kia2023.name}</h2>
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        {kia2023.odometer > 0 ? `${kia2023.odometer.toLocaleString()} mi odometer` : 'Tap Edit to set odometer'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowKiaEdit(!showKiaEdit)}
+                      className="px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border-subtle)] flex items-center gap-1.5"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      {showKiaEdit ? 'Close' : 'Edit'}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5 text-sm border-t border-[var(--border-subtle)] pt-3">
+                    <div>
+                      <p className="text-xs text-[var(--ink-secondary)]">Next Grease &amp; Oil Change</p>
+                      <p className="font-medium">
+                        {(kia2023.last_oil_odometer + kia2023.oil_interval_miles).toLocaleString()} mi (every{' '}
+                        {kia2023.oil_interval_miles.toLocaleString()} mi)
+                        {kiaCompliance.nextGreaseOilDueDateIso ? ` · Due ${kiaCompliance.nextGreaseOilDueDateIso}` : ''}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-[var(--ink-secondary)]">PA Inspection &amp; Emissions</p>
+                      <p className="font-medium">{kiaCompliance.inspectionDueYm}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-[var(--ink-secondary)]">PA Registration</p>
+                      <p className="font-medium">
+                        {kiaCompliance.regValidFromIso} to {kiaCompliance.regExpiresIso}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-[var(--ink-secondary)]">Insurance</p>
+                      <p className="font-medium">
+                        {kiaCompliance.insuranceCarrierCycle} · 6-Mo {kiaCompliance.insuranceEffectiveIso} to{' '}
+                        {kiaCompliance.insuranceSixMonthExpiresIso}
+                      </p>
+                    </div>
+                  </div>
+
+                  {showKiaEdit && (
+                    <KiaComplianceQuickEditor
+                      odometer={kia2023.odometer}
+                      nextOilOdo={kia2023.last_oil_odometer + kia2023.oil_interval_miles}
+                      oilInterval={kia2023.oil_interval_miles}
+                      compliance={kiaCompliance}
+                      onSave={async (nextOdo, nextOilOdo, interval, nextComp) => {
+                        const updVeh = await api.updateVehicle(kia2023.id, {
+                          odometer: nextOdo,
+                          oil_interval_miles: interval,
+                          last_oil_odometer: Math.max(0, nextOilOdo - interval),
+                          inspection_due: nextComp.inspectionDueYm,
+                        })
+                        await handleSaveSettings({
+                          v53PaKiaCompliance: encodeKia2023Compliance(nextComp),
+                        })
+                        setData((p) =>
+                          p ? { ...p, vehicles: p.vehicles.map((v) => (v.id === kia2023.id ? updVeh : v)) } : p
+                        )
+                        setShowKiaEdit(false)
+                      }}
+                    />
+                  )}
                 </div>
 
-                <div className="space-y-2.5 text-sm border-t border-[var(--border-subtle)] pt-3">
-                  <div>
-                    <p className="text-xs text-[var(--ink-secondary)]">Next Grease &amp; Oil Change</p>
-                    <p className="font-medium">
-                      {(kia2023.last_oil_odometer + kia2023.oil_interval_miles).toLocaleString()} mi (every{' '}
-                      {kia2023.oil_interval_miles.toLocaleString()} mi)
-                      {kiaCompliance.nextGreaseOilDueDateIso ? ` · Due ${kiaCompliance.nextGreaseOilDueDateIso}` : ''}
-                    </p>
+                {/* Alyssa's 2016 Kia Soul Card with Real Car Photo Support */}
+                {kia2016 && (
+                  <div className="surface-card rounded-3xl p-5 space-y-3">
+                    {vehiclePhotosMap[kia2016.id] && (
+                      <div className="relative h-36 rounded-2xl overflow-hidden bg-[var(--surface-muted)] border border-[var(--border-subtle)]">
+                        <img
+                          src={vehiclePhotosMap[kia2016.id]}
+                          alt={kia2016.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold">{kia2016.name}</h3>
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          {kia2016.odometer > 0 ? `${kia2016.odometer.toLocaleString()} mi odometer` : 'Alyssa’s Kia Soul'}
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-xs font-semibold cursor-pointer">
+                        <Camera className="w-3.5 h-3.5" />
+                        {vehiclePhotosMap[kia2016.id] ? 'Change Photo' : 'Add Photo'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0]
+                            if (!file) return
+                            const uri = await compressImageFileToDataUri(file, 900, 0.8)
+                            const nextJson = setKeyedPhoto(data.settings.v91VehiclePhotosJson, kia2016.id, uri)
+                            await handleSaveSettings({ v91VehiclePhotosJson: nextJson })
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-[var(--ink-secondary)]">PA Inspection &amp; Emissions</p>
-                    <p className="font-medium">{kiaCompliance.inspectionDueYm}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ink-secondary)]">PA Registration</p>
-                    <p className="font-medium">
-                      {kiaCompliance.regValidFromIso} to {kiaCompliance.regExpiresIso}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-[var(--ink-secondary)]">Insurance</p>
-                    <p className="font-medium">
-                      {kiaCompliance.insuranceCarrierCycle} · 6-Mo {kiaCompliance.insuranceEffectiveIso} to{' '}
-                      {kiaCompliance.insuranceSixMonthExpiresIso}
-                    </p>
-                  </div>
-                </div>
-
-                {showKiaEdit && (
-                  <KiaComplianceQuickEditor
-                    odometer={kia2023.odometer}
-                    nextOilOdo={kia2023.last_oil_odometer + kia2023.oil_interval_miles}
-                    oilInterval={kia2023.oil_interval_miles}
-                    compliance={kiaCompliance}
-                    onSave={async (nextOdo, nextOilOdo, interval, nextComp) => {
-                      const updVeh = await api.updateVehicle(kia2023.id, {
-                        odometer: nextOdo,
-                        oil_interval_miles: interval,
-                        last_oil_odometer: Math.max(0, nextOilOdo - interval),
-                        inspection_due: nextComp.inspectionDueYm,
-                      })
-                      await handleSaveSettings({
-                        v53PaKiaCompliance: encodeKia2023Compliance(nextComp),
-                      })
-                      setData((p) =>
-                        p ? { ...p, vehicles: p.vehicles.map((v) => (v.id === kia2023.id ? updVeh : v)) } : p
-                      )
-                      setShowKiaEdit(false)
-                    }}
-                  />
                 )}
               </div>
             )}
@@ -1676,6 +1906,19 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+
+                  {/* Wave 16: 2-Column Visual Poster Grid <-> List Toggle */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleSaveSettings({ v91Ps5ViewMode: isPsPosterGrid ? 'LIST' : 'GRID' })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border-subtle)]"
+                    title={isPsPosterGrid ? 'Switch to List View' : 'Switch to Cover Grid'}
+                  >
+                    {isPsPosterGrid ? <List className="w-3.5 h-3.5" /> : <Grid className="w-3.5 h-3.5" />}
+                    {isPsPosterGrid ? 'List' : 'Covers'}
+                  </button>
                 </div>
 
                 <form
@@ -1708,28 +1951,124 @@ export default function App() {
                   </button>
                 </form>
 
-                {psGames
-                  .filter((g) => {
+                {(() => {
+                  const filteredPs = psGames.filter((g) => {
                     if (psFilter === 'PLAYING') return g.playStatus === 'Now Playing' || g.playStatus === 'In Rotation'
                     if (psFilter === 'DONE') return g.playStatus.includes('Completed') || g.playStatus.includes('Platinum') || g.platinumEarned
                     return true
                   })
-                  .map((g) => (
+
+                  if (isPsPosterGrid) {
+                    return (
+                      <div className="grid grid-cols-2 gap-3">
+                        {filteredPs.map((g) => {
+                          const coverUri = psCustomCoversMap[g.id]
+                          const pal = resolvePs5PosterPalette(g.id, g.title)
+                          return (
+                            <div
+                              key={g.id}
+                              onClick={() => setEditingPsGame(g)}
+                              className="surface-card rounded-2xl overflow-hidden border border-[var(--border-subtle)] hover:border-blue-400 transition-colors cursor-pointer flex flex-col"
+                            >
+                              <div
+                                className="relative h-28 w-full flex flex-col justify-between p-3 overflow-hidden"
+                                style={
+                                  coverUri
+                                    ? undefined
+                                    : { background: `linear-gradient(145deg, ${pal.topHex}, ${pal.bottomHex})` }
+                                }
+                              >
+                                {coverUri ? (
+                                  <>
+                                    <img src={coverUri} alt={g.title} className="absolute inset-0 w-full h-full object-cover" />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                                  </>
+                                ) : null}
+                                <div className="relative flex items-center justify-between gap-1">
+                                  <span
+                                    className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-black/35 backdrop-blur-xs"
+                                    style={{ color: coverUri ? '#FFFFFF' : pal.accentHex }}
+                                  >
+                                    {pal.shortBadge}
+                                  </span>
+                                  {g.platinumEarned && <span className="text-xs">🏆</span>}
+                                </div>
+                                {!coverUri && (
+                                  <div
+                                    className="relative text-2xl font-black tracking-tight opacity-90"
+                                    style={{ color: pal.accentHex }}
+                                  >
+                                    {pal.monogram}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-semibold leading-snug line-clamp-2">{g.title}</p>
+                                  {g.currentObjectiveNote && (
+                                    <p className="text-xs text-[var(--ink-secondary)] truncate mt-0.5">
+                                      {g.currentObjectiveNote}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between gap-1 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={async (e) => {
+                                      e.stopPropagation()
+                                      const nextStatus =
+                                        PS_STATUSES[(PS_STATUSES.indexOf(g.playStatus) + 1) % PS_STATUSES.length]
+                                      const next = psGames.map((x) =>
+                                        x.id === g.id ? { ...x, playStatus: nextStatus } : x
+                                      )
+                                      await handleSaveSettings({ v66PlayStationLibraryJson: JSON.stringify(next) })
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                      g.playStatus === 'Now Playing'
+                                        ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                                        : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                                    }`}
+                                  >
+                                    {g.playStatus}
+                                  </button>
+                                  <span className="text-[11px] text-[var(--ink-secondary)]">Cover / Notes</span>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  }
+
+                  return filteredPs.map((g) => (
                     <div
                       key={g.id}
-                      className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3"
+                      onClick={() => setEditingPsGame(g)}
+                      className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-blue-400 transition-colors"
                     >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">
-                          {g.title} {g.platinumEarned ? '🏆' : ''}
-                        </p>
-                        {g.currentObjectiveNote && (
-                          <p className="text-xs text-[var(--ink-secondary)] truncate">{g.currentObjectiveNote}</p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        {psCustomCoversMap[g.id] && (
+                          <img
+                            src={psCustomCoversMap[g.id]}
+                            alt={g.title}
+                            className="w-11 h-11 rounded-xl object-cover shrink-0 border border-[var(--border-subtle)]"
+                          />
                         )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">
+                            {g.title} {g.platinumEarned ? '🏆' : ''}
+                          </p>
+                          {g.currentObjectiveNote && (
+                            <p className="text-xs text-[var(--ink-secondary)] truncate">{g.currentObjectiveNote}</p>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation()
                           const nextStatus =
                             PS_STATUSES[(PS_STATUSES.indexOf(g.playStatus) + 1) % PS_STATUSES.length]
                           const next = psGames.map((x) => (x.id === g.id ? { ...x, playStatus: nextStatus } : x))
@@ -1744,12 +2083,72 @@ export default function App() {
                         {g.playStatus}
                       </button>
                     </div>
-                  ))}
+                  ))
+                })()}
               </div>
             )}
 
             {moreSection === 'settings' && (
               <div className="space-y-3">
+                {/* Appearance · Home Photo Header */}
+                <div className="surface-card rounded-2xl p-4 space-y-2.5">
+                  <div>
+                    <p className="text-sm font-semibold">Home Photo Header</p>
+                    <p className="text-xs text-[var(--ink-secondary)]">
+                      Subtle morning, daylight &amp; evening scenic photo or your own family photo on Home
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveSettings({ v91HomeBannerMode: 'AUTO_DAY_NIGHT' })}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
+                        homeBannerMode === 'AUTO_DAY_NIGHT'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      Day / Night Scenic
+                    </button>
+                    <label
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
+                        homeBannerMode === 'CUSTOM_PHOTO'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      Custom Family Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0]
+                          if (!file) return
+                          const uri = await compressImageFileToDataUri(file, 960, 0.8)
+                          await handleSaveSettings({
+                            v91HomeCustomPhotoDataUri: uri,
+                            v91HomeBannerMode: 'CUSTOM_PHOTO',
+                          })
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveSettings({ v91HomeBannerMode: 'HIDDEN' })}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
+                        homeBannerMode === 'HIDDEN'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      Hidden
+                    </button>
+                  </div>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setShowGoogleHub(true)}
@@ -1887,6 +2286,33 @@ export default function App() {
             })
             setData((p) => (p ? { ...p, scoutProgress: [created, ...p.scoutProgress] } : p))
             setShowAddScout(false)
+          }}
+        />
+      )}
+
+      {/* PlayStation Game Detail & Cover Art Modal */}
+      {editingPsGame && (
+        <Ps5GameDetailModal
+          game={editingPsGame}
+          customCoverUri={psCustomCoversMap[editingPsGame.id]}
+          onClose={() => setEditingPsGame(null)}
+          onChangeCover={async (uri) => {
+            const nextCovers = setKeyedPhoto(data.settings.v91Ps5CustomCoversJson, editingPsGame.id, uri)
+            await handleSaveSettings({ v91Ps5CustomCoversJson: nextCovers })
+          }}
+          onSave={async (updated) => {
+            const next = psGames.map((x) => (x.id === updated.id ? updated : x))
+            await handleSaveSettings({ v66PlayStationLibraryJson: JSON.stringify(next) })
+            setEditingPsGame(null)
+          }}
+          onDelete={async () => {
+            const next = psGames.filter((x) => x.id !== editingPsGame.id)
+            const nextCovers = setKeyedPhoto(data.settings.v91Ps5CustomCoversJson, editingPsGame.id, '')
+            await handleSaveSettings({
+              v66PlayStationLibraryJson: JSON.stringify(next),
+              v91Ps5CustomCoversJson: nextCovers,
+            })
+            setEditingPsGame(null)
           }}
         />
       )}
@@ -2384,3 +2810,150 @@ function AddScoutModal({
     </div>
   )
 }
+
+function Ps5GameDetailModal({
+  game,
+  customCoverUri,
+  onClose,
+  onChangeCover,
+  onSave,
+  onDelete,
+}: {
+  game: Ps5WebGame
+  customCoverUri?: string
+  onClose: () => void
+  onChangeCover: (dataUri: string) => Promise<void>
+  onSave: (updated: Ps5WebGame) => Promise<void>
+  onDelete: () => Promise<void>
+}) {
+  const [title, setTitle] = useState(game.title)
+  const [status, setStatus] = useState(game.playStatus)
+  const [note, setNote] = useState(game.currentObjectiveNote)
+  const [plat, setPlat] = useState(game.platinumEarned)
+  const pal = resolvePs5PosterPalette(game.id, title)
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="surface-card rounded-3xl p-6 w-full max-w-md space-y-4">
+        <div
+          className="relative h-36 rounded-2xl overflow-hidden border border-[var(--border-subtle)] flex flex-col justify-between p-3.5"
+          style={
+            customCoverUri
+              ? undefined
+              : { background: `linear-gradient(145deg, ${pal.topHex}, ${pal.bottomHex})` }
+          }
+        >
+          {customCoverUri && (
+            <>
+              <img src={customCoverUri} alt={title} className="absolute inset-0 w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+            </>
+          )}
+          <div className="relative flex items-center justify-between gap-2">
+            <span
+              className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-xs"
+              style={{ color: customCoverUri ? '#FFFFFF' : pal.accentHex }}
+            >
+              {pal.shortBadge}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold backdrop-blur-xs cursor-pointer">
+                <Camera className="w-3.5 h-3.5" />
+                {customCoverUri ? 'Change Cover' : 'Add Cover / Shot'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const uri = await compressImageFileToDataUri(file, 780, 0.8)
+                    await onChangeCover(uri)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              {customCoverUri && (
+                <button
+                  type="button"
+                  onClick={() => void onChangeCover('')}
+                  className="px-2.5 py-1 rounded-full bg-black/55 hover:bg-black/75 text-white text-xs font-semibold"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+          {!customCoverUri && (
+            <div className="relative text-3xl font-black" style={{ color: pal.accentHex }}>
+              {pal.monogram}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Game Title"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm font-semibold"
+          />
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
+          >
+            {PS_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Current dynasty / franchise / story note..."
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border-subtle)] text-sm"
+          />
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={plat}
+              onChange={(e) => setPlat(e.target.checked)}
+              className="w-4 h-4 rounded accent-blue-600"
+            />
+            <span>Platinum Trophy Earned 🏆</span>
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between pt-2">
+          <button type="button" onClick={() => void onDelete()} className="text-xs font-semibold text-red-600">
+            Remove Game
+          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-full text-sm">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                title.trim() &&
+                void onSave({
+                  ...game,
+                  title: title.trim(),
+                  playStatus: status,
+                  currentObjectiveNote: note.trim(),
+                  platinumEarned: plat,
+                })
+              }
+              className="px-5 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
