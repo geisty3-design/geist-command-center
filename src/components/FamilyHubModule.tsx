@@ -91,6 +91,10 @@ import {
   SharedPantryParLevelWebCard,
 } from './Version74FlagshipSuite'
 import {
+  CoCaptainSyncV2AndRoleDashboardsWebCard,
+  type FamilyRoleDashboardId,
+} from './Version80FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -312,6 +316,28 @@ export function FamilyHubModule({
         settings={settings}
         isVaultOwner={Boolean(activeProfile?.isVaultOwner)}
         onSaveSettings={onSaveSettings}
+      />
+
+      {/* v8.0.0 Major Upgrade #2: Family Co-Captain 2.0 Diff Merge Banner & Role-Tailored Home Dashboards */}
+      <CoCaptainSyncV2AndRoleDashboardsWebCard
+        bootstrapData={bootstrapData}
+        items={items}
+        settings={settings}
+        defaultRole={
+          (activeProfile.id === 'you' ? 'alyssa' : activeProfile.id) as FamilyRoleDashboardId
+        }
+        onSaveSettings={onSaveSettings}
+        onApplyCoCaptainSync={onApplyCoCaptainSync}
+        onCreateDonnaRequest={async (title) => {
+          await onCreateItem({
+            lane: 'donna',
+            item_type: 'task',
+            title,
+            subtag: 'Errand / Ride',
+            due_date: todayIso(),
+            notes: 'Added from Mom Donna Role Dashboard',
+          })
+        }}
       />
 
       {/* Clean 4-Pill Family Sub-Sections so Family never feels cluttered */}

@@ -33,6 +33,7 @@ import {
   OpenWorldCollectibleDistrictWebCard,
   WatchDogsDedSecAndPhillyFranchiseWebCard,
 } from './Version74FlagshipSuite'
+import { PlayStationCoachClipboardV2WebCard } from './Version80FlagshipSuite'
 import { isTimeEntryActive, todayIso } from '../utils/date'
 
 // ============================================================================
@@ -431,7 +432,7 @@ export function PlayStationHubWebSection({
   onSaveGame: (id: string, patch: Partial<DowntimeGame>) => Promise<void>
 }) {
   const [subTab, setSubTab] = useState<
-    'cfb_madden' | 'career' | 'worlds' | 'shelf' | 'h2h_clock' | 'trophies'
+    'cfb_madden' | 'clipboard' | 'career' | 'worlds' | 'shelf' | 'h2h_clock' | 'trophies'
   >('cfb_madden')
   const [gameEdits, setGameEdits] = useState<Record<string, Partial<DowntimeGame>>>({})
   const [savedGameId, setSavedGameId] = useState<string | null>(null)
@@ -620,11 +621,12 @@ export function PlayStationHubWebSection({
           </p>
         </div>
 
-        {/* 6 Clean Sub-Pills (v7.0 Career Studio + v7.4 Worlds, Parks, DedSec & Philly Big-3) */}
+        {/* 7 Clean Sub-Pills (v8.0 Clipboard 2.0 + v7.0 Career Studio + v7.4 Worlds, Parks, DedSec & Philly Big-3) */}
         <div className="inline-flex p-1 rounded-2xl bg-black/35 border border-white/15 flex-wrap gap-1">
           {(
             [
               ['cfb_madden', '🏈 CFB 27 & Madden 27'],
+              ['clipboard', '📋 Clipboard 2.0'],
               ['career', '⭐ Career & Philly'],
               ['worlds', '🗺️ Worlds & Parks'],
               ['shelf', `🎮 PS5 Shelf (${ps5Library.length})`],
@@ -647,6 +649,13 @@ export function PlayStationHubWebSection({
           ))}
         </div>
       </div>
+
+      {/* SUB-TAB: COACH'S CLIPBOARD 2.0 — 4-AUDIBLE TREE DESIGNER & PLAYOFF BRACKET (v8.0.0 Major #2) */}
+      {subTab === 'clipboard' && (
+        <div className="space-y-6">
+          <PlayStationCoachClipboardV2WebCard settings={settings} onSaveSettings={onSaveSettings} />
+        </div>
+      )}
 
       {/* SUB-TAB: CAREER MODE STUDIO & PHILLY BIG-3 FRANCHISES (v7.0.0 + Wave 9) */}
       {subTab === 'career' && (
@@ -677,6 +686,7 @@ export function PlayStationHubWebSection({
       {/* SUB-TAB 1: CFB 27 & MADDEN 27 */}
       {subTab === 'cfb_madden' && (
         <div className="space-y-6">
+          <PlayStationCoachClipboardV2WebCard settings={settings} onSaveSettings={onSaveSettings} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {games.map((g) => {
               const draft = gameEdits[g.id] || {}

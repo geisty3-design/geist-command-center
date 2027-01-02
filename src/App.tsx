@@ -225,6 +225,10 @@ import {
   QuickLunchBreakCountdownWebCard,
   TirePsiColdSnapDropCalculatorWebCard,
 } from './components/Version74FlagshipSuite'
+import {
+  AndroidAutoMirrorV2WebCard,
+  BiweeklyPayrollMileageSignoffPacketWebCard,
+} from './components/Version80FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2567,6 +2571,14 @@ export default function App() {
 
                     {paySubView === 'reimb' ? (
                       <div className="space-y-6">
+                        <BiweeklyPayrollMileageSignoffPacketWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          timeEntries={data.timeEntries || []}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         {renderSharedClinicCommuteModule('work_pay')}
 
                         <AnnualMileagePaystubVarianceWebCard
@@ -2894,6 +2906,15 @@ export default function App() {
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoMirrorV2WebCard
+                      clinics={data.clinics}
+                      shifts={data.shifts}
+                      timeEntries={data.timeEntries || []}
+                      vehicles={data.vehicles}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <AndroidAutoWaves6To9MirrorWebCard
                       clinics={data.clinics}
                       shifts={data.shifts}

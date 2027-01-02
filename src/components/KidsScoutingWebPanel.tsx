@@ -43,6 +43,7 @@ import {
   KidsPamphletReadingProgressWebCard,
   KittatinnyLodge5PatchTradingWebCard,
 } from './Version74FlagshipSuite'
+import { YouthEagleTimelinePosterWebCard } from './Version80FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -133,6 +134,13 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'binder' && (
         <div className="space-y-6">
+          <YouthEagleTimelinePosterWebCard
+            key={`poster-b-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <ScoutbookPlusYouthWebCard
             key={`sb-${selectedKid}`}
             settings={data.settings}
@@ -163,6 +171,13 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'eagle' && (
         <div className="space-y-6">
+          <YouthEagleTimelinePosterWebCard
+            key={`poster-e-${selectedKid}`}
+            selectedKid={selectedKid}
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             <AubreeEagleBinderWebCard
               key={`eb-${selectedKid}`}

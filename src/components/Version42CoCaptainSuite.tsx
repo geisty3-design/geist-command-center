@@ -211,6 +211,8 @@ const SAFE_SHARED_SETTING_KEYS = new Set([
   'v74KiaWiperCabinBulbJson',
   'v74Home19508SeasonalLogJson',
   'v74KittatinnyPatchVaultJson',
+  'v80RoleDashboardFocusJson',
+  'v80EagleTimelinePosterNotesJson',
   'dannyLastContact',
   'dannyCadenceDays',
   'dannyNotes',
