@@ -44,6 +44,12 @@ import {
   KittatinnyLodge5PatchTradingWebCard,
 } from './Version74FlagshipSuite'
 import { YouthEagleTimelinePosterWebCard } from './Version80FlagshipSuite'
+import {
+  BlueGoldAndCohPotluckSignupWebCard,
+  CampoutGrubmasterCostSplitterWebCard,
+  PatrolDutchOvenRecipeScalerWebCard,
+  TrailFoodCalorieWeightAndBearBagWebCard,
+} from './Version84FlagshipSuite'
 
 interface KidsScoutingWebPanelProps {
   data: BootstrapData
@@ -293,6 +299,21 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'oa_outdoor' && (
         <div className="space-y-6">
+          <PatrolDutchOvenRecipeScalerWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <CampoutGrubmasterCostSplitterWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <TrailFoodCalorieWeightAndBearBagWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <KittatinnyLodge5DuesAndBrotherhoodWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}
@@ -339,6 +360,11 @@ export function KidsScoutingWebPanel({
 
       {kidsSection === 'coh' && (
         <div className="space-y-6">
+          <BlueGoldAndCohPotluckSignupWebCard
+            settings={data.settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <CourtOfHonorRecognitionWebCard
             settings={data.settings}
             onSaveSettings={onSaveSettings}

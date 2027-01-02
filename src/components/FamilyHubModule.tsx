@@ -95,6 +95,12 @@ import {
   type FamilyRoleDashboardId,
 } from './Version80FlagshipSuite'
 import {
+  BerksAisleGrocerySorterWebCard,
+  FamilyRecipeBoxAndCrockpotWebCard,
+  FamilyTakeoutOrdersAndPizzaPollWebCard,
+  KidsLunchAndCoolerPackingGridWebCard,
+} from './Version84FlagshipSuite'
+import {
   EveningClinicToSidelineHandoffWebCard,
 } from './Wave7FlagshipSuite'
 import {
@@ -367,6 +373,28 @@ export function FamilyHubModule({
 
       {familySection === 'meals_dues' && (
         <div className="space-y-6">
+          <FamilyRecipeBoxAndCrockpotWebCard
+            clinics={bootstrapData?.clinics || []}
+            shifts={bootstrapData?.shifts || []}
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <BerksAisleGrocerySorterWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <KidsLunchAndCoolerPackingGridWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
+          <FamilyTakeoutOrdersAndPizzaPollWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <SharedPantryParLevelWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
@@ -492,6 +520,11 @@ export function FamilyHubModule({
 
       {familySection === 'sports' && (
         <>
+          <KidsLunchAndCoolerPackingGridWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <YouthGearAndUniformReadinessWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}

@@ -229,6 +229,17 @@ import {
   AndroidAutoMirrorV2WebCard,
   BiweeklyPayrollMileageSignoffPacketWebCard,
 } from './components/Version80FlagshipSuite'
+import {
+  AndroidAutoWaves11To14MirrorWebCard,
+  ClinicPotluckAndAppreciationWebCard,
+  DualKiaTrunkGroceryLoadoutWebCard,
+  FarClinicThermosMealPrepWebCard,
+  FastCurbsidePickupTimerAndAnchorWebCard,
+  MonthlyFuelVsReimbursementChartWebCard,
+  PatchTestingRoomPrepWebCard,
+  ShiftHydrationAndStandingRecoveryWebCard,
+  SundayBackseatCleanoutAndGearResetWebCard,
+} from './components/Version84FlagshipSuite'
 import { fetchLivePhillyTeams } from './utils/phillyLive'
 import { runWebAutopilotCycle } from './utils/autopilot'
 import {
@@ -2150,6 +2161,11 @@ export default function App() {
                       onSaveSettings={saveSettingsAndBackup}
                     />
 
+                    <ShiftHydrationAndStandingRecoveryWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <div>
                       <button
                         type="button"
@@ -2283,6 +2299,24 @@ export default function App() {
 
                     {shiftsSubView === 'planners' && (
                       <div className="space-y-6">
+                        <FarClinicThermosMealPrepWebCard
+                          clinics={data.clinics}
+                          shifts={data.shifts}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <PatchTestingRoomPrepWebCard
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
+                        <ClinicPotluckAndAppreciationWebCard
+                          clinics={data.clinics}
+                          settings={data.settings}
+                          onSaveSettings={saveSettingsAndBackup}
+                        />
+
                         <BiopsyFormalinReconciliationWebCard
                           clinics={data.clinics}
                           shifts={data.shifts}
@@ -2746,6 +2780,16 @@ export default function App() {
                   <div className="space-y-6">
                     {renderSharedClinicCommuteModule('driving')}
 
+                    <DualKiaTrunkGroceryLoadoutWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
+                    <SundayBackseatCleanoutAndGearResetWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <PaWinterSaltUndercarriageWebCard
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
@@ -2901,11 +2945,24 @@ export default function App() {
                       settings={data.settings}
                       onSaveSettings={saveSettingsAndBackup}
                     />
+
+                    <FastCurbsidePickupTimerAndAnchorWebCard
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
                   </div>
                 )}
 
                 {drivingSubView === 'costs' && (
                   <div className="space-y-6">
+                    <AndroidAutoWaves11To14MirrorWebCard settings={data.settings} />
+
+                    <MonthlyFuelVsReimbursementChartWebCard
+                      shifts={data.shifts}
+                      settings={data.settings}
+                      onSaveSettings={saveSettingsAndBackup}
+                    />
+
                     <AndroidAutoMirrorV2WebCard
                       clinics={data.clinics}
                       shifts={data.shifts}

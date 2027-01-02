@@ -34,6 +34,12 @@ import {
   WatchDogsDedSecAndPhillyFranchiseWebCard,
 } from './Version74FlagshipSuite'
 import { PlayStationCoachClipboardV2WebCard } from './Version80FlagshipSuite'
+import {
+  Cfb27ConferenceRealignmentWebCard,
+  Mlb26BattingRotationBullpenWebCard,
+  Ps5ThirtyMinuteWeeknightPickerWebCard,
+  SpiderMan2SuitGadgetPhotoWebCard,
+} from './Version84FlagshipSuite'
 import { isTimeEntryActive, todayIso } from '../utils/date'
 
 // ============================================================================
@@ -657,9 +663,13 @@ export function PlayStationHubWebSection({
         </div>
       )}
 
-      {/* SUB-TAB: CAREER MODE STUDIO & PHILLY BIG-3 FRANCHISES (v7.0.0 + Wave 9) */}
+      {/* SUB-TAB: CAREER MODE STUDIO & PHILLY BIG-3 FRANCHISES (v7.0.0 + Wave 9 + Wave 12) */}
       {subTab === 'career' && (
         <div className="space-y-6">
+          <Mlb26BattingRotationBullpenWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
           <PlayStationCareerStudioWebCard settings={settings} onSaveSettings={onSaveSettings} />
           <WatchDogsDedSecAndPhillyFranchiseWebCard
             settings={settings}
@@ -668,9 +678,13 @@ export function PlayStationHubWebSection({
         </div>
       )}
 
-      {/* SUB-TAB: STORY WORLDS, JURASSIC PARK ARCHITECT & DEDSEC (Waves 7–9) */}
+      {/* SUB-TAB: STORY WORLDS, JURASSIC PARK ARCHITECT & DEDSEC (Waves 7–9 + Wave 14) */}
       {subTab === 'worlds' && (
         <div className="space-y-6">
+          <SpiderMan2SuitGadgetPhotoWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
           <OpenWorldCollectibleDistrictWebCard
             settings={settings}
             onSaveSettings={onSaveSettings}
@@ -825,12 +839,22 @@ export function PlayStationHubWebSection({
             settings={settings}
             onSaveSettings={onSaveSettings}
           />
+
+          <Cfb27ConferenceRealignmentWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
         </div>
       )}
 
       {/* SUB-TAB 2: 16-GAME PS5 SHELF */}
       {subTab === 'shelf' && (
         <div className="space-y-5">
+          <Ps5ThirtyMinuteWeeknightPickerWebCard
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+          />
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex p-1 rounded-2xl surface-card flex-wrap gap-1">
               {(
